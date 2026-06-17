@@ -73,6 +73,9 @@ export { CapacityDashboardWidget } from './widgets/CapacityDashboardWidget.js';
 export { CapacityReadWidget } from './widgets/CapacityReadWidget.js';
 export { SleepCannabisCorrelationWidget } from './widgets/SleepCannabisCorrelationWidget.js';
 export { AuDHDLeverageWidget } from './widgets/AuDHDLeverageWidget.js';
+export { QuickCaptureWidget } from './widgets/QuickCaptureWidget.js';
+export { WeeklyLogsWidget } from './widgets/WeeklyLogsWidget.js';
+export { DailyLogsWidget } from './widgets/DailyLogsWidget.js';
 
 // ─── Analytics ──────────────────────────────────────────────────────────
 export { WeeklyReview } from './analytics/WeeklyReview.js';

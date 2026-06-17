@@ -1,0 +1,25 @@
+{
+  "name": "obsidian-tracker-engine",
+  "version": "0.1.0",
+  "type": "module",
+  "exports": {
+    ".": {
+      "import": "./dist/tracker-engine.mjs",
+      "require": "./dist/tracker-engine.cjs"
+    }
+  },
+  "scripts": {
+    "build": "node esbuild.config.js",
+    "build:plugin": "node esbuild.config.js --plugin-only",
+    "build:all": "node esbuild.config.js --all",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "deploy": "bash scripts/deploy.sh"
+  },
+  "devDependencies": {
+    "@vitest/coverage-v8": "^3.2.6",
+    "esbuild": "^0.25.0",
+    "jsdom": "^25.0.0",
+    "vitest": "^3.0.0"
+  }
+}

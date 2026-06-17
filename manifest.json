@@ -1,0 +1,9 @@
+{
+  "id": "tracker-engine",
+  "name": "Tracker Engine",
+  "version": "0.1.0",
+  "minAppVersion": "1.0.0",
+  "description": "Composable tracker views and Power Dashboard for Obsidian",
+  "author": "baphled",
+  "isDesktopOnly": false
+}

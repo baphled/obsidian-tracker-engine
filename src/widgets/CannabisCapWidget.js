@@ -57,7 +57,9 @@ export class CannabisCapWidget {
   /**
    * Render the cap widget.
    * @param {HTMLElement} container — DOM element to render into
-   * @param {"compact"|"detailed"} [mode] — display mode
+   * @param {"compact"|"detailed"|"home-line"} [mode] display mode.
+   *   "home-line" renders the single-line summary used by the Home check-in
+   *   (Home.md section 3): "🌿 Cannabis: X/cap ml · Y/cap g · last dose: …".
    */
   async render(container, mode) {
     mode = mode || "compact";
@@ -87,6 +89,21 @@ export class CannabisCapWidget {
     const flowerCap = this.CANNABIS_MONTHLY_CAP_FLOWER_G;
     const oilPct = oilCap > 0 ? (oilMl / oilCap) * 100 : 0;
     const flowerPct = flowerCap > 0 ? (flowerG / flowerCap) * 100 : 0;
+
+    if (mode === "home-line") {
+      // Home.md section 3 one-liner: month-to-date sums vs caps + last dose.
+      // lastDose is derived from ALL dose pages (not just this month's), so a
+      // dose earlier in the month still reads as "today"/"yesterday"/"Nd ago".
+      const lastDoseInfo = this._dates.lastDayInfo
+        ? this._dates.lastDayInfo(allPages) : { days: null };
+      const lastLabel = this._dates.lastLabel
+        ? this._dates.lastLabel(lastDoseInfo) : "—";
+      const card = document.createElement("div");
+      card.style.cssText = "margin: 8px 0; padding: 10px 14px; border-radius: 6px; background: var(--background-secondary); border-left: 3px solid #5a8a3e;";
+      card.textContent = `🌿 Cannabis: ${oilMl.toFixed(1)}/${oilCap}ml · ${flowerG.toFixed(1)}/${flowerCap}g · last dose: ${lastLabel}`;
+      container.appendChild(card);
+      return;
+    }
 
     if (mode === "compact") {
       const oilCost = oilMl * this.CANNABIS_OIL_PRICE_PER_ML;

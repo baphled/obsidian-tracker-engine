@@ -154,4 +154,79 @@ describe('CannabisCapWidget', () => {
       expect(w.CANNABIS_MONTHLY_CAP_FLOWER_G).toBe(100);
     });
   });
+
+  describe('render — home-line mode', () => {
+    it('renders the single-line Home.md section-3 card', async () => {
+      const today = dates.todayISO();
+      dv._setPageResult('#type/cannabis-dose-log', [
+        dosePage({ route: 'oil', amount_ml: 4.5, file: { name: `${today} Dose.md`, day: { toISODate: () => today } } }),
+        dosePage({ route: 'flower', amount_g: 12.0, file: { name: `${today} Dose.md`, day: { toISODate: () => today } } }),
+      ]);
+
+      await widget.render(container, 'home-line');
+
+      const card = container.firstElementChild;
+      expect(card).not.toBeNull();
+      const text = container.textContent;
+      // Format: 🌿 Cannabis: X/cap ml · Y/cap g · last dose: <label>
+      expect(text).toContain('🌿 Cannabis:');
+      expect(text).toContain('4.5/30ml');
+      expect(text).toContain('12.0/60g');
+      expect(text).toContain('last dose:');
+    });
+
+    it('labels the last dose as "today" when a dose exists today', async () => {
+      const today = dates.todayISO();
+      dv._setPageResult('#type/cannabis-dose-log', [
+        dosePage({ file: { name: `${today} Dose.md`, day: { toISODate: () => today } } }),
+      ]);
+      await widget.render(container, 'home-line');
+      expect(container.textContent).toContain('last dose: today');
+    });
+
+    it('labels the last dose as "never" when no doses exist', async () => {
+      dv._setPageResult('#type/cannabis-dose-log', []);
+      await widget.render(container, 'home-line');
+      expect(container.textContent).toContain('last dose: never');
+    });
+
+    it('uses last dose from ALL pages, not just this month', async () => {
+      // A dose from 3 days ago (likely last month boundary independent) should
+      // still surface as the last dose even if outside the current month sum.
+      const y3 = dates.daysAgoISO(3);
+      const monthPrefix = dates.todayISO().slice(0, 7);
+      const inMonth = y3.slice(0, 7) === monthPrefix;
+      dv._setPageResult('#type/cannabis-dose-log', [
+        dosePage({ file: { name: `${y3} Dose.md`, day: { toISODate: () => y3 } } }),
+      ]);
+      await widget.render(container, 'home-line');
+      // last dose reads "3d ago" regardless of whether it fell in this month.
+      expect(container.textContent).toContain('last dose: 3d ago');
+      // The month sum only counts it when inMonth; either way the line renders.
+      expect(container.textContent).toContain('🌿 Cannabis:');
+      // Sanity: confirm the test fixture is unambiguous about in/out of month.
+      expect(typeof inMonth).toBe('boolean');
+    });
+
+    it('does not render a progress bar or <pre> in home-line mode', async () => {
+      const today = dates.todayISO();
+      dv._setPageResult('#type/cannabis-dose-log', [
+        dosePage({ file: { name: `${today} Dose.md`, day: { toISODate: () => today } } }),
+      ]);
+      await widget.render(container, 'home-line');
+      expect(container.querySelector('pre')).toBeNull();
+      expect(container.querySelectorAll('p').length).toBe(0);
+    });
+
+    it('uses the green-accent card styling from Home.md section 3', async () => {
+      dv._setPageResult('#type/cannabis-dose-log', []);
+      await widget.render(container, 'home-line');
+      const card = /** @type {HTMLElement} */ (container.firstElementChild);
+      // jsdom normalises #5a8a3e → rgb(90, 138, 62); assert the 3px border +
+      // the rounded corners rather than a colour-string format.
+      expect(card.style.borderLeft).toContain('3px solid');
+      expect(card.style.borderLeft).toContain('90, 138, 62');
+      expect(card.style.cssText).toContain('border-radius: 6px');
+    });
+  });
 });

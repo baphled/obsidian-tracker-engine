@@ -1,0 +1,157 @@
+// @ts-check
+import { describe, it, expect, beforeEach } from 'vitest';
+import { CannabisCapWidget } from '../../src/widgets/CannabisCapWidget.js';
+import { TrackerDates } from '../../src/atoms/TrackerDates.js';
+import { MockDataviewAdapter } from '../mocks/MockDataviewAdapter.js';
+
+/**
+ * Build a mock dose page object.
+ */
+function dosePage(overrides) {
+  const base = {
+    file: { name: '2026-06-07 Dose.md', day: { toISODate: () => '2026-06-07' } },
+    route: 'flower',
+    amount_g: 0.5,
+  };
+  return { ...base, ...overrides };
+}
+
+describe('CannabisCapWidget', () => {
+  /** @type {CannabisCapWidget} */
+  let widget;
+  /** @type {MockDataviewAdapter} */
+  let dv;
+  /** @type {TrackerDates} */
+  let dates;
+  /** @type {HTMLDivElement} */
+  let container;
+
+  beforeEach(() => {
+    dv = new MockDataviewAdapter();
+    dates = new TrackerDates();
+    widget = new CannabisCapWidget({ dvAdapter: dv, dates });
+    container = document.createElement('div');
+  });
+
+  describe('_progressBar', () => {
+    it('renders full bar when value >= cap', () => {
+      const bar = widget._progressBar(100, 100);
+      expect(bar).toBe('██████████');
+    });
+
+    it('renders empty bar when value is 0', () => {
+      const bar = widget._progressBar(0, 100);
+      expect(bar).toBe('░░░░░░░░░░');
+    });
+
+    it('renders half bar when value is half of cap', () => {
+      const bar = widget._progressBar(50, 100);
+      expect(bar).toBe('█████░░░░░');
+    });
+
+    it('handles zero cap gracefully', () => {
+      const bar = widget._progressBar(50, 0);
+      expect(bar).toBe('░░░░░░░░░░');
+    });
+
+    it('caps at full when value exceeds cap', () => {
+      const bar = widget._progressBar(200, 100);
+      expect(bar).toBe('██████████');
+    });
+  });
+
+  describe('render — compact mode', () => {
+    it('renders a pre element with consumption data', async () => {
+      dv._setPageResult('#type/cannabis-dose-log', [
+        dosePage({ route: 'flower', amount_g: 1.0 }),
+        dosePage({ route: 'oil', amount_ml: 2.0 }),
+      ]);
+
+      await widget.render(container, 'compact');
+
+      const pre = container.querySelector('pre');
+      expect(pre).not.toBeNull();
+      expect(pre.textContent).toContain('Oil');
+      expect(pre.textContent).toContain('Flower');
+    });
+
+    it('defaults to compact mode when no mode specified', async () => {
+      dv._setPageResult('#type/cannabis-dose-log', []);
+      await widget.render(container);
+      const pre = container.querySelector('pre');
+      expect(pre).not.toBeNull();
+    });
+
+    it('handles empty data gracefully', async () => {
+      dv._setPageResult('#type/cannabis-dose-log', []);
+      await widget.render(container, 'compact');
+      const pre = container.querySelector('pre');
+      expect(pre.textContent).toContain('0.0');
+    });
+
+    it('includes cost estimates', async () => {
+      dv._setPageResult('#type/cannabis-dose-log', [
+        dosePage({ route: 'oil', amount_ml: 10 }),
+        dosePage({ route: 'flower', amount_g: 30 }),
+      ]);
+
+      await widget.render(container, 'compact');
+
+      expect(container.querySelector('pre').textContent).toContain('£');
+    });
+  });
+
+  describe('render — detailed mode', () => {
+    it('renders paragraph elements', async () => {
+      dv._setPageResult('#type/cannabis-dose-log', [
+        dosePage({ route: 'flower', amount_g: 5 }),
+        dosePage({ route: 'oil', amount_ml: 5 }),
+      ]);
+
+      await widget.render(container, 'detailed');
+
+      const paragraphs = container.querySelectorAll('p');
+      expect(paragraphs.length).toBeGreaterThanOrEqual(2);
+    });
+
+    it('shows red indicator when near cap', async () => {
+      dv._setPageResult('#type/cannabis-dose-log', [
+        dosePage({ route: 'flower', amount_g: 55 }),
+      ]);
+
+      await widget.render(container, 'detailed');
+
+      const text = container.textContent;
+      expect(text).toContain('🔴');
+    });
+  });
+
+  describe('settings overrides', () => {
+    it('uses default caps without settings', async () => {
+      expect(widget.CANNABIS_MONTHLY_CAP_OIL_ML).toBe(30);
+      expect(widget.CANNABIS_MONTHLY_CAP_FLOWER_G).toBe(60);
+    });
+
+    it('applies settings overrides when initialised', async () => {
+      const mockSettings = {
+        initialized: true,
+        get: (/** @type {string} */ key) => {
+          if (key === 'cannabis_oil_cap_ml') return 50;
+          if (key === 'cannabis_flower_cap_g') return 100;
+          return null;
+        },
+      };
+      const w = new CannabisCapWidget({
+        dvAdapter: dv,
+        dates,
+        settings: mockSettings,
+      });
+
+      dv._setPageResult('#type/cannabis-dose-log', []);
+      await w.render(container, 'compact');
+
+      expect(w.CANNABIS_MONTHLY_CAP_OIL_ML).toBe(50);
+      expect(w.CANNABIS_MONTHLY_CAP_FLOWER_G).toBe(100);
+    });
+  });
+});

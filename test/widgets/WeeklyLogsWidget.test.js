@@ -22,7 +22,7 @@ function makeDates(overrides = {}) {
 
 function makeQueries(pagesByTag = {}) {
   return {
-    safePagesByTag: vi.fn((_dv, tagExpr) => {
+    safePagesByTag: vi.fn((tagExpr) => {
       const key = typeof tagExpr === 'string' ? tagExpr.replace(/^#/, '') : '';
       return pagesByTag[key] || [];
     }),
@@ -109,7 +109,7 @@ describe('WeeklyLogsWidget', () => {
     const widget = new WeeklyLogsWidget({ queries, dates: makeDates(), capture: makeCapture() });
     await widget.render({}, container);
 
-    expect(queries.safePagesByTag).toHaveBeenCalledWith({}, '#type/weekly-checkin');
+    expect(queries.safePagesByTag).toHaveBeenCalledWith('#type/weekly-checkin');
   });
 
   it('honours opts.tag override', async () => {
@@ -117,7 +117,7 @@ describe('WeeklyLogsWidget', () => {
     const widget = new WeeklyLogsWidget({ queries, dates: makeDates(), capture: makeCapture() });
     await widget.render({}, container, { tag: '#type/custom-weekly' });
 
-    expect(queries.safePagesByTag).toHaveBeenCalledWith({}, '#type/custom-weekly');
+    expect(queries.safePagesByTag).toHaveBeenCalledWith('#type/custom-weekly');
   });
 
   it('honours opts.template + opts.label for the capture link', async () => {

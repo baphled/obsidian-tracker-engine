@@ -33,7 +33,7 @@ function makeDates(perTracker = {}) {
 
 function makeQueries(pagesByTag = {}) {
   return {
-    safePagesByTag: vi.fn((_dv, tagExpr) => {
+    safePagesByTag: vi.fn((tagExpr) => {
       const key = typeof tagExpr === 'string' ? tagExpr.replace(/^#/, '') : '';
       return pagesByTag[key] || [];
     }),
@@ -126,7 +126,7 @@ describe('DailyLogsWidget', () => {
     const widget = new DailyLogsWidget({ queries, dates: makeDates(), capture: makeCapture() });
     await widget.render({}, container);
 
-    const queriedTags = queries.safePagesByTag.mock.calls.map((c) => c[1]);
+    const queriedTags = queries.safePagesByTag.mock.calls.map((c) => c[0]);
     expect(queriedTags).toContain('#type/sleep');
     expect(queriedTags).toContain('#type/morning-routine');
     expect(queriedTags).toContain('#type/night-routine');

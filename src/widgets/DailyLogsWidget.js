@@ -74,7 +74,7 @@ export class DailyLogsWidget {
 
       // Resolve each tracker once: query, exclude-tag filter, logged + streak.
       const resolved = trackers.map((t) => {
-        let pages = this._queries.safePagesByTag(dv, t.tag) || [];
+        let pages = this._queries.safePagesByTag(t.tag) || [];
         if (t.excludeTags && t.excludeTags.length) {
           pages = pages.filter((p) => !t.excludeTags.some((et) => TrackerDates.hasTag(p, et)));
         }

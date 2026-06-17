@@ -55,7 +55,7 @@ export class WeeklyLogsWidget {
       const template = (opts && opts.template) || "🪞 Weekly Check-in";
       const label = (opts && opts.label) || "🗓 Weekly check-in";
 
-      const pages = this._queries.safePagesByTag(dv, tag) || [];
+      const pages = this._queries.safePagesByTag(tag) || [];
 
       const weekStart = td.weekStartISO();
       const doneThisWeek = td.countInRange(pages, weekStart) > 0;

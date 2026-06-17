@@ -1,0 +1,151 @@
+// @ts-check
+/**
+ * EngineInit  --  factory that bootstraps the full tracker-engine with
+ * all adapters, stores, schema, registry, and dashboard wired together.
+ *
+ * Call once at vault startup (inside a dataviewjs block or loader):
+ *
+ *   const engine = await EngineInit.init(dv, {
+ *     configPath: "_config/trackers/",
+ *     settingsPath: "_config/tracker-settings.md",
+ *   });
+ *   const { todayISO } = engine.dates;
+ *   await engine.dashboard.render(container, {
+ *     fileClass: "🚬 Nicotine Log",
+ *     widgets: ["today", "recent-days", "insights"],
+ *   });
+ *
+ * Safe to call multiple times  --  each call re-initialises from scratch.
+ * British English throughout.
+ *
+ * @module
+ */
+
+import { FileSystemAdapter } from './adapters/FileSystemAdapter.js';
+import { DataviewAdapter } from './adapters/DataviewAdapter.js';
+import { ObsidianAdapter } from './adapters/ObsidianAdapter.js';
+import { SettingsStore } from './components/SettingsStore.js';
+import { ConfigStore } from './components/ConfigStore.js';
+import { TrackerSchema } from './atoms/TrackerSchema.js';
+import { TrackerDates } from './atoms/TrackerDates.js';
+import { WidgetPreset } from './widgets/WidgetPreset.js';
+import { FileClassReader } from './components/FileClassReader.js';
+import { TrackerQueries } from './components/TrackerQueries.js';
+import { TrackerModals } from './components/TrackerModals.js';
+import { TrackerFieldRenderer } from './components/TrackerFieldRenderer.js';
+import { CapturedTableComponent } from './components/CapturedTableComponent.js';
+import { TrackerView } from './components/TrackerView.js';
+import { TrackerDashboard } from './widgets/TrackerDashboard.js';
+
+export const EngineInit = {
+  /**
+   * Initialise the engine with all wired-up components.
+   * @param {Object} dv  --  Dataview API object (from dataviewjs context)
+   * @param {Object} [opts]
+   * @param {string} [opts.configPath]  --  vault path for config notes (default: "_config/trackers/")
+   * @param {string} [opts.settingsPath]  --  vault path for settings note (default: "_config/tracker-settings.md")
+   * @param {Object} [opts.overrides]  --  optional config overrides for TrackerSchema
+   * @returns {Promise<{
+   *   dashboard: Object,
+   *   configStore: Object,
+   *   settingsStore: Object,
+   *   schema: Object,
+   *   registry: Object,
+   *   dates: Object,
+   *   adapters: { fs: Object, dv: Object, obs: Object },
+   *   queries: Object,
+   *   view: Object,
+   *   fieldRenderer: Object,
+   *   reader: Object,
+   *   modals: Object,
+   *   capturedTable: Object,
+   * }>}
+   */
+  async init(dv, opts = {}) {
+    // 1. Create adapters  --  each gracefully handles missing Obsidian globals.
+    const fsAdapter = new FileSystemAdapter();
+    const dvAdapter = new DataviewAdapter(dv);
+    const obsAdapter = new ObsidianAdapter();
+
+    // 2. Initialise the settings store (reads the settings note frontmatter).
+    const settingsStore = new SettingsStore({
+      fsAdapter,
+      settingsPath: opts.settingsPath || '_config/tracker-settings.md',
+    });
+    await settingsStore.init();
+
+    // 3. Initialise the config store (discovers and merges tracker config notes).
+    const configStore = new ConfigStore({
+      fsAdapter,
+      dvAdapter,
+      settingsStore,
+      configPath: opts.configPath || '_config/trackers/',
+    });
+    await configStore.init();
+
+    // 4. Create the schema (delegates to ConfigStore when available).
+    const schema = new TrackerSchema({
+      configStore,
+      overrides: opts.overrides,
+    });
+
+    // 5. Widget registry pre-loaded with all standard widgets.
+    const registry = WidgetPreset.create();
+
+    // 6. Date helpers (pure  --  no adapter dependencies).
+    const dates = new TrackerDates();
+
+    // 7. FileClass reader for Metadata-Menu field lookups.
+    const reader = new FileClassReader({ fsAdapter });
+
+    // 8. Dataview query boundary.
+    const queries = new TrackerQueries({ dvAdapter, fsAdapter });
+
+    // 9. Modals (adapter-backed, graceful fallback outside Obsidian).
+    const modals = new TrackerModals({ obsAdapter });
+
+    // 10. Field renderer (dispatches field types to captured-table rows).
+    const fieldRenderer = new TrackerFieldRenderer({ fileClassReader: reader });
+
+    // 11. Captured table component (frontmatter writes + notifications).
+    const capturedTable = new CapturedTableComponent({ fsAdapter, obsAdapter });
+
+    // 12. Tracker view (single-entry captured table rendering).
+    const view = new TrackerView({
+      fileClassReader: reader,
+      fieldRenderer,
+      modals,
+      schema,
+      capturedTable,
+    });
+
+    // 13. Dashboard (composition engine  --  dispatches to named widgets).
+    const dashboard = new TrackerDashboard({
+      widgetRegistry: registry,
+      fileClassReader: reader,
+      trackerSchema: schema,
+      trackerQueries: queries,
+      trackerDates: dates,
+      configStore,
+      settingsStore,
+      fsAdapter,
+      obsAdapter,
+    });
+
+    return {
+      dashboard,
+      configStore,
+      settingsStore,
+      schema,
+      registry,
+      dates,
+      adapters: { fs: fsAdapter, dv: dvAdapter, obs: obsAdapter },
+      queries,
+      view,
+      fieldRenderer,
+      reader,
+      modals,
+      capturedTable,
+    };
+  },
+};

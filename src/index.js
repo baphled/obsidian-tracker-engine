@@ -43,6 +43,7 @@ export { WidgetRegistry } from './components/WidgetRegistry.js';
 export { CrossTrackerTimeline } from './components/CrossTrackerTimeline.js';
 export { ChartHelper } from './components/ChartHelper.js';
 export { DailySnapshot } from './components/DailySnapshot.js';
+export { HistoryData } from './components/HistoryData.js';
 export { SafeSection } from './components/SafeSection.js';
 export { DashboardSection } from './components/DashboardSection.js';
 export { LensController } from './components/LensController.js';

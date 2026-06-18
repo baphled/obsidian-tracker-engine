@@ -22,6 +22,7 @@ export { TrackerDerive } from './atoms/TrackerDerive.js';
 export { TrackerCorrelations } from './atoms/TrackerCorrelations.js';
 export { TrackerViz } from './atoms/TrackerViz.js';
 export { TrackerStats } from './atoms/TrackerStats.js';
+export { classify } from './atoms/EnergyClassifier.js';
 
 // ─── Adapters ─────────────────────────────────────────────────────────────
 export { ObsidianAdapter } from './adapters/ObsidianAdapter.js';

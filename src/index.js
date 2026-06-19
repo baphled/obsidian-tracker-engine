@@ -82,6 +82,7 @@ export { RecentDosesWidget } from './widgets/RecentDosesWidget.js';
 export { PhaseChecklistWidget } from './widgets/PhaseChecklistWidget.js';
 export { InventoryWidget } from './widgets/InventoryWidget.js';
 export { WeeklyOverviewTableWidget } from './widgets/WeeklyOverviewTableWidget.js';
+export { DayLensWidget } from './widgets/DayLensWidget.js';
 export { EnergyStripWidget } from './widgets/EnergyStripWidget.js';
 export { HistoryTableWidget } from './widgets/HistoryTableWidget.js';
 

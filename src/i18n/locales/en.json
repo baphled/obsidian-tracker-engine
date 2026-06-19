@@ -70,6 +70,39 @@
     "no_data": "no-data"
   },
   "widget": {
+    "historyChart": {
+      "title": "📊 Energy history (14d)",
+      "no_plugin_notice": "_Charts plugin not detected — showing a table fallback. Install the Obsidian Charts plugin for the bar chart._",
+      "no_data": "No history data available.",
+      "dataset_eaten": "Calories eaten",
+      "dataset_burn": "Exercise burn",
+      "table_date": "Date",
+      "table_eaten": "Calories eaten",
+      "table_burn": "Exercise burn"
+    },
+    "energyStrip": {
+      "title": "⚡ Energy (14d)",
+      "no_data": "No history data available.",
+      "trend_up": "↑ rising ({{recent}}/{{prior}} HIGH last 7d vs prior 7d)",
+      "trend_steady": "→ steady ({{recent}}/{{prior}} HIGH last 7d vs prior 7d)",
+      "trend_down": "↓ falling ({{recent}}/{{prior}} HIGH last 7d vs prior 7d)",
+      "emoji_high": "🟢",
+      "emoji_medium": "🟡",
+      "emoji_low": "🔴"
+    },
+    "historyTable": {
+      "title": "📅 History (7d)",
+      "no_data": "No history data available.",
+      "col_date": "Date",
+      "col_eaten": "Calories eaten",
+      "col_burn": "Exercise burn",
+      "col_deficit": "Deficit",
+      "col_sleep": "Slept 7h",
+      "col_daylight": "Daylight",
+      "col_movement": "Movement",
+      "col_hydration": "Hydration",
+      "col_meals": "Meals"
+    },
     "new_entry": {
       "vault_unavailable": "Vault API not available",
       "template_not_found": "Template not found: {{path}}",

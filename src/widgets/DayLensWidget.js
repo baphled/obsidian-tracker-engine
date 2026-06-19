@@ -154,10 +154,12 @@ export class DayLensWidget {
     } else if (action === 'today') {
       next = this._dates.todayISO();
     }
-    if (next === this._currentDate) return;
+    const changed = next !== this._currentDate;
     this._currentDate = next;
     this._setDayHook(next);
-    void this._renderBody();
+    if (changed) {
+      void this._renderBody();
+    }
   }
 
   /**

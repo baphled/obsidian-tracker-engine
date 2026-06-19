@@ -184,6 +184,27 @@
       "template_not_found": "Template not found: {{path}}",
       "created": "Created {{tracker}} entry",
       "create_failed": "Failed to create {{tracker}} entry: {{error}}"
+    },
+    "lensController": {
+      "chip_reflect": "Reflect",
+      "chip_history": "History",
+      "chip_day": "Day",
+      "chip_week": "Week",
+      "error_message": "⚠ {{name}} unavailable"
+    },
+    "historyLens": {
+      "section_energy_strip": "Energy strip",
+      "section_history_table": "History table",
+      "section_history_chart": "History chart",
+      "section_unavailable": "⚠ {{name}} unavailable"
+    },
+    "powerDashboard": {
+      "lens_reflect": "Reflect",
+      "lens_history": "History",
+      "lens_day": "Day",
+      "lens_week": "Week",
+      "reflect_insights_failed": "Insights widget unavailable",
+      "reflect_forecast_failed": "Forecast widget unavailable"
     }
   },
   "modal": {

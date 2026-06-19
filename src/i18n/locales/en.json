@@ -70,6 +70,21 @@
     "no_data": "no-data"
   },
   "widget": {
+    "weeklyOverview": {
+      "col_week": "Week",
+      "col_energy": "Energy",
+      "col_sleep": "Sleep",
+      "col_flower": "Flower",
+      "col_events": "Events",
+      "col_state": "State",
+      "empty": "No weeks to show yet."
+    },
+    "dayLens": {
+      "prev": "‹ Prev",
+      "next": "Next ›",
+      "today": "Today",
+      "body_unavailable": "Day overview unavailable."
+    },
     "historyChart": {
       "title": "📊 Energy history (14d)",
       "no_plugin_notice": "_Charts plugin not detected — showing a table fallback. Install the Obsidian Charts plugin for the bar chart._",

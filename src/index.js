@@ -22,7 +22,7 @@ export { TrackerDerive } from './atoms/TrackerDerive.js';
 export { TrackerCorrelations } from './atoms/TrackerCorrelations.js';
 export { TrackerViz } from './atoms/TrackerViz.js';
 export { TrackerStats } from './atoms/TrackerStats.js';
-export { classify } from './atoms/EnergyClassifier.js';
+export { classify as EnergyClassifier, classify } from './atoms/EnergyClassifier.js';
 
 // ─── Adapters ─────────────────────────────────────────────────────────────
 export { ObsidianAdapter } from './adapters/ObsidianAdapter.js';
@@ -89,6 +89,7 @@ export { EnergyStripWidget } from './widgets/EnergyStripWidget.js';
 export { HistoryTableWidget } from './widgets/HistoryTableWidget.js';
 export { HistoryChartWidget } from './widgets/HistoryChartWidget.js';
 export { HistoryLensWidget } from './widgets/HistoryLensWidget.js';
+export { PowerDashboard } from './widgets/PowerDashboard.js';
 
 // ─── Analytics ──────────────────────────────────────────────────────────
 export { WeeklyReview } from './analytics/WeeklyReview.js';

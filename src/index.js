@@ -83,8 +83,12 @@ export { PhaseChecklistWidget } from './widgets/PhaseChecklistWidget.js';
 export { InventoryWidget } from './widgets/InventoryWidget.js';
 export { WeeklyOverviewTableWidget } from './widgets/WeeklyOverviewTableWidget.js';
 export { DayLensWidget } from './widgets/DayLensWidget.js';
+
+// ─── M6.5 Power Dashboard ─────────────────────────────────────────────────
 export { EnergyStripWidget } from './widgets/EnergyStripWidget.js';
 export { HistoryTableWidget } from './widgets/HistoryTableWidget.js';
+export { HistoryChartWidget } from './widgets/HistoryChartWidget.js';
+export { HistoryLensWidget } from './widgets/HistoryLensWidget.js';
 
 // ─── Analytics ──────────────────────────────────────────────────────────
 export { WeeklyReview } from './analytics/WeeklyReview.js';

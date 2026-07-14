@@ -20,7 +20,7 @@ import { MockDataviewAdapter } from '../mocks/MockDataviewAdapter.js';
 /**
  * Known test-helper getters that mocks legitimately expose beyond the real adapter.
  */
-const ALLOWED_EXTRA_GETTERS = new Set(['calls', 'notifications', 'paragraphs']);
+const ALLOWED_EXTRA_GETTERS = new Set(['calls', 'notifications', 'paragraphs', 'headers', 'tables', 'lists']);
 
 /**
  * Known convenience methods on mocks that aren't in the real adapter.

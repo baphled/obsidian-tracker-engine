@@ -9,17 +9,21 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { SafeSection } from '../../src/components/SafeSection.js';
+import { createTestI18n } from '../helpers/i18n.js';
 
 // ─── Tests ─────────────────────────────────────────────────────────────────
 
 describe('SafeSection', () => {
   /** @type {{ paragraph: ReturnType<typeof vi.fn> }} */
   let dv;
-  /** @type {ReturnType<typeof vi.fn>} */
+  /** @type {any} */
   let consoleErrorSpy;
+  /** @type {ReturnType<typeof createTestI18n>} */
+  let i18n;
 
   beforeEach(() => {
     dv = { paragraph: vi.fn() };
+    i18n = createTestI18n();
     consoleErrorSpy = vi
       .spyOn(console, 'error')
       .mockImplementation(() => {});
@@ -33,19 +37,19 @@ describe('SafeSection', () => {
 
   it('calls fn() exactly once when no error occurs', () => {
     const fn = vi.fn();
-    SafeSection.safeSection(dv, 'Test Section', fn);
+    SafeSection.safeSection(dv, 'Test Section', fn, i18n);
     expect(fn).toHaveBeenCalledTimes(1);
   });
 
   it('does NOT call dv.paragraph when fn succeeds', () => {
     const fn = vi.fn();
-    SafeSection.safeSection(dv, 'Test Section', fn);
+    SafeSection.safeSection(dv, 'Test Section', fn, i18n);
     expect(dv.paragraph).not.toHaveBeenCalled();
   });
 
   it('does NOT log to console.error when fn succeeds', () => {
     const fn = vi.fn();
-    SafeSection.safeSection(dv, 'Test Section', fn);
+    SafeSection.safeSection(dv, 'Test Section', fn, i18n);
     expect(consoleErrorSpy).not.toHaveBeenCalled();
   });
 
@@ -55,7 +59,7 @@ describe('SafeSection', () => {
     const fn = vi.fn(() => {
       throw new Error('Something broke');
     });
-    SafeSection.safeSection(dv, 'Test Section', fn);
+    SafeSection.safeSection(dv, 'Test Section', fn, i18n);
     expect(dv.paragraph).toHaveBeenCalledTimes(1);
     expect(dv.paragraph).toHaveBeenCalledWith(
       '_⚠ Test Section unavailable: Something broke_'
@@ -66,7 +70,7 @@ describe('SafeSection', () => {
     const fn = vi.fn(() => {
       throw new Error('Boom');
     });
-    SafeSection.safeSection(dv, 'My Panel', fn);
+    SafeSection.safeSection(dv, 'My Panel', fn, i18n);
     expect(consoleErrorSpy).toHaveBeenCalledTimes(1);
     expect(consoleErrorSpy).toHaveBeenCalledWith(
       '[SafeSection] section "My Panel" failed:',
@@ -79,14 +83,14 @@ describe('SafeSection', () => {
       throw new Error('Fatal');
     });
     // Should not throw — the error is caught internally
-    expect(() => SafeSection.safeSection(dv, 'Panel', fn)).not.toThrow();
+    expect(() => SafeSection.safeSection(dv, 'Panel', fn, i18n)).not.toThrow();
   });
 
   it('handles fn that throws an Error with a message property', () => {
     const fn = vi.fn(() => {
       throw new Error('Specific error text');
     });
-    SafeSection.safeSection(dv, 'Section', fn);
+    SafeSection.safeSection(dv, 'Section', fn, i18n);
     expect(dv.paragraph).toHaveBeenCalledWith(
       '_⚠ Section unavailable: Specific error text_'
     );
@@ -96,7 +100,7 @@ describe('SafeSection', () => {
     const fn = vi.fn(() => {
       throw 'string error'; // eslint-disable-line no-throw-literal
     });
-    SafeSection.safeSection(dv, 'Section', fn);
+    SafeSection.safeSection(dv, 'Section', fn, i18n);
     expect(dv.paragraph).toHaveBeenCalledWith(
       '_⚠ Section unavailable: string error_'
     );
@@ -106,7 +110,7 @@ describe('SafeSection', () => {
     const fn = vi.fn(() => {
       throw undefined; // eslint-disable-line no-throw-literal
     });
-    SafeSection.safeSection(dv, 'Section', fn);
+    SafeSection.safeSection(dv, 'Section', fn, i18n);
     expect(dv.paragraph).toHaveBeenCalledWith(
       '_⚠ Section unavailable: undefined_'
     );
@@ -116,7 +120,7 @@ describe('SafeSection', () => {
     const fn = vi.fn(() => {
       throw null; // eslint-disable-line no-throw-literal
     });
-    SafeSection.safeSection(dv, 'Section', fn);
+    SafeSection.safeSection(dv, 'Section', fn, i18n);
     expect(dv.paragraph).toHaveBeenCalledWith(
       '_⚠ Section unavailable: null_'
     );
@@ -128,7 +132,7 @@ describe('SafeSection', () => {
     const fn = vi.fn(() => {
       throw new Error('err');
     });
-    SafeSection.safeSection(dv, 'Custom Label', fn);
+    SafeSection.safeSection(dv, 'Custom Label', fn, i18n);
     const call = dv.paragraph.mock.calls[0][0];
     expect(call).toContain('Custom Label');
   });
@@ -137,7 +141,7 @@ describe('SafeSection', () => {
     const fn = vi.fn(() => {
       throw new Error('detailed failure reason');
     });
-    SafeSection.safeSection(dv, 'Section', fn);
+    SafeSection.safeSection(dv, 'Section', fn, i18n);
     const call = dv.paragraph.mock.calls[0][0];
     expect(call).toContain('detailed failure reason');
   });
@@ -148,7 +152,7 @@ describe('SafeSection', () => {
     const fn = vi.fn(() => {
       throw new Error('oops');
     });
-    SafeSection.safeSection(dv, '', fn);
+    SafeSection.safeSection(dv, '', fn, i18n);
     expect(dv.paragraph).toHaveBeenCalledWith(
       '_⚠  unavailable: oops_'
     );
@@ -158,7 +162,7 @@ describe('SafeSection', () => {
     const fn = vi.fn(() => {
       throw new Error();
     });
-    SafeSection.safeSection(dv, 'Section', fn);
+    SafeSection.safeSection(dv, 'Section', fn, i18n);
     // Error with no message — err.message is empty string, falsy-ish but exists
     // The ternary checks err && err.message, so empty string is falsy → falls through to err
     expect(dv.paragraph).toHaveBeenCalledTimes(1);

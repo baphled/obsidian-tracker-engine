@@ -3,6 +3,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { TrackerFiles } from '../../src/components/TrackerFiles.js';
 import { MockFileSystemAdapter } from '../mocks/MockFileSystemAdapter.js';
 import { MockObsidianAdapter } from '../mocks/MockObsidianAdapter.js';
+import { createTestI18n } from '../helpers/i18n.js';
 
 describe('TrackerFiles', () => {
   /** @type {TrackerFiles} */
@@ -11,11 +12,14 @@ describe('TrackerFiles', () => {
   let fs;
   /** @type {MockObsidianAdapter} */
   let obs;
+  /** @type {ReturnType<typeof createTestI18n>} */
+  let i18n;
 
   beforeEach(() => {
     fs = new MockFileSystemAdapter();
-    obs = new MockObsidianAdapter();
-    tf = new TrackerFiles({ fsAdapter: fs, obsAdapter: obs });
+    i18n = createTestI18n();
+    obs = new MockObsidianAdapter({ i18n });
+    tf = new TrackerFiles({ fsAdapter: fs, obsAdapter: obs, i18n });
   });
 
   describe('resolveTFile', () => {
@@ -39,7 +43,7 @@ describe('TrackerFiles', () => {
       const ok = await tf.writeFrontmatter('test.md', (fm) => { fm.foo = 2; });
       expect(ok).toBe(true);
 
-      const fm = fs._parseFrontmatter(fs._files['test.md']);
+      const fm = /** @type {any} */ (fs._parseFrontmatter(fs._files['test.md']));
       expect(fm.foo).toBe(2);
       expect(fm.modified).toBeTruthy();
     });
@@ -113,9 +117,9 @@ describe('TrackerFiles', () => {
     });
 
     it('returns null when templater not available', async () => {
-      const noTmplObs = new MockObsidianAdapter();
+      const noTmplObs = /** @type {any} */ (new MockObsidianAdapter({ i18n }));
       noTmplObs.templater = null;
-      const tf2 = new TrackerFiles({ fsAdapter: fs, obsAdapter: noTmplObs });
+      const tf2 = new TrackerFiles({ fsAdapter: fs, obsAdapter: noTmplObs, i18n });
       fs._addFile('templates/test.md', '---\n---\ntemplate body');
 
       const result = await tf2.createDatedEntry('templates/test.md', '2026-06-07');

@@ -6,7 +6,7 @@ import { MockFileSystemAdapter } from '../mocks/MockFileSystemAdapter.js';
 /**
  * Build a mock FileClass frontmatter for testing.
  */
-function fileClassFrontmatter(fields, extras = {}) {
+  function fileClassFrontmatter(/** @type {Array<Object>} */ fields, extras = {}) {
   const fm = { fields, ...extras };
   return `---\n${Object.entries(fm).map(([k, v]) => `${k}: ${JSON.stringify(v)}`).join('\n')}\n---\n`;
 }
@@ -168,5 +168,54 @@ describe('FileClassReader', () => {
   it('handles null obsAdapter gracefully', () => {
     const r = new FileClassReader({});
     expect(r.fields('Anything')).toEqual({});
+  });
+
+  it('resolves emoji-prefixed FileClass files (e.g., 🍷 Alcohol Log)', () => {
+    fs._addFile('Class/🍷 Alcohol Log.md', fileClassFrontmatter([
+      { name: 'units', type: 'Number', options: { min: '0', max: '20', step: '0.5' } },
+      { name: 'context', type: 'Input' },
+    ]));
+
+    const fields = reader.fields('Alcohol Log');
+    expect(Object.keys(fields).length).toBe(2);
+    expect(fields.units.type).toBe('Number');
+    expect(fields.context.type).toBe('Input');
+  });
+
+  it('resolves emoji-prefixed FileClass for tracker() and fieldsOrder()', () => {
+    fs._addFile('Class/☕ Caffeine Log.md', fileClassFrontmatter([], {
+      tracker: { label: 'Caffeine', icon: '☕', folder: 'Caffeine/' },
+      fieldsOrder: ['product', 'mg_estimated'],
+    }));
+
+    expect(reader.tracker('Caffeine Log').label).toBe('Caffeine');
+    expect(reader.fieldsOrder('Caffeine Log')).toEqual(['product', 'mg_estimated']);
+  });
+
+  it('still resolves non-emoji FileClass files (Cannabis Dose Log)', () => {
+    fs._addFile('Class/Cannabis Dose Log.md', fileClassFrontmatter([
+      { name: 'product', type: 'Select' },
+    ]));
+
+    const fields = reader.fields('Cannabis Dose Log');
+    expect(fields.product.type).toBe('Select');
+  });
+
+  it('returns {} when neither exact nor emoji-prefixed file exists', () => {
+    const result = reader.fields('Nonexistent Log');
+    expect(result).toEqual({});
+  });
+
+  it('caches resolved file for emoji-prefixed lookups', () => {
+    fs._addFile('Class/🍷 Alcohol Log.md', fileClassFrontmatter([
+      { name: 'units', type: 'Number' },
+    ]));
+
+    reader.fields('Alcohol Log');
+    const callCount = fs.calls.length;
+
+    // Second call should use cache
+    reader.fields('Alcohol Log');
+    expect(fs.calls.length).toBe(callCount);
   });
 });

@@ -1,6 +1,7 @@
 // @ts-check
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { TemplaterCapture } from '../../src/components/TemplaterCapture.js';
+import { createTestI18n } from '../helpers/i18n.js';
 
 /**
  * Purpose-built ObsidianAdapter test double for TemplaterCapture.
@@ -97,6 +98,7 @@ describe('TemplaterCapture', () => {
   let promptSpy;
   let originalWarn;
   let originalError;
+  let i18n;
 
   beforeEach(() => {
     // Silence console.error/console.warn noise from intentional failure paths.
@@ -105,6 +107,7 @@ describe('TemplaterCapture', () => {
     console.warn = () => {};
     console.error = () => {};
     promptSpy = null;
+    i18n = createTestI18n();
   });
 
   afterEach(() => {
@@ -124,13 +127,13 @@ describe('TemplaterCapture', () => {
   // ── extractEmoji ────────────────────────────────────────────────────────
 
   it('extractEmoji returns the leading token', () => {
-    const t = new TemplaterCapture({ obsAdapter: makeAdapter() });
+    const t = new TemplaterCapture({ obsAdapter: makeAdapter(), i18n });
     expect(t.extractEmoji('🌿 Cannabis dose')).toBe('🌿');
     expect(t.extractEmoji('🧩 AuDHD moment')).toBe('🧩');
   });
 
   it('extractEmoji falls back to bullet for blank / whitespace label', () => {
-    const t = new TemplaterCapture({ obsAdapter: makeAdapter() });
+    const t = new TemplaterCapture({ obsAdapter: makeAdapter(), i18n });
     expect(t.extractEmoji('')).toBe('•');
     expect(t.extractEmoji(null)).toBe('•');
     expect(t.extractEmoji(undefined)).toBe('•');
@@ -143,7 +146,7 @@ describe('TemplaterCapture', () => {
     const adapter = makeAdapter({
       files: [{ path: 'templates/🌿 Cannabis Dose Log.md', basename: '🌿 Cannabis Dose Log' }],
     });
-    const t = new TemplaterCapture({ obsAdapter: adapter });
+    const t = new TemplaterCapture({ obsAdapter: adapter, i18n });
     await t.captureToday('🌿 Cannabis Dose Log');
 
     expect(adapter.calls.some((c) => c[0] === 'create_new_note_from_template')).toBe(true);
@@ -152,7 +155,7 @@ describe('TemplaterCapture', () => {
 
   it('captureToday notifies when Templater is unavailable', async () => {
     const adapter = makeAdapter({ templater: false });
-    const t = new TemplaterCapture({ obsAdapter: adapter });
+    const t = new TemplaterCapture({ obsAdapter: adapter, i18n });
     await t.captureToday('Any');
     expect(adapter.notifications).toEqual(['Templater plugin not available']);
     expect(adapter.calls.some((c) => c[0] === 'create_new_note_from_template')).toBe(false);
@@ -160,7 +163,7 @@ describe('TemplaterCapture', () => {
 
   it('captureToday notifies when the template is not found', async () => {
     const adapter = makeAdapter({ files: [] });
-    const t = new TemplaterCapture({ obsAdapter: adapter });
+    const t = new TemplaterCapture({ obsAdapter: adapter, i18n });
     await t.captureToday('🌿 Missing');
     expect(adapter.notifications).toEqual(['Template not found: 🌿 Missing']);
   });
@@ -170,7 +173,7 @@ describe('TemplaterCapture', () => {
       files: [{ path: 'templates/T.md', basename: 'T' }],
       createThrows: 'boom',
     });
-    const t = new TemplaterCapture({ obsAdapter: adapter });
+    const t = new TemplaterCapture({ obsAdapter: adapter, i18n });
     await t.captureToday('T');
     expect(adapter.notifications).toEqual(['Failed to create from T: boom']);
   });
@@ -179,7 +182,7 @@ describe('TemplaterCapture', () => {
 
   it('captureBackfill notifies when Templater is unavailable', async () => {
     const adapter = makeAdapter({ templater: false });
-    const t = new TemplaterCapture({ obsAdapter: adapter });
+    const t = new TemplaterCapture({ obsAdapter: adapter, i18n });
     await t.captureBackfill('Label', 'T');
     expect(adapter.notifications).toEqual(['Templater plugin not available']);
   });
@@ -187,7 +190,7 @@ describe('TemplaterCapture', () => {
   it('captureBackfill returns silently when prompt is cancelled', async () => {
     promptSpy = vi.spyOn(window, 'prompt').mockReturnValue(null);
     const adapter = makeAdapter();
-    const t = new TemplaterCapture({ obsAdapter: adapter });
+    const t = new TemplaterCapture({ obsAdapter: adapter, i18n });
     await t.captureBackfill('Label', 'T');
     expect(adapter.notifications).toEqual([]);
     expect(adapter.calls.some((c) => c[0] === 'create_new_note_from_template')).toBe(false);
@@ -199,7 +202,7 @@ describe('TemplaterCapture', () => {
     window.prompt = /** @type {any} */ (undefined);
     try {
       const adapter = makeAdapter();
-      const t = new TemplaterCapture({ obsAdapter: adapter });
+      const t = new TemplaterCapture({ obsAdapter: adapter, i18n });
       await t.captureBackfill('Label', 'T');
       expect(adapter.notifications).toEqual([]);
       expect(adapter.calls.some((c) => c[0] === 'create_new_note_from_template')).toBe(false);
@@ -211,7 +214,7 @@ describe('TemplaterCapture', () => {
   it('captureBackfill rejects an invalid date format', async () => {
     promptSpy = vi.spyOn(window, 'prompt').mockReturnValue('2026/06/10');
     const adapter = makeAdapter();
-    const t = new TemplaterCapture({ obsAdapter: adapter });
+    const t = new TemplaterCapture({ obsAdapter: adapter, i18n });
     await t.captureBackfill('Label', 'T');
     expect(adapter.notifications).toEqual(['Invalid date format — expected YYYY-MM-DD']);
   });
@@ -220,7 +223,7 @@ describe('TemplaterCapture', () => {
     const future = '2999-01-01';
     promptSpy = vi.spyOn(window, 'prompt').mockReturnValue(future);
     const adapter = makeAdapter();
-    const t = new TemplaterCapture({ obsAdapter: adapter });
+    const t = new TemplaterCapture({ obsAdapter: adapter, i18n });
     await t.captureBackfill('Label', 'T');
     expect(adapter.notifications).toEqual(['Date is in the future']);
   });
@@ -228,7 +231,7 @@ describe('TemplaterCapture', () => {
   it('captureBackfill notifies when template is not found', async () => {
     promptSpy = vi.spyOn(window, 'prompt').mockReturnValue('2026-06-10');
     const adapter = makeAdapter({ files: [] });
-    const t = new TemplaterCapture({ obsAdapter: adapter });
+    const t = new TemplaterCapture({ obsAdapter: adapter, i18n });
     await t.captureBackfill('Label', 'T');
     expect(adapter.notifications).toEqual(['Template not found: T']);
   });
@@ -242,7 +245,7 @@ describe('TemplaterCapture', () => {
         { path: existingPath, basename: 'T - 2026-06-10' },
       ],
     });
-    const t = new TemplaterCapture({ obsAdapter: adapter });
+    const t = new TemplaterCapture({ obsAdapter: adapter, i18n });
     await t.captureBackfill('Label', 'T');
     expect(adapter.calls.some((c) => c[0] === 'openLinkText' && c[1] === existingPath)).toBe(true);
     expect(adapter.notifications).toEqual(['Opened existing backfill: T - 2026-06-10']);
@@ -266,7 +269,7 @@ describe('TemplaterCapture', () => {
         { path: `Tracker/T - ${todayStr}.md`, basename: `T - ${todayStr}` },
       ],
     });
-    const t = new TemplaterCapture({ obsAdapter: adapter });
+    const t = new TemplaterCapture({ obsAdapter: adapter, i18n });
     await t.captureBackfill('Label', 'T');
     expect(adapter.notifications[0]).toMatch(/Cannot backfill.*already exists/);
     expect(adapter.calls.some((c) => c[0] === 'create_new_note_from_template')).toBe(false);
@@ -285,7 +288,7 @@ describe('TemplaterCapture', () => {
         parent: { path: 'Tracker' },
       },
     });
-    const t = new TemplaterCapture({ obsAdapter: adapter });
+    const t = new TemplaterCapture({ obsAdapter: adapter, i18n });
     await t.captureBackfill('Label', 'T');
 
     // create → wait → rename to dated basename → processFrontMatter → notify
@@ -312,7 +315,7 @@ describe('TemplaterCapture', () => {
       fmStore,
       newActiveFile: { path: 'Tracker/New Note.md', basename: 'New Note', name: 'New Note.md', parent: { path: 'Tracker' } },
     });
-    const t = new TemplaterCapture({ obsAdapter: adapter });
+    const t = new TemplaterCapture({ obsAdapter: adapter, i18n });
     await t.captureBackfill('Label', 'T');
     // Aliases rewritten under the renamed path (see happy-path test note).
     expect(fmStore['Tracker/T - 2026-06-10.md'].aliases).toBe('Alias 2026-06-10');
@@ -324,7 +327,7 @@ describe('TemplaterCapture', () => {
       files: [{ path: 'templates/T.md', basename: 'T' }],
       createThrows: 'templater broke',
     });
-    const t = new TemplaterCapture({ obsAdapter: adapter });
+    const t = new TemplaterCapture({ obsAdapter: adapter, i18n });
     await t.captureBackfill('Label', 'T');
     expect(adapter.notifications).toEqual(['Failed to create from T: templater broke']);
   });
@@ -336,7 +339,7 @@ describe('TemplaterCapture', () => {
       renameThrows: 'rename denied',
       newActiveFile: { path: 'Tracker/New Note.md', basename: 'New Note', name: 'New Note.md', parent: { path: 'Tracker' } },
     });
-    const t = new TemplaterCapture({ obsAdapter: adapter });
+    const t = new TemplaterCapture({ obsAdapter: adapter, i18n });
     await t.captureBackfill('Label', 'T');
     expect(adapter.notifications).toEqual(['Created entry but rename failed: rename denied']);
     expect(adapter.calls.some((c) => c[0] === 'processFrontMatter')).toBe(false);
@@ -348,7 +351,7 @@ describe('TemplaterCapture', () => {
       files: [{ path: 'templates/T.md', basename: 'T' }],
       newActiveFile: null, // workspace.getActiveFile returns null
     });
-    const t = new TemplaterCapture({ obsAdapter: adapter });
+    const t = new TemplaterCapture({ obsAdapter: adapter, i18n });
     await t.captureBackfill('Label', 'T');
     expect(adapter.notifications).toEqual(['Could not get active file after template creation']);
     expect(adapter.calls.some((c) => c[0] === 'renameFile')).toBe(false);
@@ -357,14 +360,14 @@ describe('TemplaterCapture', () => {
   // ── captureLink ─────────────────────────────────────────────────────────
 
   it('captureLink renders an em-dash span when templateName is empty', () => {
-    const t = new TemplaterCapture({ obsAdapter: makeAdapter() });
+    const t = new TemplaterCapture({ obsAdapter: makeAdapter(), i18n });
     const span = t.captureLink('Label', '', false);
     expect(span.textContent).toBe('—');
     expect(span.querySelectorAll('a').length).toBe(0);
   });
 
   it('captureLink renders a ✅ when logged and no today-link', () => {
-    const t = new TemplaterCapture({ obsAdapter: makeAdapter() });
+    const t = new TemplaterCapture({ obsAdapter: makeAdapter(), i18n });
     const span = t.captureLink('🌿 Cannabis', '🌿 Cannabis Dose Log', true);
     expect(span.textContent).toContain('✅');
     // logged → no captureToday link, but backfill link is still present
@@ -374,7 +377,7 @@ describe('TemplaterCapture', () => {
   });
 
   it('captureLink renders an emoji today-link + backfill link when not logged', () => {
-    const t = new TemplaterCapture({ obsAdapter: makeAdapter() });
+    const t = new TemplaterCapture({ obsAdapter: makeAdapter(), i18n });
     const span = t.captureLink('🌿 Cannabis dose', '🌿 Cannabis Dose Log', false);
     const links = span.querySelectorAll('a');
     expect(links.length).toBe(2);
@@ -388,7 +391,7 @@ describe('TemplaterCapture', () => {
     const adapter = makeAdapter({
       files: [{ path: 'templates/T.md', basename: 'T' }],
     });
-    const t = new TemplaterCapture({ obsAdapter: adapter });
+    const t = new TemplaterCapture({ obsAdapter: adapter, i18n });
     const span = t.captureLink('🌿 Label', 'T', false);
     const link = span.querySelectorAll('a')[0];
     const handler = /** @type {Function} */ (/** @type {any} */ (link).onclick);
@@ -401,7 +404,7 @@ describe('TemplaterCapture', () => {
     const adapter = makeAdapter({
       files: [{ path: 'templates/T.md', basename: 'T' }],
     });
-    const t = new TemplaterCapture({ obsAdapter: adapter });
+    const t = new TemplaterCapture({ obsAdapter: adapter, i18n });
     const span = t.captureLink('🌿 Label', 'T', false);
     const backfillLink = span.querySelectorAll('a')[1];
     const handler = /** @type {Function} */ (/** @type {any} */ (backfillLink).onclick);
@@ -427,7 +430,7 @@ describe('TemplaterCapture', () => {
         files: [{ path: 'templates/T.md', basename: 'T' }],
         newActiveFile: { path: 'Tracker/New Note.md', basename: 'New Note', name: 'New Note.md', parent: { path: 'Tracker' } },
       });
-      const t = new TemplaterCapture({ obsAdapter: adapter });
+      const t = new TemplaterCapture({ obsAdapter: adapter, i18n });
       await t.captureBackfill('Label', 'T');
       // 2026-06-10 < 2026-06-15 (moment today) → not future → proceeds to create.
       expect(adapter.calls.some((c) => c[0] === 'create_new_note_from_template')).toBe(true);

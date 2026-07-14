@@ -8,6 +8,7 @@ import { TrackerModals } from '../../src/components/TrackerModals.js';
 import { MockObsidianAdapter } from '../mocks/MockObsidianAdapter.js';
 import { CapturedTableComponent } from '../../src/components/CapturedTableComponent.js';
 import { TrackerSchema } from '../../src/atoms/TrackerSchema.js';
+import { createTestI18n } from '../helpers/i18n.js';
 
 /**
  * Build a mock FileClass frontmatter for testing.
@@ -26,17 +27,20 @@ describe('TrackerView', () => {
   let reader;
   /** @type {HTMLDivElement} */
   let container;
+  /** @type {ReturnType<typeof createTestI18n>} */
+  let i18n;
 
   beforeEach(() => {
     // Set up MockObsidianAdapter globally for TrackerModals
     globalThis.app = {};
 
+    i18n = createTestI18n();
     fs = new MockFileSystemAdapter();
     reader = new FileClassReader({ fsAdapter: fs });
     const fieldRenderer = new TrackerFieldRenderer({ fileClassReader: reader });
-    const obsAdapter = new MockObsidianAdapter();
-    const modals = new TrackerModals({ obsAdapter });
-    const capturedTable = new CapturedTableComponent({ fsAdapter: fs, obsAdapter });
+    const obsAdapter = new MockObsidianAdapter({ i18n });
+    const modals = new TrackerModals({ obsAdapter, i18n });
+    const capturedTable = new CapturedTableComponent({ fsAdapter: fs, obsAdapter, i18n });
     const schema = new TrackerSchema();
 
     view = new TrackerView({
@@ -67,7 +71,7 @@ describe('TrackerView', () => {
       fileClass: 'Tracker Log',
       page: { product: 'Option A', amount: 42, with_food: true },
     });
-    const table = container.querySelector('table');
+    const table = /** @type {any} */ (container.querySelector('table'));
     expect(table).not.toBeNull();
     // Should have 3 rows (one per field)
     const rows = table.querySelectorAll('tbody tr');
@@ -75,7 +79,7 @@ describe('TrackerView', () => {
   });
 
   it('renders incomplete notice when no fileClass given', () => {
-    view.render(container, {});
+    view.render(/** @type {any} */ (container), /** @type {any} */ ({}));
     expect(container.textContent).toContain('no fileClass');
   });
 
@@ -90,7 +94,7 @@ describe('TrackerView', () => {
       page: { product: 'Option A', amount: 42, with_food: true },
       hide: ['amount'],
     });
-    const table = container.querySelector('table');
+    const table = /** @type {any} */ (container.querySelector('table'));
     const rows = table.querySelectorAll('tbody tr');
     expect(rows.length).toBe(2);
     expect(container.textContent).not.toContain('42');
@@ -105,7 +109,7 @@ describe('TrackerView', () => {
         { section: 'Health', fields: ['with_food'] },
       ],
     });
-    const table = container.querySelector('table');
+    const table = /** @type {any} */ (container.querySelector('table'));
     expect(table.textContent).toContain('Details');
     expect(table.textContent).toContain('Health');
   });
@@ -145,7 +149,7 @@ describe('TrackerView', () => {
       fileClass: 'Simple',
       page: { note: 'hello' },
     });
-    const table = container.querySelector('table');
+    const table = /** @type {any} */ (container.querySelector('table'));
     expect(table).not.toBeNull();
     const rows = table.querySelectorAll('tbody tr');
     expect(rows.length).toBe(1);
@@ -153,9 +157,11 @@ describe('TrackerView', () => {
 
   it('handles missing reader gracefully', () => {
     const minimalView = new TrackerView({
-      fieldRenderer: new TrackerFieldRenderer({}),
-      modals: new TrackerModals({}),
-      capturedTable: new CapturedTableComponent({}),
+      fileClassReader: /** @type {any} */ (null),
+      fieldRenderer: new TrackerFieldRenderer({ fileClassReader: /** @type {any} */ (null) }),
+      modals: new TrackerModals({ obsAdapter: new MockObsidianAdapter({ i18n }), i18n }),
+      schema: new TrackerSchema(),
+      capturedTable: new CapturedTableComponent({ obsAdapter: new MockObsidianAdapter({ i18n }), i18n }),
     });
     minimalView.render(container, {
       fileClass: 'Anything',
@@ -165,7 +171,7 @@ describe('TrackerView', () => {
   });
 
   it('handles null spec gracefully', () => {
-    view.render(container, null);
+    view.render(/** @type {any} */ (container), /** @type {any} */ (null));
     expect(container.textContent).toContain('no fileClass');
   });
 });

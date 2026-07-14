@@ -3,6 +3,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { CapturedTableComponent } from '../../src/components/CapturedTableComponent.js';
 import { MockFileSystemAdapter } from '../mocks/MockFileSystemAdapter.js';
 import { MockObsidianAdapter } from '../mocks/MockObsidianAdapter.js';
+import { createTestI18n } from '../helpers/i18n.js';
 
 describe('CapturedTableComponent', () => {
   /** @type {CapturedTableComponent} */
@@ -11,31 +12,32 @@ describe('CapturedTableComponent', () => {
   let fs;
   /** @type {MockObsidianAdapter} */
   let obs;
+  /** @type {ReturnType<typeof createTestI18n>} */
+  let i18n;
   /** @type {HTMLDivElement} */
   let container;
 
   beforeEach(() => {
     fs = new MockFileSystemAdapter();
-    obs = new MockObsidianAdapter();
-    table = new CapturedTableComponent({ fsAdapter: fs, obsAdapter: obs });
+    i18n = createTestI18n();
+    obs = new MockObsidianAdapter({ i18n });
+    table = new CapturedTableComponent({ fsAdapter: fs, obsAdapter: obs, i18n });
     container = document.createElement('div');
   });
 
   it('stores adapters from constructor', () => {
-    const t = new CapturedTableComponent({ fsAdapter: fs, obsAdapter: obs });
+    const t = new CapturedTableComponent({ fsAdapter: fs, obsAdapter: obs, i18n });
     expect(t._fs).toBe(fs);
     expect(t._obs).toBe(obs);
   });
 
-  it('handles null opts gracefully', () => {
-    const t = new CapturedTableComponent();
-    expect(t._fs).toBeNull();
-    expect(t._obs).toBeNull();
+  it('throws when i18n is missing', () => {
+    expect(() => new CapturedTableComponent()).toThrow(/i18n/);
   });
 
   it('renders a table element', () => {
     table.render(container, { filePath: 'test.md', rows: [] });
-    const tbl = container.querySelector('table');
+    const tbl = /** @type {any} */ (container.querySelector('table'));
     expect(tbl).not.toBeNull();
   });
 
@@ -45,7 +47,7 @@ describe('CapturedTableComponent', () => {
       { icon: '💧', label: 'Water', display: '1.5L' },
     ];
     table.render(container, { filePath: 'test.md', rows });
-    const tbl = container.querySelector('table');
+    const tbl = /** @type {any} */ (container.querySelector('table'));
     expect(tbl).not.toBeNull();
     // 2 data rows (no section rows)
     expect(tbl.querySelectorAll('tr').length).toBe(2);
@@ -76,8 +78,9 @@ describe('CapturedTableComponent', () => {
       filePath: 'test.md',
       rows: [{ icon: '🔗', label: 'Link', display: 'fallback', displayEl: el }],
     });
-    expect(container.querySelector('span')).not.toBeNull();
-    expect(container.querySelector('span').textContent).toBe('Custom Element');
+    const span = /** @type {any} */ (container.querySelector('span'));
+    expect(span).not.toBeNull();
+    expect(span.textContent).toBe('Custom Element');
   });
 
   it('makes rows clickable when edit handler is provided', () => {
@@ -86,7 +89,7 @@ describe('CapturedTableComponent', () => {
       filePath: 'test.md',
       rows: [{ icon: '✏️', label: 'Editable', display: 'value', edit: editFn }],
     });
-    const tr = container.querySelector('table tr');
+    const tr = /** @type {any} */ (container.querySelector('table tr'));
     expect(tr.style.cursor).toBe('pointer');
     expect(tr.title).toBe('Click to edit');
   });
@@ -96,7 +99,7 @@ describe('CapturedTableComponent', () => {
       filePath: 'test.md',
       rows: [{ icon: '🔒', label: 'ReadOnly', display: 'value' }],
     });
-    const td = container.querySelector('table td:last-child');
+    const td = /** @type {any} */ (container.querySelector('table td:last-child'));
     expect(td.style.opacity).toBe('0.75');
   });
 
@@ -108,7 +111,7 @@ describe('CapturedTableComponent', () => {
     table.render(container, { filePath, rows: [{ icon: '✏️', label: 'X', display: 'v', edit: editFn }] });
 
     // Click the row to trigger edit
-    const tr = container.querySelector('table tr');
+    const tr = /** @type {any} */ (container.querySelector('table tr'));
     tr.click();
 
     // Give async handler time to complete
@@ -130,7 +133,7 @@ describe('CapturedTableComponent', () => {
       rows: [{ icon: '✅', label: 'Status', display: 'pending', edit: editFn }],
     });
 
-    container.querySelector('table tr').click();
+    /** @type {any} */ (container.querySelector('table tr')).click();
     await new Promise((r) => setTimeout(r, 10));
 
     expect(obs.notifications.length).toBeGreaterThan(0);
@@ -144,7 +147,7 @@ describe('CapturedTableComponent', () => {
       rows: [{ icon: '💥', label: 'Crash', display: 'v', edit: editFn }],
     });
 
-    container.querySelector('table tr').click();
+    /** @type {any} */ (container.querySelector('table tr')).click();
     await new Promise((r) => setTimeout(r, 10));
 
     expect(obs.notifications.some((n) => n.includes('Edit failed'))).toBe(true);
@@ -157,7 +160,7 @@ describe('CapturedTableComponent', () => {
       rows: [{ icon: '✏️', label: 'Cancel', display: 'v', edit: editFn }],
     });
 
-    container.querySelector('table tr').click();
+    /** @type {any} */ (container.querySelector('table tr')).click();
     await new Promise((r) => setTimeout(r, 10));
 
     // processFrontMatter should NOT have been called
@@ -169,13 +172,13 @@ describe('CapturedTableComponent', () => {
       filePath: 'test.md',
       rows: [{ icon: '☕', label: 'Coffee', display: '2 cups' }],
     });
-    const td = container.querySelector('table td');
+    const td = /** @type {any} */ (container.querySelector('table td'));
     expect(td.textContent).toBe('☕ Coffee');
   });
 
   it('handles empty rows array', () => {
     table.render(container, { filePath: 'test.md', rows: [] });
-    const tbl = container.querySelector('table');
+    const tbl = /** @type {any} */ (container.querySelector('table'));
     expect(tbl).not.toBeNull();
     expect(tbl.querySelectorAll('tr').length).toBe(0);
   });

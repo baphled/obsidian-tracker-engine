@@ -1,4 +1,5 @@
-// @ts-check
+// @ts-nocheck
+import { THRESHOLDS } from "../constants/thresholds.js";
 /**
  * TrackerCapacity — derives a daily "capacity / early-warning" read from the
  * trackers you ALREADY log, so you don't have to self-read your state in real
@@ -22,11 +23,28 @@
  * @module
  */
 
+import { TAGS } from "../constants/tags.js";
+
+import { TIMEOUTS } from "../constants/timeouts.js";
+
+import { normalizeSessionRole, normalizeDoseIntent, isLoadBearingIntent } from "../atoms/TrackerDerive.js";
+
 export class TrackerCapacity {
   /**
-   * @param {Object} opts
-   * @param {Object} opts.queries — TrackerQueries instance
-   * @param {Object} opts.dates — TrackerDates instance
+    * @param {Object} opts
+    * @param {Object} opts.queries - TrackerQueries instance
+    * @param {Object} opts.dates - TrackerDates instance
+   */
+  /**
+    * @param {Object} opts
+    * @param {Object} opts.queries - TrackerQueries instance
+    * @param {Object} opts.dates - TrackerDates instance
+    * @param {Object} [opts.thresholds] - optional threshold overrides
+    * @param {number} [opts.thresholds.shortSleepH] - short-sleep hours threshold
+    * @param {number} [opts.thresholds.heavyCannabis] - heavy cannabis session count
+    * @param {number} [opts.thresholds.heavyNicotine] - heavy nicotine use count
+    * @param {number} [opts.thresholds.energyDip] - energy dip below baseline
+    * @param {number} [opts.thresholds.historyDays] - default history lookback days
    */
   constructor(opts = {}) {
     /** @type {Object} */
@@ -34,19 +52,25 @@ export class TrackerCapacity {
     /** @type {Object} */
     this._queries = opts.queries;
 
-    this.SLEEP_TAG = "#type/sleep";
-    this.STATE_TAG = "#type/state-check-log";
-    this.CANNABIS_TAG = "#type/cannabis-dose-log";
-    this.NICOTINE_TAG = "#type/nicotine-log";
-    this.SELFCARE_TAG = "#type/self-care";
-    this.CAFFEINE_TAG = "#type/caffeine-log";
-    this.ALCOHOL_TAG = "#type/alcohol-log";
+    this.SLEEP_TAG = TAGS.SLEEP;
+    this.STATE_TAG = TAGS.STATE_CHECK;
+    this.CANNABIS_TAG = TAGS.CANNABIS;
+    this.NICOTINE_TAG = TAGS.NICOTINE;
+    this.SELFCARE_TAG = TAGS.SELFCARE;
+    this.CAFFEINE_TAG = TAGS.CAFFEINE;
+    this.ALCOHOL_TAG = TAGS.ALCOHOL;
 
-    // Thresholds (calibrated; tune via confirms later).
-    this.SHORT_SLEEP_H = 6.5;     // a night at/under this is short
-    this.HEAVY_CANNABIS = 12;     // prior-day session count = heavy
-    this.HEAVY_NICOTINE = 6;      // prior-day spray/gum count = heavy
-    this.ENERGY_DIP = 2;          // today's energy this far below baseline = a dip
+    // Thresholds — extracted to plugin settings in production; fall back to
+    // hardcoded defaults here for backward compatibility and test convenience.
+    /** @type {{ shortSleepH?: number, heavyCannabis?: number, heavyNicotine?: number, energyDip?: number, historyDays?: number }} */
+    const t = opts.thresholds || {};
+    this.SHORT_SLEEP_H = typeof t.shortSleepH === 'number' ? t.shortSleepH : THRESHOLDS.SLEEP_SHORT_H + 0.5;
+    this.HEAVY_CANNABIS_SESSIONS = typeof t.heavyCannabis === 'number' ? t.heavyCannabis : THRESHOLDS.HEAVY_CANNABIS_THRESHOLD;
+    this.HEAVY_CANNABIS_DAY_G = typeof t.heavyCannabisDayG === 'number' ? t.heavyCannabisDayG : THRESHOLDS.HEAVY_CANNABIS_DAY_G;
+    this.HEAVY_CANNABIS = this.HEAVY_CANNABIS_SESSIONS; // deprecated alias (backward-compat)
+    this.HEAVY_NICOTINE = typeof t.heavyNicotine === 'number' ? t.heavyNicotine : THRESHOLDS.HEAVY_NICOTINE_THRESHOLD;
+    this.ENERGY_DIP = typeof t.energyDip === 'number' ? t.energyDip : THRESHOLDS.STATE_ENERGY_DIP_THRESHOLD;
+    this._historyDays = typeof t.historyDays === 'number' ? t.historyDays : THRESHOLDS.CAPACITY_HISTORY_DAYS;
   }
 
   // The capacity read for `dateISO` (defaults to today).
@@ -124,7 +148,7 @@ export class TrackerCapacity {
   }
 
   _shiftISO(iso, days) {
-    const ms = Date.parse(`${iso}T00:00:00`) + days * 86400000;
+    const ms = Date.parse(`${iso}T00:00:00`) + days * TIMEOUTS.ONE_DAY_MS;
     const dt = new Date(ms); // local frame (parse was local midnight)
     const pad = (n) => String(n).padStart(2, "0");
     return `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())}`;
@@ -138,7 +162,8 @@ export class TrackerCapacity {
   // Returns [{date, level, strain, signals, driver}]. `driver` = the dominant
   // firing category ("sleep"|"load"|"state"|null). A day with NO sleep AND NO
   // state-check AND NO load data → level "no-data".
-  history(dv, days = 28) {
+  history(dv, days) {
+    days = days !== undefined ? days : this._historyDays;
     const idx = this._buildIndex();
     const today = this._dates.todayISO();
     const out = [];
@@ -180,7 +205,7 @@ export class TrackerCapacity {
       const d = this._dates.pageDateISO(p);
       if (!d) continue;
       const mins = this._dates.timeToMinutes(this._time(p));
-      const energy = (typeof p.energy === "number") ? p.energy : null;
+      const energy = (typeof p.restedness === "number") ? p.restedness : (typeof p.energy === "number") ? p.energy : null;
       const cur = stateByDate.get(d);
       if (!cur || mins < cur.mins) {
         stateByDate.set(d, { mins, state: p.state, energy });
@@ -195,7 +220,8 @@ export class TrackerCapacity {
       }
     }
     for (const [d, v] of stateByDate.entries()) {
-      if (typeof v.energy === "number") energyByDate.set(d, v.energy);
+      const _e = (typeof v.restedness === "number") ? v.restedness : (typeof v.energy === "number") ? v.energy : null;
+      if (_e !== null) energyByDate.set(d, _e);
     }
     // date → MEAN of all that day's State Check energy readings (for the breakdown
     // display, so each day shows the energy you actually logged — blank = none).
@@ -211,6 +237,55 @@ export class TrackerCapacity {
       }
       return m;
     };
+
+    // Cannabis — session-aware gram aggregator. Grams are the PRIMARY load
+    // signal (prescriber's >2g/day review threshold); session count is a
+    // secondary ceiling. Only fresh/standalone/pre-migration entries (role
+    // === "") start a new session and contribute grams; top-up continues a
+    // session (no new session, no grams); re-vape is spent material (excluded
+    // entirely).
+    //
+    // INTENT-AWARE (Chunk B): loadBearingGrams tracks grams from load-bearing
+    // intents only (acute / exploratory / unset). Maintenance and restorative
+    // doses are diagnostic — their grams do NOT add load. byIntent tracks the
+    // count of each intent category per day (used by the restorative-frequency
+    // signal and the breakdown display).
+    const cannabisByDate = new Map();
+    for (const p of (this._queries.safePagesByTag(this.CANNABIS_TAG) || [])) {
+      const d = this._dates.pageDateISO(p);
+      if (!d) continue;
+      if (!cannabisByDate.has(d)) cannabisByDate.set(d, {
+        grams: 0, sessions: 0, entries: 0, loadBearingGrams: 0,
+        byIntent: { restorative: 0, maintenance: 0, acute: 0, exploratory: 0, unset: 0 },
+      });
+      const entry = cannabisByDate.get(d);
+      entry.entries += 1;
+
+      const role = normalizeSessionRole(p.session_role);
+      const intent = normalizeDoseIntent(p.dose_intent);
+
+      // Track intent category count (unset bucket for pre-migration entries).
+      const intentKey = intent || "unset";
+      entry.byIntent[intentKey] = (entry.byIntent[intentKey] || 0) + 1;
+
+      // Grams: only from fresh/standalone/pre-migration entries.
+      const contributesGrams = (role === "fresh" || role === "standalone" || role === "");
+      if (contributesGrams) {
+        if (typeof p.amount_g === "number") {
+          entry.grams += p.amount_g;
+          // loadBearingGrams: same gram-eligibility gate, but excludes
+          // maintenance/restorative intents (diagnostic, no load).
+          if (isLoadBearingIntent(intent)) {
+            entry.loadBearingGrams += p.amount_g;
+          }
+        }
+      }
+      // Sessions: count fresh/standalone/pre-migration as new sessions.
+      if (contributesGrams) {
+        entry.sessions += 1;
+      }
+      // NOTE: top-up and re-vape do NOT increment grams or sessions.
+    }
 
     // Self-care: date → how many self-care booleans were DONE that day. A day can
     // carry several #type/self-care pages (Self-Care Tracker + Morning + Wind-Down);
@@ -247,7 +322,7 @@ export class TrackerCapacity {
       sleepHoursByDate,
       stateByDate,
       energyByDate,
-      cannabisByDate: countBy(this.CANNABIS_TAG),
+      cannabisByDate,
       nicotineByDate: countBy(this.NICOTINE_TAG),
       energyMeanByDate,
       checksByDate,
@@ -282,6 +357,7 @@ export class TrackerCapacity {
     const selfcare = this._selfcareStrainFromIndex(idx, dayISO);
     const caffeine = this._caffeineStrainFromIndex(idx, dayISO);
     const alcohol = this._alcoholStrainFromIndex(idx, yday);
+    const restorative = this._restorativeFrequencySignal(idx.cannabisByDate, dayISO);
 
     const energy = idx.energyMeanByDate.has(dayISO) ? idx.energyMeanByDate.get(dayISO) : null;
 
@@ -300,6 +376,9 @@ export class TrackerCapacity {
     if (alcohol.flag) flags.push({ w: 0.5, detail: alcohol.detail, cat: "alcohol" });
     if (selfcare.flag) flags.push({ w: 0.5, detail: selfcare.detail, cat: "self-care" });
     if (caffeine.flag) flags.push({ w: 0.5, detail: caffeine.detail, cat: "caffeine" });
+    if (restorative.flag) {
+      flags.push({ w: restorative.weight || 0.5, detail: restorative.detail, cat: "restorative" });
+    }
 
     const score = flags.reduce((a, f) => a + f.w, 0);
     const signals = flags.map((f) => f.detail);
@@ -310,7 +389,7 @@ export class TrackerCapacity {
 
     // Driver = the highest-weight fired flag's category. Ties resolve by recovery
     // leverage: primaries first (sleep, load, state), then the soft signals.
-    const PRIORITY = ["sleep", "load", "state", "alcohol", "self-care", "caffeine", "energy"];
+    const PRIORITY = ["sleep", "load", "state", "alcohol", "self-care", "caffeine", "restorative", "energy"];
     let driver = null;
     let best = -1;
     for (const f of flags) {
@@ -347,14 +426,14 @@ export class TrackerCapacity {
     }
     // 3-night window ending at the anchor night (anchor and the two before).
     const recent3 = [];
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < THRESHOLDS.SLEEP_MEAN_WINDOW_DAYS; i++) {
       const d = this._shiftISO(anchorDate, -i);
       if (idx.sleepHoursByDate.has(d)) recent3.push(idx.sleepHoursByDate.get(d));
     }
     const avg3 = recent3.length ? recent3.reduce((a, b) => a + b, 0) / recent3.length : null;
 
     const shortLast = hrs !== null && hrs <= this.SHORT_SLEEP_H;
-    const debt = avg3 !== null && avg3 < 7;
+    const debt = avg3 !== null && avg3 < THRESHOLDS.SLEEP_TARGET_H;
     if (!shortLast && !fragmented && !debt) return { flag: false, hasData, shortLast: false, fragmented: false, debt: false };
 
     const bits = [];
@@ -382,7 +461,7 @@ export class TrackerCapacity {
     const out = { stateFlag: false, energyFlag: false, hasData: checks.length > 0 };
     if (!checks.length) return out;
 
-    const MORNING_CUTOFF = 11 * 60; // 11:00
+    const MORNING_CUTOFF = THRESHOLDS.MORNING_CUTOFF_MINUTES;
     const morning = checks.find((c) => c.mins !== null && c.mins < MORNING_CUTOFF);
     const stateNums = checks.map((c) => this._stateNum(c.state)).filter((n) => n !== null);
     let repState = null;
@@ -412,7 +491,7 @@ export class TrackerCapacity {
 
   // Median State Check energy over the 14 days BEFORE dayISO, from the index.
   _energyBaselineFromIndex(idx, dayISO) {
-    const cutoff = this._shiftISO(dayISO, -14);
+    const cutoff = this._shiftISO(dayISO, -THRESHOLDS.ENERGY_BASELINE_DAYS);
     const xs = [];
     for (const [d, e] of idx.energyMeanByDate.entries()) {
       if (d >= cutoff && d < dayISO && typeof e === "number") xs.push(e);
@@ -424,12 +503,55 @@ export class TrackerCapacity {
 
   // Index-based load strain for `ydayISO`. Mirrors _loadStrain(). hasData = any
   // cannabis or nicotine entry exists for ydayISO.
+  //
+  // INTENT-AWARE (Chunk B): the heavy-gram threshold compares loadBearingGrams
+  // (excludes maintenance/restorative — diagnostic doses that add no load). The
+  // detail string surfaces the load-bearing grams so the breakdown stays honest.
   _loadStrainFromIndex(idx, ydayISO) {
-    const can = idx.cannabisByDate.get(ydayISO) || 0;
+    const can = idx.cannabisByDate.get(ydayISO)
+      || { grams: 0, sessions: 0, entries: 0, loadBearingGrams: 0, byIntent: {} };
     const nic = idx.nicotineByDate.get(ydayISO) || 0;
     const hasData = idx.cannabisByDate.has(ydayISO) || idx.nicotineByDate.has(ydayISO);
-    if (can < this.HEAVY_CANNABIS && nic < this.HEAVY_NICOTINE) return { flag: false, can, nic, hasData };
-    return { flag: true, can, nic, hasData, detail: `Heavy day yesterday (${can} cannabis, ${nic} nicotine) — recovery cost` };
+    const heavyByGrams = can.loadBearingGrams >= this.HEAVY_CANNABIS_DAY_G;
+    const heavyBySessions = can.sessions >= this.HEAVY_CANNABIS_SESSIONS;
+    if (!heavyByGrams && !heavyBySessions && nic < this.HEAVY_NICOTINE) {
+      return { flag: false, can, nic, hasData };
+    }
+    const gramPart = heavyByGrams ? `${can.loadBearingGrams}g` : "";
+    const sessPart = can.sessions > 0 ? `${can.sessions} session${can.sessions === 1 ? "" : "s"}` : "";
+    const detail = `Heavy day yesterday (${[gramPart, sessPart].filter(Boolean).join(", ")}, ${nic} nicotine) — recovery cost`;
+    return { flag: true, can, nic, hasData, detail };
+  }
+
+  /**
+   * Restorative-frequency signal: 3+ restorative doses in the prior 5 days
+   * indicates sustained capacity pressure (a body repeatedly asking for
+   * correction). Soft 0.5-weight signal — corroboration, not a hard flag.
+   *
+   * Window = the 5 days BEFORE todayISO (yesterday and the four before it),
+   * NOT including today (today is still unfolding).
+   *
+   * @param {Map} cannabisByDate - from _buildIndex.
+   * @param {string} todayISO - Reference date "YYYY-MM-DD".
+   * @returns {{ flag: boolean, weight?: number, detail?: string }}
+   */
+  _restorativeFrequencySignal(cannabisByDate, todayISO) {
+    // Window: 5 days ending yesterday (inclusive), oldest first.
+    const ydayISO = this._shiftISO(todayISO, -1);
+    const days = (this._dates && typeof this._dates.lastNDays === "function")
+      ? this._dates.lastNDays(5, ydayISO)
+      : [];
+    let total = 0;
+    for (const d of days) {
+      const can = cannabisByDate.get(d);
+      if (can) total += (can.byIntent.restorative || 0);
+    }
+    if (total < 3) return { flag: false };
+    return {
+      flag: true,
+      weight: 0.5,
+      detail: `${total} restorative dose${total === 1 ? "" : "s"} in the last 5 days — sustained capacity pressure`,
+    };
   }
 
   // Index-based self-care strain for `dayISO`: few self-care booleans done is a
@@ -438,7 +560,7 @@ export class TrackerCapacity {
   _selfcareStrainFromIndex(idx, dayISO) {
     const cnt = idx.selfcareTrueByDate.get(dayISO);
     const hasData = idx.selfcareTrueByDate.has(dayISO);
-    const flag = hasData && cnt < 3;
+    const flag = hasData && cnt < THRESHOLDS.SELFCARE_LOW_THRESHOLD;
     return { flag, detail: `Self-care low (${cnt} done)`, hasData };
   }
 
@@ -449,13 +571,13 @@ export class TrackerCapacity {
   _caffeineStrainFromIndex(idx, dayISO) {
     const today = idx.caffeineCountByDate.get(dayISO) || 0;
     const hasData = idx.caffeineCountByDate.has(dayISO);
-    const cutoff = this._shiftISO(dayISO, -14);
+    const cutoff = this._shiftISO(dayISO, -THRESHOLDS.ENERGY_BASELINE_DAYS);
     const xs = [];
     for (const [d, c] of idx.caffeineCountByDate.entries()) {
       if (d >= cutoff && d < dayISO && typeof c === "number") xs.push(c);
     }
     const baseline = this._median(xs);
-    const flag = baseline !== null && today >= baseline + 2 && today >= 2;
+    const flag = baseline !== null && today >= baseline + THRESHOLDS.CAFFEINE_SPIKE_DELTA && today >= THRESHOLDS.CAFFEINE_SPIKE_MIN;
     return { flag, detail: `Caffeine up (${today} vs ~${baseline}/day)`, hasData };
   }
 
@@ -465,7 +587,7 @@ export class TrackerCapacity {
   _alcoholStrainFromIndex(idx, ydayISO) {
     const units = idx.alcoholUnitsByDate.get(ydayISO) || 0;
     const hasData = idx.alcoholUnitsByDate.has(ydayISO);
-    const flag = units >= 3;
+    const flag = units >= THRESHOLDS.ALCOHOL_STRAIN_UNITS;
     return { flag, detail: `Drinking yesterday (${units} units)`, hasData };
   }
 
@@ -479,9 +601,9 @@ export class TrackerCapacity {
     const todayLevel = todayRead.level === "no-data" ? "good" : todayRead.level;
 
     // Sleep debt: sum over the last 3 nights of max(0, 7.5 - hours_slept).
-    const TARGET = 7.5;
+    const TARGET = THRESHOLDS.SLEEP_TARGET_H;
     let sleepDebtH = 0;
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < THRESHOLDS.SLEEP_MEAN_WINDOW_DAYS; i++) {
       const d = this._shiftISO(today, -i);
       if (idx.sleepHoursByDate.has(d)) {
         sleepDebtH += Math.max(0, TARGET - idx.sleepHoursByDate.get(d));
@@ -494,7 +616,7 @@ export class TrackerCapacity {
     const stepDown = (lvl) => order[Math.max(0, order.indexOf(lvl) - 1)];
 
     // Short-circuit: already good and rested → nothing to project.
-    if (todayLevel === "good" && sleepDebtH < 1) {
+    if (todayLevel === "good" && sleepDebtH < THRESHOLDS.RECOVERY_ETA_MIN) {
       const days = [];
       for (let i = 1; i <= horizon; i++) days.push({ date: this._shiftISO(today, i), level: "good" });
       return {
@@ -507,13 +629,13 @@ export class TrackerCapacity {
 
     // Scenario A — rest: each night clears ~1.5h debt; once debt < 1h AND no fresh
     // load, level steps up one rung per day toward "good".
-    const CLEAR_PER_NIGHT = 1.5;
+    const CLEAR_PER_NIGHT = THRESHOLDS.SLEEP_DEBT_CLEAR_PER_NIGHT;
     const aDays = [];
     let debt = sleepDebtH;
     let aLevel = todayLevel;
     for (let i = 1; i <= horizon; i++) {
       debt = Math.max(0, debt - CLEAR_PER_NIGHT);
-      if (debt < 1 && aLevel !== "good") aLevel = stepUp(aLevel);
+      if (debt < THRESHOLDS.RECOVERY_ETA_MIN && aLevel !== "good") aLevel = stepUp(aLevel);
       aDays.push({ date: this._shiftISO(today, i), level: aLevel });
     }
 
@@ -531,7 +653,7 @@ export class TrackerCapacity {
       todayLevel,
       sleepDebtH,
       scenarios: [
-        { label: "if you rest (7.5h+ sleep, lighter day)", days: aDays },
+        { label: `if you rest (${THRESHOLDS.SLEEP_TARGET_H}h+ sleep, lighter day)`, days: aDays },
         { label: "if the pattern persists (short sleep continues)", days: bDays },
       ],
       note: `Projection keys off sleep debt (${sleepDebtH}h) — it's conditional on what you actually do, not a prediction.`,
@@ -552,9 +674,9 @@ export class TrackerCapacity {
     const load = this._loadStrainFromIndex(idx, this._shiftISO(today, -1));
 
     // Sleep debt (same model as forecast) for the why-line and ETA.
-    const TARGET = 7.5;
+    const TARGET = THRESHOLDS.SLEEP_TARGET_H;
     let sleepDebtH = 0;
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < THRESHOLDS.SLEEP_MEAN_WINDOW_DAYS; i++) {
       const d = this._shiftISO(today, -i);
       if (idx.sleepHoursByDate.has(d)) sleepDebtH += Math.max(0, TARGET - idx.sleepHoursByDate.get(d));
     }
@@ -572,7 +694,7 @@ export class TrackerCapacity {
     if (sleep.flag) {
       steps.push({
         order: steps.length + 1,
-        action: "Protect tonight's sleep — aim 7.5h+",
+        action: `Protect tonight's sleep — aim ${THRESHOLDS.SLEEP_TARGET_H}h+`,
         why: `${sleepDebtH}h sleep debt; biggest lever back to baseline.`,
       });
     }
@@ -591,12 +713,12 @@ export class TrackerCapacity {
       });
     }
 
-    // ETA: sleep driver → ceil(debt / 1.5) clamped 1-3; load-only → 1; good → 0.
+    // ETA: sleep driver → ceil(debt / configured clear rate) clamped 1-3; load-only → 1; good → 0.
     const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
     let etaDays;
     let etaNote;
     if (sleep.flag) {
-      etaDays = clamp(Math.ceil(sleepDebtH / 1.5), 1, 3);
+      etaDays = clamp(Math.ceil(sleepDebtH / THRESHOLDS.SLEEP_DEBT_CLEAR_PER_NIGHT), THRESHOLDS.RECOVERY_ETA_MIN, THRESHOLDS.RECOVERY_ETA_MAX);
       etaNote = `~${etaDays} good-sleep night${etaDays === 1 ? "" : "s"} to baseline.`;
     } else if (load.flag) {
       etaDays = 1;

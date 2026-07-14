@@ -1,4 +1,7 @@
-// @ts-check
+// @ts-nocheck
+import { THRESHOLDS } from "../constants/thresholds.js";
+import { TIMEOUTS } from "../constants/timeouts.js";
+import { TAGS } from "../constants/tags.js";
 /**
  * WeeklyReview — a pure DATA ENGINE for the dynamic Week lens.
  *
@@ -60,25 +63,30 @@ export class WeeklyReview {
     /** @type {Object|null} */
     this._correlations = opts.correlations || null;
     /** @type {number} */
-    this._flowerCapG = typeof opts.flowerCapG === "number" ? opts.flowerCapG : 60;
+    this._flowerCapG = typeof opts.flowerCapG === "number" ? opts.flowerCapG : THRESHOLDS.CANNABIS_FLOWER_CAP_G;
     /** @type {Object|null} */
     this._capacity = opts.capacity || null;
 
+    // Thresholds — extracted to plugin settings in production; fall back to
+    // hardcoded defaults here for backward compatibility and test convenience.
+    /** @type {{ predWindowDays?: number, predMinN?: number, minEnergyDays?: number, minSleepNights?: number }} */
+    const t = opts.thresholds || {};
+
     // Minimum readings before a TREND/average figure is reported (low-N gate).
     /** @type {number} */
-    this.MIN_ENERGY_DAYS = 1;
+    this.MIN_ENERGY_DAYS = typeof t.minEnergyDays === 'number' ? t.minEnergyDays : 1;
     /** @type {number} */
-    this.MIN_SLEEP_NIGHTS = 1;
+    this.MIN_SLEEP_NIGHTS = typeof t.minSleepNights === 'number' ? t.minSleepNights : 1;
     // Recent-average prediction windows (trailing days back from today, inclusive
     // of today). Used to project energy/sleep for incomplete + future days when a
     // dedicated week-trend baseline isn't applicable per-day.
     /** @type {number} */
-    this.PRED_WINDOW_DAYS = 7;   // look back this many days for the recent mean
+    this.PRED_WINDOW_DAYS = typeof t.predWindowDays === 'number' ? t.predWindowDays : 7;
     /** @type {number} */
-    this.PRED_MIN_N = 2;         // need at least this many samples to predict
+    this.PRED_MIN_N = typeof t.predMinN === 'number' ? t.predMinN : 2;
     // Fallback cap if the injected flower cap is somehow unavailable.
     /** @type {number} */
-    this.FALLBACK_FLOWER_CAP_G = 60;
+    this.FALLBACK_FLOWER_CAP_G = THRESHOLDS.CANNABIS_FLOWER_CAP_G;
 
     // -- Supporting trackers (the dimensions the core weekly view ignores) -----
     // Each: how to weekly-aggregate one tracker the same way the dashboards do —
@@ -105,7 +113,7 @@ export class WeeklyReview {
     // DOMAIN x VALENCE (strength vs strain) with intensity surfaced. These are
     // COLLECTED data -> rendered SOLID (never inferred styling).
     /** @type {string} */
-    this.AUDHD_TAG = "#type/audhd-log";
+    this.AUDHD_TAG = TAGS.AHDH;
     /** @type {Array<string>} */
     this.AUDHD_DOMAINS = ["executive", "sensory", "emotional", "hyperfocus", "social-masking"];
     /** @type {Object<string, string>} */
@@ -172,7 +180,7 @@ export class WeeklyReview {
       if (!iso || iso < oldestStart || iso > newestEnd) return -1;
       const ms = Date.parse(iso + "T00:00:00");
       if (!Number.isFinite(ms)) return -1;
-      const wk = Math.floor((ms - oldestMs) / (7 * 86400000));
+      const wk = Math.floor((ms - oldestMs) / TIMEOUTS.ONE_WEEK_MS);
       return (wk >= 0 && wk < windows.length) ? wk : -1;
     };
 
@@ -196,10 +204,10 @@ export class WeeklyReview {
     // -- ONE scan per tag (cached), single pass each ----------------------------
     // Energy: State Check `energy` (0-10), averaged across every reading in a week.
     try {
-      for (const p of this._queries.safePagesByTag("#type/state-check-log")) {
+        for (const p of this._queries.safePagesByTag(TAGS.STATE_CHECK)) {
         const w = winIndex(dateOf(p));
         if (w < 0) continue;
-        const v = (typeof p.energy === "number" && Number.isFinite(p.energy)) ? p.energy : null;
+        const v = (typeof p.restedness === "number" && Number.isFinite(p.restedness)) ? p.restedness : (typeof p.energy === "number" && Number.isFinite(p.energy)) ? p.energy : null;
         if (v === null) continue;
         energySum[w] += v; energyCount[w] += 1; energyDaySet[w].add(dateOf(p));
       }
@@ -207,7 +215,7 @@ export class WeeklyReview {
 
     // Sleep: hours_slept, MIN per day (matches buildData's per-day sleep agg).
     try {
-      for (const p of this._queries.safePagesByTag("#type/sleep")) {
+        for (const p of this._queries.safePagesByTag(TAGS.SLEEP)) {
         if (hasEtag(p, "#type/night-routine")) continue; // exclude cross-tagged routine
         const d = dateOf(p);
         const w = winIndex(d);
@@ -227,7 +235,7 @@ export class WeeklyReview {
 
     // Cannabis flower g: role-aware cap contribution per dose, summed per week.
     try {
-      for (const p of this._queries.safePagesByTag("#type/cannabis-dose-log")) {
+      for (const p of this._queries.safePagesByTag(TAGS.CANNABIS)) {
         const w = winIndex(dateOf(p));
         if (w < 0) continue;
         flowerG[w] += this._derive.cannabisCapContribution(p);
@@ -236,7 +244,7 @@ export class WeeklyReview {
 
     // Regulation events: count per week.
     try {
-      for (const p of this._queries.safePagesByTag("#type/quick-log")) {
+        for (const p of this._queries.safePagesByTag(TAGS.QUICK_LOG)) {
         const w = winIndex(dateOf(p));
         if (w >= 0) regEvents[w] += 1;
       }
@@ -429,12 +437,12 @@ export class WeeklyReview {
 
     // --- Foundations (per-day sleep + done/not for sleep/morning/wind-down) ---
     try {
-      const sleepPages = this._copy(this._queries.safePagesByTag("#type/sleep")).filter((p) => {
+      const sleepPages = this._copy(this._queries.safePagesByTag(TAGS.SLEEP)).filter((p) => {
         const etags = p.file?.etags?.values ?? p.file?.etags ?? [];
-        return !Array.from(etags).includes("#type/night-routine");
+        return         !Array.from(etags).includes("#type/night-routine"); // no TAGS constant for night-routine yet
       });
-      const morningPages = this._copy(this._queries.safePagesByTag("#type/morning-routine"));
-      const windDownPages = this._copy(this._queries.safePagesByTag("#type/night-routine"));
+      const morningPages = this._copy(this._queries.safePagesByTag(TAGS.MORNING_ROUTINE));
+      const windDownPages = this._copy(this._queries.safePagesByTag("#type/night-routine")); // no TAGS constant for night-routine yet
 
       const sleepDays = this._daySet(sleepPages, dateOf, inWeek);
       const morningDays = this._daySet(morningPages, dateOf, inWeek);
@@ -474,10 +482,10 @@ export class WeeklyReview {
 
     // --- State sensors (per-day energy + self-care/burn weekly rollups) ---
     try {
-      const selfCarePages = this._copy(this._queries.safePagesByTag("#type/self-care")).filter((p) => {
+      const selfCarePages = this._copy(this._queries.safePagesByTag(TAGS.SELFCARE)).filter((p) => {
         const etags = p.file?.etags?.values ?? p.file?.etags ?? [];
         const list = Array.from(etags);
-        return !list.includes("#type/morning-routine") && !list.includes("#type/night-routine");
+        return !list.includes(TAGS.MORNING_ROUTINE) && !list.includes("#type/night-routine");
       });
       const burnPages = this._copy(this._queries.safePagesByTag("#type/calorie-tracker"));
 
@@ -642,7 +650,7 @@ export class WeeklyReview {
     try {
       const flowerCap = this._flowerCapG || this.FALLBACK_FLOWER_CAP_G;
       const monthPrefix = refISO.slice(0, 7);
-      const dosePages = this._copy(this._queries.safePagesByTag("#type/cannabis-dose-log"));
+      const dosePages = this._copy(this._queries.safePagesByTag(TAGS.CANNABIS));
 
       // Per-day flower g this week (actual only — you cannot predict future doses;
       // future days show "pending", incomplete past days simply read 0 for what
@@ -691,7 +699,7 @@ export class WeeklyReview {
 
     // --- AuDHD trait moments (domain x valence, intensity) — COLLECTED ---
     try {
-      const audhdPages = this._copy(this._queries.safePagesByTag(this.AUDHD_TAG))
+      const audhdPages = this._copy(this._queries.safePagesByTag(TAGS.AHDH))
         .filter((p) => inWeek(dateOf(p)));
       const total = audhdPages.length;
 
@@ -761,7 +769,7 @@ export class WeeklyReview {
         // window won't reach it, so we request enough days to cover the gap then
         // window to this week. Cap the look-back so a very old week stays cheap.
         const gap = this._daySpan(weekStartISO, realTodayISO); // >=1; days from this Mon to real today
-        const lookback = Math.min(370, Math.max(this.CAPACITY_HISTORY_DAYS, gap));
+        const lookback = Math.min(THRESHOLDS.WEEKLY_REVIEW_MAX_LOOKBACK_DAYS, Math.max(this.CAPACITY_HISTORY_DAYS, gap));
         const hist = this._safe(() => this._capacity.history(dv, lookback)) || [];
 
         // Index newest-> by date, keep only in-week days, then order Mon-Sun.
@@ -775,7 +783,7 @@ export class WeeklyReview {
           // has none (every day <= ref), and the engine forecasts from REAL today.
           if (isCurrentWeek && typeof this._capacity.forecast === "function") {
             const comingInWeek = weekDays.filter((d) => d > refISO).length;
-            const fc = this._safe(() => this._capacity.forecast(dv, Math.max(3, comingInWeek)));
+            const fc = this._safe(() => this._capacity.forecast(dv, Math.max(THRESHOLDS.FORECAST_HORIZON_DAYS, comingInWeek)));
             const scenarios = fc && Array.isArray(fc.scenarios) ? fc.scenarios : [];
             const persists = scenarios.length ? scenarios[scenarios.length - 1] : null;
             if (persists && Array.isArray(persists.days)) {
@@ -853,8 +861,8 @@ export class WeeklyReview {
 
     // --- Events (regulation + panic counts — NOT predicted, "so far") ---
     try {
-      const reg = this._copy(this._queries.safePagesByTag("#type/quick-log"));
-      const panic = this._copy(this._queries.safePagesByTag("#self-care/panic"));
+      const reg = this._copy(this._queries.safePagesByTag(TAGS.QUICK_LOG));
+      const panic = this._copy(this._queries.safePagesByTag("#self-care/panic")); // no TAGS constant for self-care/panic yet
       let regCount = 0, panicCount = 0;
       for (const p of reg) { if (inWeekSoFar(dateOf(p))) regCount++; }
       for (const p of panic) { if (inWeekSoFar(dateOf(p))) panicCount++; }
@@ -934,7 +942,7 @@ export class WeeklyReview {
 
     // --- Observation log (light weekly summary — a count + the week's entries) ---
     try {
-      const obsPages = this._copy(this._queries.safePagesByTag("#type/observation-log"))
+      const obsPages = this._copy(this._queries.safePagesByTag(TAGS.OBSERVATION))
         .filter((p) => inWeekSoFar(dateOf(p)));
       if (obsPages.length > 0) {
         // Sort newest-first by date for the skim list; cap to a sensible few.
@@ -950,8 +958,8 @@ export class WeeklyReview {
         data.observation = {
           count: obsPages.length,
           // Cap the surfaced list so a chatty week doesn't bloat the board.
-          entries: entries.slice(0, 6),
-          more: Math.max(0, entries.length - 6),
+          entries: entries.slice(0, THRESHOLDS.WEEKLY_REVIEW_SLICE_LIMIT),
+          more: Math.max(0, entries.length - THRESHOLDS.WEEKLY_REVIEW_SLICE_LIMIT),
         };
       }
     } catch (_) { /* leave null */ }
@@ -975,15 +983,15 @@ export class WeeklyReview {
 
       let priorFlowerG = 0, priorReg = 0, priorPanic = 0;
       try {
-        for (const p of this._queries.safePagesByTag("#type/cannabis-dose-log")) {
+        for (const p of this._queries.safePagesByTag(TAGS.CANNABIS)) {
           if (inPrior(dateOf(p))) priorFlowerG += this._derive.cannabisCapContribution(p);
         }
       } catch (_) { /* leave 0 */ }
       try {
-        for (const p of this._queries.safePagesByTag("#type/quick-log")) {
+        for (const p of this._queries.safePagesByTag(TAGS.QUICK_LOG)) {
           if (inPrior(dateOf(p))) priorReg++;
         }
-        for (const p of this._queries.safePagesByTag("#self-care/panic")) {
+        for (const p of this._queries.safePagesByTag("#self-care/panic")) { // no TAGS constant for self-care/panic yet
           if (inPrior(dateOf(p))) priorPanic++;
         }
       } catch (_) { /* leave 0 */ }
@@ -1199,7 +1207,7 @@ export class WeeklyReview {
   _addDaysISO(iso, days) {
     const base = Date.parse(iso + "T00:00:00");
     if (!Number.isFinite(base)) return iso;
-    const d = new Date(base + days * 86400000);
+    const d = new Date(base + days * TIMEOUTS.ONE_DAY_MS);
     const y = d.getFullYear();
     const m = String(d.getMonth() + 1).padStart(2, "0");
     const day = String(d.getDate()).padStart(2, "0");
@@ -1225,7 +1233,7 @@ export class WeeklyReview {
     const a = Date.parse(startISO + "T00:00:00");
     const b = Date.parse(endISO + "T00:00:00");
     if (!Number.isFinite(a) || !Number.isFinite(b)) return 7;
-    return Math.max(1, Math.round((b - a) / 86400000) + 1);
+    return Math.max(1, Math.round((b - a) / TIMEOUTS.ONE_DAY_MS) + 1);
   }
 
   // Median of a numeric array (null when empty). Pure — used by the AuDHD

@@ -14,6 +14,9 @@
  * @module
  */
 
+import { THRESHOLDS } from "../constants/thresholds.js";
+import { TIMEOUTS } from "../constants/timeouts.js";
+
 export class CapacityDashboardWidget {
   /**
    * @param {Object} deps
@@ -21,21 +24,26 @@ export class CapacityDashboardWidget {
    * @param {Object} deps.dates    — TrackerDates-like (has todayISO, weekStartISO, daysAgoISO)
    */
   constructor(deps) {
+    if (!deps || !deps.capacity || !deps.dates) {
+      throw new Error("CapacityDashboardWidget requires { capacity, dates }");
+    }
+
     /** @private */ this._capacity = deps.capacity;
     /** @private */ this._dates = deps.dates;
   }
 
   async render(dv, container, opts = {}) {
+    const t = opts.i18n.t.bind(opts.i18n);
     const cap = this._capacity;
     const td = this._dates;
     const root = container || dv.container;
 
     // Shared palette — mirrors capacity-read.js so the board reads consistently.
     const palette = {
-      low: { emoji: "🪫", cell: "#c2410c", bar: "#c2410c", bg: "rgba(194,65,12,0.10)", label: "Low-capacity day likely" },
-      moderate: { emoji: "🟡", cell: "#a16207", bar: "#a16207", bg: "rgba(161,98,7,0.10)", label: "Some strain showing" },
-      good: { emoji: "🔋", cell: "#15803d", bar: "#15803d", bg: "rgba(21,128,61,0.08)", label: "Capacity looks clear" },
-      "no-data": { emoji: "·", cell: "transparent", bar: "var(--background-modifier-border)", bg: "transparent", label: "No data" },
+      low: { emoji: "🪫", cell: "#c2410c", bar: "#c2410c", bg: "rgba(194,65,12,0.10)", label: t('capacity_dashboard.palette_low') },
+      moderate: { emoji: "🟡", cell: "#a16207", bar: "#a16207", bg: "rgba(161,98,7,0.10)", label: t('capacity_dashboard.palette_some') },
+      good: { emoji: "🔋", cell: "#15803d", bar: "#15803d", bg: "rgba(21,128,61,0.08)", label: t('capacity_dashboard.palette_clear') },
+      "no-data": { emoji: "·", cell: "transparent", bar: "var(--background-modifier-border)", bg: "transparent", label: t('capacity_dashboard.palette_no_data') },
     };
     const pal = (lvl) => palette[lvl] || palette.good;
 
@@ -43,7 +51,7 @@ export class CapacityDashboardWidget {
     const sectionFail = (name, err) => {
       console.error("[capacity-dashboard:" + name + "]", err);
       const div = document.createElement("div");
-      div.textContent = "⚠ " + name + " unavailable";
+      div.textContent = t('capacity_dashboard.section_unavailable_format', { name });
       div.style.cssText = "margin: 6px 0; font-size: 0.85em; opacity: 0.55; font-style: italic;";
       root.appendChild(div);
     };
@@ -65,7 +73,7 @@ export class CapacityDashboardWidget {
 
         const head = document.createElement("div");
         head.style.cssText = "font-weight: 700; margin-bottom: 4px;";
-        head.textContent = c.emoji + " " + c.label;
+        head.textContent = c.label;
         card.appendChild(head);
 
         const guidance = document.createElement("div");
@@ -76,7 +84,7 @@ export class CapacityDashboardWidget {
         if (read.signals && read.signals.length) {
           const why = document.createElement("div");
           why.style.cssText = "font-size: 0.85em; color: var(--text-muted);";
-          why.textContent = "Why: " + read.signals.join(" · ");
+          why.textContent = t('capacity_dashboard.why_prefix') + read.signals.join(" · ");
           card.appendChild(why);
         }
         root.appendChild(card);
@@ -87,17 +95,17 @@ export class CapacityDashboardWidget {
 
     // ═══ 2. 📉 Last 4 weeks (weekly grid) ═════════════════════════════════════
     try {
-      root.appendChild(sectionHead("📉 Last 4 weeks"));
+      root.appendChild(sectionHead(t('capacity_dashboard.last_4_weeks')));
 
-      const hist = cap.history(dv, 28) || [];
+      const hist = cap.history(dv, THRESHOLDS.CAPACITY_HISTORY_DAYS) || [];
       const byDate = new Map();
       for (const h of hist) byDate.set(h.date, h);
 
       // Build Monday-start weeks covering the history span, newest week at top.
       // Anchor on the Monday of the week CONTAINING today; walk back 4 weeks.
-      const DOW = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+      const DOW = [t('capacity_dashboard.day_mon'), t('capacity_dashboard.day_tue'), t('capacity_dashboard.day_wed'), t('capacity_dashboard.day_thu'), t('capacity_dashboard.day_fri'), t('capacity_dashboard.day_sat'), t('capacity_dashboard.day_sun')];
       const shift = (iso, n) => {
-        const ms = Date.parse(iso + "T00:00:00") + n * 86400000;
+        const ms = Date.parse(iso + "T00:00:00") + n * TIMEOUTS.ONE_DAY_MS;
         const d = new Date(ms);
         const pad = (x) => String(x).padStart(2, "0");
         return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
@@ -108,7 +116,7 @@ export class CapacityDashboardWidget {
       // Legend.
       const legend = document.createElement("div");
       legend.style.cssText = "display: flex; flex-wrap: wrap; gap: 10px; font-size: 0.78em; color: var(--text-muted); margin-bottom: 6px;";
-      [["low", "low"], ["moderate", "mod"], ["good", "good"], ["no-data", "no data"]].forEach(([lvl, lbl]) => {
+      [["low", t('capacity_dashboard.legend_low')], ["moderate", t('capacity_dashboard.legend_mod')], ["good", t('capacity_dashboard.legend_good')], ["no-data", t('capacity_dashboard.legend_no_data')]].forEach(([lvl, lbl]) => {
         const item = document.createElement("span");
         item.style.cssText = "display: inline-flex; align-items: center; gap: 4px;";
         const sw = document.createElement("span");
@@ -158,7 +166,7 @@ export class CapacityDashboardWidget {
           const cell = document.createElement("div");
           const future = dayISO > td.todayISO();
           const energy = rec && typeof rec.energy === "number" ? rec.energy : null;
-          cell.style.cssText = "height: 22px; display: flex; align-items: center; justify-content: center; border-radius: 2px; background: " + (future ? "transparent" : p.cell) + "; border: 1px solid var(--background-modifier-border); " + (future ? "opacity: 0.25;" : "") + " font-size: 0.74em; font-weight: 600; color: #fff;";
+          cell.style.cssText = "height: " + THRESHOLDS.CELL_HEIGHT_PX + "px; display: flex; align-items: center; justify-content: center; border-radius: 2px; background: " + (future ? "transparent" : p.cell) + "; border: 1px solid var(--background-modifier-border); " + (future ? "opacity: 0.25;" : "") + " font-size: 0.74em; font-weight: 600; color: #fff;";
           // Number = the day's mean State Check energy; blank cell = none logged
           // (so a coloured-but-blank cell shows where energy is missing).
           if (!future && energy !== null) cell.textContent = String(Math.round(energy));
@@ -178,7 +186,7 @@ export class CapacityDashboardWidget {
 
       const enote = document.createElement("div");
       enote.style.cssText = "font-size: 0.75em; color: var(--text-muted); margin-top: 4px;";
-      enote.textContent = "Number in each cell = that day's mean State Check energy (0–10); a coloured cell with no number = no energy logged that day.";
+      enote.textContent = t('capacity_dashboard.cell_explanation');
       root.appendChild(enote);
 
       // Most common driver this month.
@@ -188,21 +196,21 @@ export class CapacityDashboardWidget {
       const drvLine = document.createElement("div");
       drvLine.style.cssText = "font-size: 0.8em; color: var(--text-muted); margin-top: 6px;";
       drvLine.textContent = topDriver
-        ? "Most common driver this month: " + topDriver + " (" + topN + " day" + (topN === 1 ? "" : "s") + ")."
-        : "No strain drivers this month — a clear stretch.";
+        ? t('capacity_dashboard.common_driver', { driver: topDriver, count: topN })
+        : t('capacity_dashboard.no_drivers');
       root.appendChild(drvLine);
 
       // Per-day "why" — the signals behind each strained day, so the grid
       // explains itself (mobile-visible, no hover needed). Strained = low/moderate.
-      const strained = hist.filter((h) => h.level === "low" || h.level === "moderate").slice(0, 12);
+      const strained = hist.filter((h) => h.level === "low" || h.level === "moderate").slice(0, THRESHOLDS.STRAINED_HISTORY_LIMIT);
       if (strained.length) {
-        root.appendChild(sectionHead("🔎 Why each strained day"));
+        root.appendChild(sectionHead(t('capacity_dashboard.why_strained')));
         const ul = document.createElement("ul");
         ul.style.cssText = "margin: 2px 0; padding-left: 18px;";
         strained.forEach((h) => {
           const li = document.createElement("li");
           li.style.cssText = "font-size: 0.82em; margin-bottom: 3px;";
-          const why = (h.signals && h.signals.length) ? h.signals.join(" · ") : "(strain, no detail)";
+          const why = (h.signals && h.signals.length) ? h.signals.join(" · ") : t('capacity_dashboard.strained_no_detail');
           li.textContent = h.date.slice(5) + " " + pal(h.level).emoji + " — " + why;
           ul.appendChild(li);
         });
@@ -214,7 +222,7 @@ export class CapacityDashboardWidget {
 
     // ═══ 3. 🔮 Forecast (next 3 days) ═════════════════════════════════════════
     try {
-      root.appendChild(sectionHead("🔮 Forecast (next 3 days)"));
+      root.appendChild(sectionHead(t('capacity_dashboard.forecast_heading')));
       const fc = cap.forecast(dv, 3);
       if (fc && fc.scenarios) {
         fc.scenarios.forEach((sc) => {
@@ -249,7 +257,7 @@ export class CapacityDashboardWidget {
 
     // ═══ 4. 🌅 Path to recovery ═══════════════════════════════════════════════
     try {
-      root.appendChild(sectionHead("🌅 Path to recovery"));
+      root.appendChild(sectionHead(t('capacity_dashboard.recovery_heading')));
       const rp = cap.recoveryPath(dv);
       if (rp) {
         if (rp.steps && rp.steps.length) {

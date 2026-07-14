@@ -13,6 +13,8 @@
  * @module
  */
 
+import { TIMEOUTS } from "../constants/timeouts.js";
+
 export class StateComparisonWidget {
   /**
    * @param {Object} deps
@@ -51,7 +53,7 @@ export class StateComparisonWidget {
     const anchor = new Date();
     anchor.setHours(0, 0, 0, 0); // local midnight today
     for (let i = days - 1; i >= 0; i--) {
-      dayList.push(localDayISO(new Date(anchor.getTime() - i * 86400000)));
+      dayList.push(localDayISO(new Date(anchor.getTime() - i * TIMEOUTS.ONE_DAY_MS)));
     }
 
     // ----- Manual state per day -----

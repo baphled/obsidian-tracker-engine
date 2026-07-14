@@ -11,13 +11,15 @@
  * @module
  */
 
+import { TAGS } from "../constants/tags.js";
+
 export class CapacityReadWidget {
   /**
-   * @param {Object} deps
-   * @param {Object} deps.capacity — TrackerCapacity-like (has read)
-   * @param {Object} deps.queries  — TrackerQueries-like (has safePagesByTag, pagesInDateRange)
-   * @param {Object} deps.dates    — TrackerDates-like (has todayISO, daysAgoISO, pageDateISO)
-   * @param {Object} [deps.capture] — TemplaterCapture-like (has captureToday); when absent
+    * @param {Object} deps
+    * @param {Object} deps.capacity - TrackerCapacity-like (has read)
+    * @param {Object} deps.queries  - TrackerQueries-like (has safePagesByTag, pagesInDateRange)
+    * @param {Object} deps.dates    - TrackerDates-like (has todayISO, daysAgoISO, pageDateISO)
+    * @param {Object} [deps.capture] - TemplaterCapture-like (has captureToday); when absent
    *   the tag-trait button degrades gracefully (logs a warning, no crash).
    */
   constructor(deps) {
@@ -58,11 +60,16 @@ export class CapacityReadWidget {
     guidance.textContent = read.guidance;
     card.appendChild(guidance);
 
-    // Why — the signals that drove the read (transparency; only when present)
+    // Why — the signals that drove the read (transparency; only when present).
+    // Soft signals (restorative frequency, weight 0.5) are prefixed with ⚠️ so
+    // they read visually distinct from hard primary flags in the breakdown.
     if (read.signals && read.signals.length) {
       const why = document.createElement("div");
       why.style.cssText = "font-size: 0.85em; color: var(--text-muted); margin-bottom: 6px;";
-      why.textContent = "Why: " + read.signals.join(" · ");
+      const rendered = read.signals.map((s) =>
+        typeof s === "string" && s.includes("restorative") ? `\u26A0\uFE0F ${s}` : s
+      );
+      why.textContent = "Why: " + rendered.join(" · ");
       card.appendChild(why);
     }
 
@@ -149,7 +156,7 @@ export class CapacityReadWidget {
     // Today's FIRST State Check (earliest by date key, then filename — which is
     // time-stamped, so lexical order is chronological within a day).
     const states = tq.pagesInDateRange(
-      tq.safePagesByTag(dv, "#type/state-check-log"),
+      tq.safePagesByTag(dv, TAGS.STATE_CHECK),
       dateISO, dateISO
     );
     if (states.length) {
@@ -171,7 +178,7 @@ export class CapacityReadWidget {
       const ydayISO = td.daysAgoISO ? td.daysAgoISO(1) : null;
       if (ydayISO) {
         const doses = tq.pagesInDateRange(
-          tq.safePagesByTag(dv, "#type/cannabis-dose-log"),
+          tq.safePagesByTag(dv, TAGS.CANNABIS),
           ydayISO, ydayISO
         );
         if (doses.length) {

@@ -15,39 +15,43 @@
 
 export class ObservationButtonWidget {
   /**
-   * @param {Object} opts
-   * @param {Object} opts.obsAdapter — ObsidianAdapter instance
-   * @param {Object} [opts.dvAdapter] — optional DataviewAdapter (for dv.current())
+   * @param {any} [opts]
    */
-  constructor(opts) {
-    opts = opts || {};
+  constructor({ obsAdapter, dvAdapter, i18n } = {}) {
+    if (!i18n || typeof i18n.t !== 'function') {
+      throw new Error('ObservationButtonWidget requires an i18n LocalisationAdapter instance');
+    }
     /** @type {Object} */
-    this._obs = opts.obsAdapter;
+    this._obs = obsAdapter;
     /** @type {Object|null} */
-    this._dv = opts.dvAdapter || null;
+    this._dv = dvAdapter || null;
+    /** @type {Object} */
+    this._i18n = i18n;
   }
 
   /**
    * Render the observation button.
-   * @param {HTMLElement} container — DOM element
+   * @param {HTMLElement} container - DOM element
    * @param {Object} [opts]
-   * @param {Object} [opts.currentNote] — current Dataview page (for pre-linking)
-   * @param {string} [opts.templatePath] — template path override
-   * @param {string} [opts.label] — button label override
-   * @param {string} [opts.icon] — button icon override
-   * @param {string} [opts.color] — CSS colour override
+   * @param {Object} [opts.currentNote] - current Dataview page (for pre-linking)
+   * @param {string} [opts.templatePath] - template path override
+   * @param {string} [opts.label] - button label override
+   * @param {string} [opts.icon] - button icon override
+   * @param {string} [opts.color] - CSS colour override
+   * @param {Object} [opts.i18n] - LocalisationAdapter instance for translated notifications
    */
   render(container, opts) {
-    opts = opts || {};
-    const TEMPLATE = opts.templatePath || "templates/📓 Observation Log.md";
+    const o = /** @type {any} */ (opts || {});
+    const t = this._i18n.t.bind(this._i18n);
+    const TEMPLATE = o.templatePath || "templates/📓 Observation Log.md";
 
     const btn = document.createElement("button");
-    btn.textContent = `${opts.icon || "📓"} ${opts.label || "Add observation"}`;
+    btn.textContent = `${o.icon || "📓"} ${o.label || "Add observation"}`;
     btn.style.cssText = `
       padding: 8px 16px;
       font-size: 0.95em;
       font-weight: 500;
-      background: ${opts.color || "var(--background-modifier-border)"};
+      background: ${o.color || "var(--background-modifier-border)"};
       color: var(--text-normal);
       border: none;
       border-radius: 6px;
@@ -62,41 +66,43 @@ export class ObservationButtonWidget {
       try {
         const vault = this._obs.vault;
         if (!vault) {
-          this._obs.notify("Vault API not available");
+          this._obs.notify(t('widget.observation.vault_unavailable'));
           return;
         }
 
         const templateFile = vault.getAbstractFileByPath(TEMPLATE);
         if (!templateFile) {
-          this._obs.notify(`Template not found: ${TEMPLATE}`);
+          this._obs.notify(t('widget.observation.template_not_found', { path: TEMPLATE }));
           return;
         }
 
         // Stash the originating note's wikilink for the template to pick up.
         try {
-          const current = opts.currentNote || (this._dv ? this._dv.current() : null);
+          const current = o.currentNote || (this._dv ? this._dv.current() : null);
           const name = current && current.file ? current.file.name : null;
-          window._observationSource = name ? `[[${name}]]` : null;
+          const win = /** @type {any} */ (window);
+          win._observationSource = name ? `[[${name}]]` : null;
         } catch (e) {
-          window._observationSource = null;
+          const win = /** @type {any} */ (window);
+          win._observationSource = null;
         }
 
         const templater = this._obs.templater;
         if (templater && typeof templater.create_new_note_from_template === "function") {
           await templater.create_new_note_from_template(templateFile, null, undefined, true);
-          this._obs.notify("Observation created — linked to this entry");
+          this._obs.notify(t('widget.observation.created'));
         } else {
           const cmds = this._obs.commands;
           if (cmds) {
             cmds.executeCommandById("templater-obsidian:insert-templater-command");
-            this._obs.notify("Templater modal opened — select 📓 Observation Log");
+            this._obs.notify(t('widget.observation.templater_modal_opened'));
           } else {
-            this._obs.notify("Templater plugin not available");
+            this._obs.notify(t('widget.observation.templater_unavailable'));
           }
         }
       } catch (err) {
-        try { window._observationSource = null; } catch (e) { /* ignore */ }
-        this._obs.notify(`Failed to create observation: ${err && err.message ? err.message : String(err)}`);
+        try { const win = /** @type {any} */ (window); win._observationSource = null; } catch (e) { /* ignore */ }
+        this._obs.notify(t('widget.observation.create_failed', { error: err && err.message ? err.message : String(err) }));
       }
     });
 

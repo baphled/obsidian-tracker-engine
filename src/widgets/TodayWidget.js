@@ -18,6 +18,7 @@
  */
 
 import { TrackerDates } from '../atoms/TrackerDates.js';
+import { TIMEOUTS } from "../constants/timeouts.js";
 
 export class TodayWidget {
   /**
@@ -30,10 +31,12 @@ export class TodayWidget {
    * @param {string} [ctx.label]
    * @param {string} [ctx.icon]
    * @param {string} [ctx.tag]
-   * @param {Object} [ctx.trackerDates] — TrackerDates instance
+   * @param {Object} [ctx.i18n]
+   * @param {Object} [ctx.trackerDates] - TrackerDates instance
    */
   render(container, ctx) {
     ctx = ctx || {};
+    const t = ctx.i18n.t.bind(ctx.i18n);
     const td = ctx.trackerDates || new TrackerDates();
     const pages = Array.isArray(ctx.pages) ? ctx.pages : [];
     const todayISO = ctx.todayISO || new Date().toISOString().slice(0, 10);
@@ -56,17 +59,17 @@ export class TodayWidget {
     card.appendChild(title);
 
     const line1 = document.createElement("div");
-    line1.textContent = loggedToday ? "Logged today \u2713" : "Not logged yet today";
+    line1.textContent = loggedToday ? t('widget.today.logged') : t('widget.today.not_logged');
     line1.style.cssText = "margin: 2px 0;";
     card.appendChild(line1);
 
     const line2 = document.createElement("div");
-    line2.textContent = `Streak ${streak}d   ${strip}`;
+    line2.textContent = t('widget.today.streak', { streak, strip });
     line2.style.cssText = "margin: 2px 0; opacity: 0.85;";
     card.appendChild(line2);
 
     const line3 = document.createElement("div");
-    line3.textContent = `This week ${thisWeek} \u00b7 this month ${thisMonth}`;
+    line3.textContent = t('widget.today.this_week_month', { week: thisWeek, month: thisMonth });
     line3.style.cssText = "margin: 2px 0; opacity: 0.7; font-size: 0.9em;";
     card.appendChild(line3);
 
@@ -110,10 +113,10 @@ export class TodayWidget {
     if (!daysSet.size) return 0;
     let count = 0;
     let cursorMs = Date.parse(todayISO + "T00:00:00");
-    if (!daysSet.has(this._localISO(cursorMs))) cursorMs -= 86400000;
+    if (!daysSet.has(this._localISO(cursorMs))) cursorMs -= TIMEOUTS.ONE_DAY_MS;
     while (daysSet.has(this._localISO(cursorMs))) {
       count++;
-      cursorMs -= 86400000;
+      cursorMs -= TIMEOUTS.ONE_DAY_MS;
     }
     return count;
   }
@@ -127,7 +130,7 @@ export class TodayWidget {
     const out = [];
     const baseMs = Date.parse(todayISO + "T00:00:00");
     for (let i = 6; i >= 0; i--) {
-      out.push(daysSet.has(this._localISO(baseMs - i * 86400000)) ? "\u25CF" : "\u25CB");
+      out.push(daysSet.has(this._localISO(baseMs - i * TIMEOUTS.ONE_DAY_MS)) ? "\u25CF" : "\u25CB");
     }
     return out.join("");
   }

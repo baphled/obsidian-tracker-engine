@@ -16,6 +16,8 @@
  * @module
  */
 
+import { TAGS } from "../constants/tags.js";
+
 export class AuDHDLeverageWidget {
   /**
    * @param {Object} deps
@@ -32,8 +34,8 @@ export class AuDHDLeverageWidget {
     const fmt = this._format;
     const root = container || dv.container;
 
-    const SELF_TAG = "#type/audhd-log";
-    const TRACKER_TAG = "#type/tracker";
+    const SELF_TAG = TAGS.AHDH;
+    const TRACKER_TAG = TAGS.TRACKER;
 
     // Source entries (cached, array-coerced). Empty on any failure.
     let entries = [];

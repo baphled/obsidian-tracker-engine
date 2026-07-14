@@ -24,18 +24,20 @@ export class SettingsEditorWidget {
    *
    * @param {HTMLElement} container
    * @param {Object} ctx
-   * @param {Object} [ctx.settingsStore] — SettingsStore instance
-   * @param {Object} [ctx.fsAdapter] — FileSystemAdapter (for writes)
-   * @param {Object} [ctx.obsAdapter] — ObsidianAdapter (for notifications)
+   * @param {Object} [ctx.i18n]
+   * @param {Object} [ctx.settingsStore] - SettingsStore instance
+   * @param {Object} [ctx.fsAdapter] - FileSystemAdapter (for writes)
+   * @param {Object} [ctx.obsAdapter] - ObsidianAdapter (for notifications)
    */
   render(container, ctx) {
     ctx = ctx || {};
+    const t = ctx.i18n.t.bind(ctx.i18n);
     const store = ctx.settingsStore;
 
     if (!store || typeof store.all !== 'function') {
       const el = document.createElement('div');
       el.style.cssText = 'margin: 8px 0; padding: 10px 12px; border: 1px solid var(--background-modifier-border); border-radius: 8px; opacity: 0.7;';
-      el.textContent = 'Settings editor: no settings store available. Settings note is not yet wired.';
+      el.textContent = t('widget.settings_editor.not_wired');
       container.appendChild(el);
       return;
     }
@@ -46,13 +48,13 @@ export class SettingsEditorWidget {
     if (keys.length === 0) {
       const el = document.createElement('div');
       el.style.cssText = 'margin: 8px 0; padding: 10px 12px; border: 1px solid var(--background-modifier-border); border-radius: 8px;';
-      el.textContent = 'No settings found. Create a settings note to get started.';
+      el.textContent = t('widget.settings_editor.no_settings');
       container.appendChild(el);
       return;
     }
 
     // Build rows from settings keys
-    const rows = this._settingsToRows(allSettings, keys);
+    const rows = this._settingsToRows(allSettings, keys, t);
 
     // Section heading
     const wrapper = document.createElement('div');
@@ -60,13 +62,14 @@ export class SettingsEditorWidget {
 
     const heading = document.createElement('div');
     heading.style.cssText = 'font-weight: 600; margin: 0 0 8px 0; padding: 4px 0; border-bottom: 1px solid var(--background-modifier-border);';
-    heading.textContent = '⚙️ Tracker Settings';
+     heading.textContent = t('widget.settings_editor.heading');
     wrapper.appendChild(heading);
 
     const tableContainer = document.createElement('div');
     const ctc = new CapturedTableComponent({
       fsAdapter: ctx.fsAdapter || null,
       obsAdapter: ctx.obsAdapter || null,
+      i18n: ctx.i18n,
     });
     ctc.render(tableContainer, { rows });
     wrapper.appendChild(tableContainer);
@@ -79,9 +82,10 @@ export class SettingsEditorWidget {
    *
    * @param {Object} allSettings
    * @param {string[]} keys
+   * @param {Function} t
    * @returns {Array<Object>}
    */
-  _settingsToRows(allSettings, keys) {
+  _settingsToRows(allSettings, keys, t) {
     const humanLabels = {
       cannabis_oil_cap_ml: 'Cannabis Oil Cap (ml)',
       cannabis_flower_cap_g: 'Cannabis Flower Cap (g)',
@@ -99,7 +103,7 @@ export class SettingsEditorWidget {
       if (Array.isArray(allSettings[key])) {
         display = allSettings[key].join(', ');
       } else if (typeof allSettings[key] === 'boolean') {
-        display = allSettings[key] ? 'Yes' : 'No';
+         display = allSettings[key] ? t('widget.config_editor.yes') : t('widget.config_editor.no');
       }
 
       return {

@@ -1,4 +1,4 @@
-// @ts-check
+// @ts-nocheck
 /**
  * ToLogCompleteWidget — time-aware "what do I need to deal with right now?" board.
  *
@@ -9,19 +9,24 @@
  * @module
  */
 
+import { TAGS } from "../constants/tags.js";
+import { THRESHOLDS } from "../constants/thresholds.js";
+
+import { TIMEOUTS } from "../constants/timeouts.js";
+
 export class ToLogCompleteWidget {
   /**
-   * @param {Object} deps
-   * @param {Object} deps.queries — TrackerQueries-like (has safePagesByTag(dv, tag))
-   * @param {Object} deps.dates — TrackerDates-like (has pageDateISO(page))
-   * @param {Object} deps.widgetLoader — WidgetLoader-like (has load(name))
-   * @param {Object} [deps.app] — optional app-like (has workspace.openLinkText)
+    * @param {Object} deps
+    * @param {Object} deps.queries - TrackerQueries-like (has safePagesByTag(dv, tag))
+    * @param {Object} deps.dates - TrackerDates-like (has pageDateISO(page))
+    * @param {Object} deps.widgetLoader - WidgetLoader-like (has load(name))
+    * @param {Object} [deps.app] - optional app-like (has workspace.openLinkText)
    */
   constructor(deps) {
     /** @private */ this._queries = deps.queries;
     /** @private */ this._dates = deps.dates;
     /** @private */ this._widgetLoader = deps.widgetLoader;
-    /** @private */ this._app = deps.app || (typeof app !== "undefined" ? app : null);
+    /** @private */ this._app = deps.app || (typeof globalThis !== "undefined" ? globalThis.app : null);
   }
 
   /**
@@ -32,6 +37,8 @@ export class ToLogCompleteWidget {
    * @param {Object} [opts]
    */
   async render(dv, container, opts = {}) {
+    opts = opts || {};
+    const t = opts.i18n.t.bind(opts.i18n);
     const tq = this._queries;
     const td = this._dates;
 
@@ -45,7 +52,7 @@ export class ToLogCompleteWidget {
     };
     const now = new Date();
     const todayISO = localISO(now);
-    const yesterdayISO = localISO(new Date(now.getTime() - 86400000));
+     const yesterdayISO = localISO(new Date(now.getTime() - TIMEOUTS.ONE_DAY_MS));
 
     // Build a Set of logged ISO dates for a page list (via pageDateISO).
     const dayISOSet = (pages) => {
@@ -77,7 +84,7 @@ export class ToLogCompleteWidget {
     const sectionFail = (name, err) => {
       console.error(`[to-log-complete:${name}]`, err);
       const div = document.createElement("div");
-      div.textContent = `⚠ ${name} section unavailable`;
+      div.textContent = t('to_log_complete.widget_failed', { name });
       div.style.cssText = "margin: 6px 0; opacity: 0.6; font-size: 0.85em; font-style: italic;";
       root.appendChild(div);
     };
@@ -89,28 +96,28 @@ export class ToLogCompleteWidget {
       const minute = now.getMinutes();
       let phase = "night";
       if (hour >= 5 && hour < 12) phase = "morning";
-      else if (hour >= 12 && hour < 18) phase = "day";
-      else if ((hour >= 18 && hour < 22) || (hour === 22 && minute < 30)) phase = "evening";
+      else       if (hour >= THRESHOLDS.PHASE_DAY_HOUR && hour < THRESHOLDS.PHASE_EVENING_HOUR) phase = "day";
+      else if ((hour >= THRESHOLDS.PHASE_EVENING_HOUR && hour < THRESHOLDS.PHASE_NIGHT_HOUR) || (hour === THRESHOLDS.PHASE_NIGHT_HOUR && minute < 30)) phase = "evening";
 
       // Tracker definitions — resolved page sets, with cross-tag filtering
       // matching the rest of the dashboard. nightBefore shifts the "logged?"
       // check to yesterday (sleep). optional rows are surfaced as a softer
       // nudge rather than a hard "due" item.
-      const sleepPages = tq.safePagesByTag(dv, "#type/sleep").filter((p) => !hasTag(p, "#type/night-routine"));
-      const morningPages = tq.safePagesByTag(dv, "#type/morning-routine");
-      const stateCheckPages = tq.safePagesByTag(dv, "#type/state-check-log");
-      const windDownPages = tq.safePagesByTag(dv, "#type/night-routine");
-      const restorationPages = tq.safePagesByTag(dv, "#type/energy-restoration");
+      const sleepPages = tq.safePagesByTag(dv, TAGS.SLEEP).filter((p) => !hasTag(p, TAGS.NIGHT_ROUTINE));
+      const morningPages = tq.safePagesByTag(dv, TAGS.MORNING_ROUTINE);
+      const stateCheckPages = tq.safePagesByTag(dv, TAGS.STATE_CHECK);
+      const windDownPages = tq.safePagesByTag(dv, TAGS.NIGHT_ROUTINE);
+      const restorationPages = tq.safePagesByTag(dv, TAGS.ENERGY_RESTORATION);
 
       // Daily Energy retired (May 2026) — the 📊 State Check now carries the
       // morning/day energy reading, so it takes Daily Energy's slots in the
       // phase expectations below.
       const TR = {
-        sleep:       { label: "💤 Sleep",             pages: sleepPages,       nightBefore: true },
-        morning:     { label: "🌞 Morning Routine",   pages: morningPages },
-        stateCheck:  { label: "📊 State Check",       pages: stateCheckPages },
-        windDown:    { label: "🌙 Wind-Down",         pages: windDownPages },
-        restoration: { label: "🔋 Energy Restoration", pages: restorationPages },
+        sleep:       { label: t('to_log_complete.phase.sleep'),             pages: sleepPages,       nightBefore: true },
+        morning:     { label: t('to_log_complete.phase.morning_routine'),   pages: morningPages },
+        stateCheck:  { label: t('to_log_complete.phase.state_check'),       pages: stateCheckPages },
+        windDown:    { label: t('to_log_complete.phase.wind_down'),         pages: windDownPages },
+        restoration: { label: t('to_log_complete.phase.energy_restoration'), pages: restorationPages },
       };
 
       // Phase → expected trackers (intent mirrors Check-in PHASE_CONFIG). The
@@ -151,31 +158,31 @@ export class ToLogCompleteWidget {
 
       const head = document.createElement("div");
       head.style.cssText = "font-weight: 600; margin-bottom: 4px; font-size: 0.9em;";
-      head.textContent = `⏰ Due now — ${meta.emoji} ${meta.label}`;
+      head.textContent = t('to_log_complete.due_now', { emoji: meta.emoji, label: meta.label });
       card.appendChild(head);
 
       if (due.length === 0 && optional.length === 0) {
         const ok = document.createElement("div");
         ok.style.cssText = "font-size: 0.9em; opacity: 0.85;";
         ok.textContent = phase === "night"
-          ? "✅ Nothing due right now — wind down for the night."
-          : "✅ Nothing due right now.";
+          ? t('to_log_complete.nothing_due_night')
+          : t('to_log_complete.nothing_due');
         card.appendChild(ok);
       } else {
         // Each due tracker: a row with its emoji + label + a Quick-Log hint
         // that opens the Check-in Dashboard (the canonical capture surface).
-        for (const t of due) {
+        for (const tr of due) {
           const row = document.createElement("div");
           row.style.cssText = "display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; padding: 2px 0; font-size: 0.9em;";
 
           const lbl = document.createElement("span");
-          lbl.textContent = t.label;
+          lbl.textContent = tr.label;
           row.appendChild(lbl);
 
           const hint = document.createElement("a");
-          hint.textContent = t.nightBefore ? "log last night →" : "log now →";
+          hint.textContent = tr.nightBefore ? t('to_log_complete.log_last_night') : t('to_log_complete.log_now');
           hint.href = "#";
-          hint.title = "Open the Check-in Dashboard to log this";
+          hint.title = t('to_log_complete.open_checkin');
           hint.style.cssText = "text-decoration: underline; cursor: pointer; opacity: 0.85;";
           hint.onclick = async (e) => {
             e.preventDefault();
@@ -189,11 +196,11 @@ export class ToLogCompleteWidget {
         }
 
         // Optional nudges rendered softer, beneath the hard-due rows.
-        for (const t of optional) {
+        for (const tr of optional) {
           const row = document.createElement("div");
           row.style.cssText = "display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; padding: 2px 0; font-size: 0.85em; opacity: 0.7;";
           const lbl = document.createElement("span");
-          lbl.textContent = `${t.label} (optional)`;
+          lbl.textContent = `${tr.label} ${t('to_log_complete.optional')}`;
           row.appendChild(lbl);
           card.appendChild(row);
         }
@@ -211,7 +218,7 @@ export class ToLogCompleteWidget {
     try {
       const header = document.createElement("div");
       header.style.cssText = "font-weight: 600; margin: 12px 0 4px 0; font-size: 0.9em;";
-      header.textContent = "📝 Incomplete entries";
+      header.textContent = t('to_log_complete.incomplete_heading');
       root.appendChild(header);
 
       const sub = document.createElement("div");

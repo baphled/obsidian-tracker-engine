@@ -16,15 +16,19 @@
 export class SleepCannabisCorrelationWidget {
   /**
    * @param {Object} deps
-   * @param {Object} deps.correlations — TrackerCorrelations-like (has correlate)
-   * @param {Object} deps.dates — TrackerDates-like (has lastNDays, todayISO)
+   * @param {Object} deps.correlations - TrackerCorrelations-like (has correlate)
+   * @param {Object} deps.dates - TrackerDates-like (has lastNDays, todayISO)
+   * @param {Object} [deps.i18n] - Localisation adapter
    */
   constructor(deps) {
     /** @private */ this._correlations = deps.correlations;
     /** @private */ this._dates = deps.dates;
+    /** @private */ this._i18n = deps.i18n || null;
   }
 
   async render(dv, container, opts) {
+    const ctx = opts || {};
+    const t = ctx.i18n.t.bind(ctx.i18n);
     const tc = this._correlations;
     const td = this._dates;
 
@@ -41,30 +45,30 @@ export class SleepCannabisCorrelationWidget {
       ({ rows, stats } = tc.correlate(dv, daysToCheck));
     } catch (err) {
       console.error("[sleep-cannabis] correlate failed:", err);
-      dv.paragraph("⚠ _Sleep × Cannabis unavailable: " + (err && err.message ? err.message : String(err)) + "_");
+      dv.paragraph(t('correlation.render_failed', { message: err && err.message ? err.message : String(err) }));
       return;
     }
 
     // Check minimum data threshold
     const minDataPoints = 5;
     if (stats.pairedCannabisWithSleep < minDataPoints) {
-      dv.paragraph("_Not enough paired cannabis+sleep data yet — " + stats.pairedCannabisWithSleep + "/" + minDataPoints + " nights with both entries in the last " + days + " days._");
+      dv.paragraph(t('correlation.not_enough_data', { got: stats.pairedCannabisWithSleep, min: minDataPoints, days }));
       return;
     }
 
     try {
       if (mode === "compact") {
-        this._renderCompact(dv, stats, days);
+        this._renderCompact(dv, stats, days, t);
       } else if (mode === "detailed") {
-        this._renderDetailed(dv, container, rows, stats, days);
+        this._renderDetailed(dv, container, rows, stats, days, t);
       }
     } catch (err) {
       console.error("[sleep-cannabis] render failed:", err);
-      dv.paragraph("⚠ _Sleep × Cannabis render failed: " + (err && err.message ? err.message : String(err)) + "_");
+      dv.paragraph(t('correlation.render_failed', { message: err && err.message ? err.message : String(err) }));
     }
   }
 
-  _renderCompact(dv, stats, days) {
+  _renderCompact(dv, stats, days, t) {
     const fmtNum = (n, digits) => {
       if (n === null || Number.isNaN(n)) return "—";
       return Number.isFinite(n) ? n.toFixed(digits) : "—";
@@ -75,25 +79,25 @@ export class SleepCannabisCorrelationWidget {
     const avgSleepCannabis = stats.avgSleepAfterCannabis;
     const avgSleepNoCannabis = stats.avgSleepAfterNoCannabis;
 
-    dv.paragraph("**Sleep × Cannabis (" + days + "d)**: " + cannabisDays + " cannabis days (avg " + fmtNum(avgSleepCannabis, 1) + "h sleep), " + nonCannabisDays + " cannabis-free days (avg " + fmtNum(avgSleepNoCannabis, 1) + "h sleep).");
+    dv.paragraph(t('correlation.summary_line', { days, cannabis_days: cannabisDays, non_cannabis_days: nonCannabisDays, sleep_cannabis: fmtNum(avgSleepCannabis, 1), sleep_no_cannabis: fmtNum(avgSleepNoCannabis, 1) }));
 
     // Delta and interpretation
     if (avgSleepCannabis !== null && avgSleepNoCannabis !== null) {
       const delta = avgSleepCannabis - avgSleepNoCannabis;
       const direction = delta > 0.3 ? "+" : delta < -0.3 ? "−" : "~";
       const absValue = Math.abs(delta).toFixed(1);
-      dv.paragraph(direction + " **Sleep differential**: " + absValue + "h (cannabis nights " + (delta > 0 ? "longer" : delta < 0 ? "shorter" : "equal") + ").");
+      dv.paragraph(t('correlation.sleep_differential', { direction, delta: absValue, direction_text: delta > 0 ? "longer" : delta < 0 ? "shorter" : "equal" }));
     }
   }
 
-  _renderDetailed(dv, container, rows, stats, days) {
+  _renderDetailed(dv, container, rows, stats, days, t) {
     const fmtNum = (n, digits) => {
       if (n === null || Number.isNaN(n)) return "—";
       return Number.isFinite(n) ? n.toFixed(digits) : "—";
     };
 
     // Header
-    dv.header(3, "🛏 Sleep × Cannabis correlation (" + days + "d)");
+    dv.header(3, t('correlation.header', { days }));
 
     // Summary paragraph
     const avgSleepC = stats.avgSleepAfterCannabis;
@@ -103,20 +107,20 @@ export class SleepCannabisCorrelationWidget {
 
     const summaryLines = [];
     summaryLines.push(
-      "**Paired data**: " + stats.pairedCannabisWithSleep + " nights with both cannabis logs and sleep records."
+      t('correlation.paired_data', { count: stats.pairedCannabisWithSleep })
     );
 
     if (avgSleepC !== null && avgSleepN !== null) {
       const delta = avgSleepC - avgSleepN;
       summaryLines.push(
-        "**Sleep duration**: Cannabis nights avg " + fmtNum(avgSleepC, 1) + "h, cannabis-free nights avg " + fmtNum(avgSleepN, 1) + "h. Delta: " + (delta > 0 ? "+" : "") + fmtNum(delta, 1) + "h."
+        t('correlation.sleep_duration_breakdown', { cannabis: fmtNum(avgSleepC, 1), non_cannabis: fmtNum(avgSleepN, 1), delta: (delta > 0 ? "+" : "") + fmtNum(delta, 1) })
       );
     }
 
     if (avgEnergyC !== null && avgEnergyN !== null) {
       const energyDelta = avgEnergyC - avgEnergyN;
       summaryLines.push(
-        "**Next-day energy**: After cannabis " + fmtNum(avgEnergyC, 1) + "/5, after rest " + fmtNum(avgEnergyN, 1) + "/5. Delta: " + (energyDelta > 0 ? "+" : "") + fmtNum(energyDelta, 1) + "."
+        t('correlation.next_day_energy', { cannabis: fmtNum(avgEnergyC, 1), non_cannabis: fmtNum(avgEnergyN, 1), delta: (energyDelta > 0 ? "+" : "") + fmtNum(energyDelta, 1) })
       );
     }
 
@@ -125,7 +129,7 @@ export class SleepCannabisCorrelationWidget {
     }
 
     // Table
-    dv.header(4, "Cannabis days with sleep data");
+    dv.header(4, t('correlation.table_dose'));
     if (rows.length) {
       const tableRows = rows.map((r) => [
         r.dateISO,
@@ -136,14 +140,14 @@ export class SleepCannabisCorrelationWidget {
         fmtNum(r.energyNextDay, 0)
       ]);
       dv.table(
-        ["Date", "Dose (g/ml)", "Sessions", "Sleep (h)", "Next sleep (h)", "Next energy"],
+        [t('correlation.table_date'), t('correlation.table_dose'), t('correlation.table_sessions'), t('correlation.table_sleep'), t('correlation.table_next_sleep'), t('correlation.table_next_energy')],
         tableRows
       );
     }
 
     // Rule-based observations
-    dv.header(4, "Observations");
-    const observations = this._computeObservations(stats, days);
+    dv.header(4, t('correlation.observations_heading'));
+    const observations = this._computeObservations(stats, days, t);
     if (observations.length) {
       dv.list(observations);
     } else {
@@ -151,7 +155,7 @@ export class SleepCannabisCorrelationWidget {
     }
   }
 
-  _computeObservations(stats, days) {
+  _computeObservations(stats, days, t) {
     const obs = [];
     const fmtNum = (n, digits) => {
       if (n === null || Number.isNaN(n)) return "—";
@@ -168,11 +172,11 @@ export class SleepCannabisCorrelationWidget {
       const delta = avgC - avgN;
       if (delta > 0.5) {
         obs.push(
-          "Sleep duration trending longer on cannabis nights (" + fmtNum(avgC, 1) + "h vs " + fmtNum(avgN, 1) + "h, +" + fmtNum(delta, 1) + "h) — may reflect sedative profile or CBN-forward products."
+          t('correlation.observation_trend_longer', { cannabis: fmtNum(avgC, 1), non_cannabis: fmtNum(avgN, 1), delta: "+" + fmtNum(delta, 1) })
         );
       } else if (delta < -0.5) {
         obs.push(
-          "Sleep duration trending shorter on cannabis nights (" + fmtNum(avgC, 1) + "h vs " + fmtNum(avgN, 1) + "h, " + fmtNum(delta, 1) + "h) — consider REM suppression or earlier morning wake pattern."
+          t('correlation.observation_trend_shorter', { cannabis: fmtNum(avgC, 1), non_cannabis: fmtNum(avgN, 1), delta: fmtNum(delta, 1) })
         );
       }
     }
@@ -182,7 +186,7 @@ export class SleepCannabisCorrelationWidget {
       const energyDelta = energyC - energyN;
       if (energyDelta < -0.5) {
         obs.push(
-          "Next-day energy lower after cannabis (" + fmtNum(energyC, 1) + "/5 vs " + fmtNum(energyN, 1) + "/5, " + fmtNum(energyDelta, 1) + ") — grogginess or residual sedation signal."
+          t('correlation.observation_energy_lower', { cannabis: fmtNum(energyC, 1), non_cannabis: fmtNum(energyN, 1), delta: fmtNum(energyDelta, 1) })
         );
       }
     }
@@ -192,7 +196,7 @@ export class SleepCannabisCorrelationWidget {
       if (avgC !== null && avgN !== null) {
         const delta = Math.abs(avgC - avgN);
         if (delta < 0.5) {
-          obs.push("Sleep duration showing minimal variation between cannabis and rest days (delta < 0.5h) — no clear sleep impact yet.");
+          obs.push(t('correlation.observation_minimal_variation'));
         }
       }
     }

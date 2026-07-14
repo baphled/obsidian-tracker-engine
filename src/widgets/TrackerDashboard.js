@@ -24,6 +24,7 @@
  *     settingsStore,  // optional — for SettingsEditorWidget
  *     fsAdapter,      // optional — for widget file writes
  *     obsAdapter,     // optional — for widget notifications
+ *     i18n,           // required — for dashboard messages
  *   });
  *   dashboard.render(container, {
  *     fileClass: "🚬 Nicotine Log",
@@ -33,21 +34,17 @@
  * @module
  */
 
+/** @typedef {import("../i18n/index.js").LocalisationAdapter} LocalisationAdapter */
+
 export class TrackerDashboard {
   /**
-   * @param {Object} opts
-   * @param {Object} opts.widgetRegistry — WidgetRegistry instance
-   * @param {Object} opts.fileClassReader — FileClassReader instance
-   * @param {Object} opts.trackerSchema — TrackerSchema instance
-   * @param {Object} opts.trackerQueries — TrackerQueries instance (for safePagesByTag)
-   * @param {Object} opts.trackerDates — TrackerDates instance
-   * @param {Object} [opts.configStore] — ConfigStore instance (optional)
-   * @param {Object} [opts.settingsStore] — SettingsStore instance (optional)
-   * @param {Object} [opts.fsAdapter] — FileSystemAdapter instance (optional)
-   * @param {Object} [opts.obsAdapter] — ObsidianAdapter instance (optional)
+   * @param {any} opts
    */
   constructor(opts) {
-    opts = opts || {};
+    opts = opts || /** @type {any} */ ({});
+    if (!opts.i18n || typeof opts.i18n.t !== "function") {
+      throw new Error('TrackerDashboard requires an i18n LocalisationAdapter instance');
+    }
     /** @type {Object} */
     this._registry = opts.widgetRegistry;
     /** @type {Object} */
@@ -66,22 +63,22 @@ export class TrackerDashboard {
     this._fs = opts.fsAdapter;
     /** @type {Object|undefined} */
     this._obs = opts.obsAdapter;
+    /** @type {LocalisationAdapter} */
+    this._i18n = opts.i18n;
   }
 
   /**
-   * Render the full dashboard into a container.
-   *
-   * @param {HTMLElement} container
-   * @param {Object} spec
-   * @param {string} spec.fileClass — FileClass name
-   * @param {Array} [spec.widgets] — ordered widget entries
-   */
+    * Render the full dashboard into a container.
+    *
+    * @param {HTMLElement} container
+    * @param {any} spec
+    */
   async render(container, spec) {
     spec = spec || {};
     const fc = spec.fileClass;
     const widgets = Array.isArray(spec.widgets) ? spec.widgets : [];
     if (!fc) {
-      this._renderError(container, "TrackerDashboard: no fileClass supplied.");
+      this._renderError(container, this._i18n.t('dashboard.no_fileclass'));
       return;
     }
 
@@ -120,6 +117,7 @@ export class TrackerDashboard {
       settingsStore: this._setStore || null,
       fsAdapter: this._fs || null,
       obsAdapter: this._obs || null,
+      i18n: this._i18n || null,
     };
   }
 
@@ -214,7 +212,8 @@ export class TrackerDashboard {
     const el = document.createElement("div");
     el.style.cssText = "margin: 6px 0; padding: 6px 8px; border-left: 3px solid var(--text-error); font-size: 0.85em; opacity: 0.8;";
     const label = (entry && entry.widget) || (typeof entry === "string" ? entry : "widget");
-    el.textContent = `\u26A0 ${label} failed: ${err && err.message ? err.message : err}`;
+    const failMsg = this._i18n.t('dashboard.widget_failed', { name: label, error: err && err.message ? err.message : err });
+    el.textContent = failMsg;
     root.appendChild(el);
   }
 
@@ -225,7 +224,7 @@ export class TrackerDashboard {
   _renderWidgetSkipped(root, name) {
     const el = document.createElement("div");
     el.style.cssText = "margin: 6px 0; font-size: 0.85em; opacity: 0.5;";
-    el.textContent = `(widget "${name}" not available yet)`;
+    el.textContent = this._i18n.t('dashboard.widget_skipped', { name });
     root.appendChild(el);
   }
 }

@@ -19,6 +19,7 @@
  */
 
 import { TrackerDates } from '../atoms/TrackerDates.js';
+import { TIMEOUTS } from "../constants/timeouts.js";
 
 export class RecentDaysWidget {
   /**
@@ -32,30 +33,32 @@ export class RecentDaysWidget {
    * @param {number} [ctx.limit]
    * @param {string} [ctx.label]
    * @param {string} [ctx.icon]
-   * @param {Object} [ctx.trackerDates] — TrackerDates instance
-   * @param {Function} [ctx.openEntry] — async (path) => void for opening notes
+   * @param {Object} [ctx.i18n]
+   * @param {Object} [ctx.trackerDates] - TrackerDates instance
+   * @param {Function} [ctx.openEntry] - async (path) => void for opening notes
    */
   render(container, ctx) {
     ctx = ctx || {};
+    const t = ctx.i18n.t.bind(ctx.i18n);
     const td = ctx.trackerDates || new TrackerDates();
     const pages = Array.isArray(ctx.pages) ? ctx.pages : [];
     const todayISO = ctx.todayISO || new Date().toISOString().slice(0, 10);
-    const days = Number.isFinite(ctx.days) ? ctx.days : 7;
-    const limit = Number.isFinite(ctx.limit) ? ctx.limit : 10;
+    const days = Number(ctx.days ?? 7);
+    const limit = Number(ctx.limit ?? 10);
 
-    const recent = this._recentEntries(pages, todayISO, days, limit, td);
+    const recent = this._recentEntries(pages, todayISO, days, limit, td, t);
 
     const wrap = document.createElement("div");
     wrap.style.cssText = "margin: 8px 0;";
 
     const title = document.createElement("div");
-    title.textContent = (ctx.icon ? ctx.icon + " " : "") + `Recent (${days}d)`;
+    title.textContent = (ctx.icon ? ctx.icon + " " : "") + t('widget.recent_days.title', { days });
     title.style.cssText = "font-weight: 600; margin-bottom: 6px;";
     wrap.appendChild(title);
 
     if (!recent.length) {
       const empty = document.createElement("div");
-      empty.textContent = "No entries in this window.";
+      empty.textContent = t('widget.recent_days.empty');
       empty.style.cssText = "opacity: 0.7; font-style: italic;";
       wrap.appendChild(empty);
       container.appendChild(wrap);
@@ -71,7 +74,7 @@ export class RecentDaysWidget {
       const name = document.createElement("span");
       name.textContent = e.title;
       name.style.cssText = "cursor: pointer; text-decoration: underline;";
-      name.title = "Open entry";
+      name.title = t('widget.recent_days.open_entry');
       name.addEventListener("click", async (ev) => {
         ev.preventDefault();
         if (typeof ctx.openEntry === "function") {
@@ -99,10 +102,11 @@ export class RecentDaysWidget {
    * @param {number} days
    * @param {number} limit
    * @param {Object} td
+   * @param {Function} t
    * @returns {Array<{path: string, title: string, iso: string, ago: string}>}
    */
-  _recentEntries(pages, todayISO, days, limit, td) {
-    const startMs = Date.parse(todayISO + "T00:00:00") - (days - 1) * 86400000;
+  _recentEntries(pages, todayISO, days, limit, td, t) {
+    const startMs = Date.parse(todayISO + "T00:00:00") - (days - 1) * TIMEOUTS.ONE_DAY_MS;
     const startISO = new Date(startMs).toISOString().slice(0, 10);
 
     const scored = [];
@@ -113,7 +117,7 @@ export class RecentDaysWidget {
         path: String(p.file && p.file.path),
         title: this._entryTitle(p),
         iso,
-        ago: this._agoLabel(iso, todayISO),
+        ago: this._agoLabel(iso, todayISO, t),
       });
     }
     scored.sort((a, b) => (a.iso < b.iso ? 1 : a.iso > b.iso ? -1 : 0));
@@ -131,14 +135,15 @@ export class RecentDaysWidget {
   /**
    * @param {string} iso
    * @param {string} todayISO
+   * @param {Function} t
    * @returns {string}
    */
-  _agoLabel(iso, todayISO) {
+  _agoLabel(iso, todayISO, t) {
     const ms = Date.parse(iso + "T00:00:00");
     const todayMs = Date.parse(todayISO + "T00:00:00");
-    const diff = Math.round((todayMs - ms) / 86400000);
-    if (diff <= 0) return "today";
-    if (diff === 1) return "yesterday";
-    return `${diff}d ago`;
+    const diff = Math.round((todayMs - ms) / TIMEOUTS.ONE_DAY_MS);
+     if (diff <= 0) return t('widget.recent_days.today');
+     if (diff === 1) return t('widget.recent_days.yesterday');
+     return t('widget.recent_days.days_ago', { n: diff });
   }
 }

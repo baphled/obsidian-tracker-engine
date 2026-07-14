@@ -22,6 +22,13 @@ import { NewEntryButtonWidget } from './NewEntryButtonWidget.js';
 import { ObservationButtonWidget } from './ObservationButtonWidget.js';
 import { ConfigEditorWidget } from './ConfigEditorWidget.js';
 import { SettingsEditorWidget } from './SettingsEditorWidget.js';
+import { RecentDosesWidget } from './RecentDosesWidget.js';
+import { CapacityDashboardWidget } from './CapacityDashboardWidget.js';
+import { ForecastWidget } from './ForecastWidget.js';
+import { SleepCannabisCorrelationWidget } from './SleepCannabisCorrelationWidget.js';
+import { StateComparisonWidget } from './StateComparisonWidget.js';
+import { WhatHelpedWidget } from './WhatHelpedWidget.js';
+import { InventoryWidget } from './InventoryWidget.js';
 
 export class WidgetPreset {
   /**
@@ -39,6 +46,13 @@ export class WidgetPreset {
     reg.register('observation', ObservationButtonWidget);
     reg.register('config-editor', ConfigEditorWidget);
     reg.register('settings-editor', SettingsEditorWidget);
+    reg.register('recent-doses', RecentDosesWidget);
+    reg.register('capacity-dashboard', CapacityDashboardWidget);
+    reg.register('forecast', ForecastWidget);
+    reg.register('sleep-cannabis-correlation', SleepCannabisCorrelationWidget);
+    reg.register('state-comparison', StateComparisonWidget);
+    reg.register('what-helped', WhatHelpedWidget);
+    reg.register('inventory', InventoryWidget);
     return reg;
   }
 }

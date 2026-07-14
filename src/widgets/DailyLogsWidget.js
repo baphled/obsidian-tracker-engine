@@ -18,6 +18,7 @@
  */
 
 import { TrackerDates } from '../atoms/TrackerDates.js';
+import { TAGS } from '../constants/tags.js';
 
 export class DailyLogsWidget {
   /**
@@ -49,11 +50,11 @@ export class DailyLogsWidget {
    */
   _defaultTrackers() {
     return [
-      { label: "💤 Sleep", short: "💤", tag: "#type/sleep", template: "💤 Daily Sleep Tracker", nightBefore: true, excludeTags: ["#type/night-routine"] },
-      { label: "🌞 Morning", short: "🌞", tag: "#type/morning-routine", template: "🌞 Morning Routine" },
-      { label: "🌙 Wind-Down", short: "🌙", tag: "#type/night-routine", template: "🌙 Wind-Down Routine" },
-      { label: "🌱 Self-Care", short: "🌱", tag: "#type/self-care", template: "🌱 Self-Care Tracker", excludeTags: ["#type/morning-routine", "#type/night-routine"] },
-      { label: "🔥 Burn", short: "🔥", tag: "#type/calorie-tracker", template: "🔥 Daily Burn Tracker" },
+      { label: "💤 Sleep", short: "💤", tag: TAGS.SLEEP, template: "💤 Daily Sleep Tracker", nightBefore: true, excludeTags: [TAGS.NIGHT_ROUTINE] },
+      { label: "🌞 Morning", short: "🌞", tag: TAGS.MORNING_ROUTINE, template: "🌞 Morning Routine" },
+      { label: "🌙 Wind-Down", short: "🌙", tag: TAGS.NIGHT_ROUTINE, template: "🌙 Wind-Down Routine" },
+      { label: "🌱 Self-Care", short: "🌱", tag: TAGS.SELFCARE, template: "🌱 Self-Care Tracker", excludeTags: [TAGS.MORNING_ROUTINE, TAGS.NIGHT_ROUTINE] },
+      { label: "🔥 Burn", short: "🔥", tag: TAGS.CALORIE_TRACKER, template: "🔥 Daily Burn Tracker" },
     ];
   }
 

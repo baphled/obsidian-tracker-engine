@@ -1,4 +1,6 @@
 import * as esbuild from 'esbuild'
+import sveltePlugin from 'esbuild-svelte'
+import svelteConfig from './svelte.config.js'
 
 const flags = process.argv.slice(2)
 const pluginOnly = flags.includes('--plugin-only')
@@ -10,14 +12,23 @@ const libraryShared = {
   sourcemap: true,
 }
 
+// The plugin build is the ONLY build that compiles Svelte components.
+// The library builds (ESM/CJS/IIFE) stay dependency-free and never touch
+// the capture modal's .svelte files, so they keep using plain esbuild.
 const pluginConfig = {
   entryPoints: ['src/plugin/main.js'],
   bundle: true,
   sourcemap: true,
-  format: 'iife',
+  format: 'cjs',
   outfile: 'dist/main.js',
   external: ['obsidian'],
   define: { 'app': 'globalThis.app' },
+  // esbuild-svelte compiles .svelte imports in the plugin source tree.
+  plugins: [sveltePlugin(svelteConfig)],
+  // Unwrap the default export — Obsidian's plugin loader expects
+  // module.exports to be the Plugin class directly, not an object
+  // with a `default` key.
+  footer: { js: '\nmodule.exports = module.exports.default || module.exports;' },
 }
 
 const libraryBuilds = [

@@ -13,7 +13,7 @@ The package follows a layered architecture (Atoms → Components → Widgets →
 - **Templater integration** — scaffold, wizard cascades, and helpers for building tracker note templates
 - **Dashboard widgets** — composable units (`TodayWidget`, `InsightsWidget`, `CannabisCapWidget`, and more) assembled via a declarative `WidgetRegistry`
 - **Analytics** — `WeeklyReview` for structured per-week data and `TrackerCapacity` for daily capacity readouts
-- **310+ tests** — Vitest + jsdom, with adapter contract tests ensuring mock fidelity
+- **1350+ tests** — Vitest + jsdom, with adapter contract tests ensuring mock fidelity
 
 ## Architecture
 
@@ -208,8 +208,9 @@ Full dashboard units composed from components and atoms. Registered with `Widget
 |--------|-------------|
 | `TodayWidget` | Today's tracker entries overview |
 | `RecentDaysWidget` | Last N days summary with aggregated metrics |
-| `InsightsWidget` | Derived insights from tracker data |
+| `InsightsWidget` | 10 cross-tracker insights (sleep×cannabis, cap projection, triggers, stack overlap, routines, wind-down×sleep, energy×sleep, DoW clustering, product effectiveness, cannabis trend) |
 | `CannabisCapWidget` | Monthly capacity visualisation for cannabis tracking |
+| `RecentDosesWidget` | 7-day cannabis dose mini-table (Date · Product · Dose · Device) |
 | `NewEntryButtonWidget` | Quick-add button to create new tracker entries |
 | `ObservationButtonWidget` | Button to add observation entries |
 | `ConfigEditorWidget` | Renders config notes as editable tables |
@@ -582,7 +583,7 @@ npm run test:watch      # watch mode
 npx vitest run --coverage  # with coverage report
 ```
 
-All tests run in plain Node.js using mock adapters — no Obsidian installation required. 310+ tests across 27 test files.
+All tests run in plain Node.js using mock adapters — no Obsidian installation required. 1350+ tests across 81 test files.
 
 ### Building
 

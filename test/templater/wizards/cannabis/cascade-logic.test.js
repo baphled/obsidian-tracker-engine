@@ -380,6 +380,43 @@ describe('CannabisCascade — option sourcing with FileClassReader', () => {
   });
 });
 
+// ── pickDoseIntent (Chunk B) ──────────────────────────────────────────────
+
+describe('CannabisCascade — pickDoseIntent', () => {
+  it('W1: wizard includes a dose_intent step (pickDoseIntent method exists)', () => {
+    const cascade = new CannabisCascade();
+    expect(typeof cascade.pickDoseIntent).toBe('function');
+  });
+
+  it('W2: returns "restorative" when restorative is selected', async () => {
+    const suggester = mockSuggester('restorative');
+    const cascade = new CannabisCascade();
+    const result = await cascade.pickDoseIntent(suggester);
+    expect(result).toBe('restorative');
+    expect(suggester).toHaveBeenCalledTimes(1);
+  });
+
+  it('W3: returns "" when cancelled (backward-compat, nullable)', async () => {
+    const suggester = mockSuggester(null);
+    const cascade = new CannabisCascade();
+    const result = await cascade.pickDoseIntent(suggester);
+    expect(result).toBe('');
+  });
+
+  it('passes the four intent options with display labels to suggester', async () => {
+    const suggester = mockSuggester('acute');
+    const cascade = new CannabisCascade();
+    await cascade.pickDoseIntent(suggester);
+    const call = suggester.mock.calls[0];
+    const items = call[0];
+    const display = call[1];
+    expect(items).toEqual(['restorative', 'maintenance', 'acute', 'exploratory']);
+    expect(display).toHaveLength(4);
+    expect(display[0]).toContain('Restorative');
+    expect(display[2]).toContain('Acute');
+  });
+});
+
 // ── Edge cases ──────────────────────────────────────────────────────────
 
 describe('CannabisCascade — edge cases', () => {

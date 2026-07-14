@@ -17,12 +17,11 @@
  */
 
 import { TrackerDates } from '../atoms/TrackerDates.js';
+import { THRESHOLDS } from '../constants/thresholds.js';
 
 /** @typedef {{ date: string, caloriesEaten: number | null, exerciseBurn: number | null, deficit: number | null, slept7h: boolean | null, daylightOutside: boolean | null, restorativeMovement: boolean | null, hydration: number | null, mealCount: number }} DailyRow */
 
-const DEFAULT_TDEE = 2650;
 const DEFAULT_SLEEP_THRESHOLD = 7;
-const DEFAULT_HYDRATION_THRESHOLD_ML = 2000;
 
 export class DailySnapshot {
   /**
@@ -55,9 +54,9 @@ export class DailySnapshot {
    * @returns {Map<string, DailyRow>} — date → composite row
    */
   lookup(dv, opts = {}) {
-    const tdee = opts.tdee ?? DEFAULT_TDEE;
+    const tdee = opts.tdee ?? THRESHOLDS.DEFAULT_TDEE_KCAL;
     const sleepThreshold = opts.sleepThreshold ?? DEFAULT_SLEEP_THRESHOLD;
-    const hydrationThreshold = opts.hydrationThreshold ?? DEFAULT_HYDRATION_THRESHOLD_ML;
+    const hydrationThreshold = opts.hydrationThreshold ?? THRESHOLDS.HYDRATION_TARGET_ML;
 
     // ── Gather date-keyed maps from component trackers ──────────────────
     const foodCals = this._derive.dateMapSum(dv, 'type/food-log', 'calories_estimated');

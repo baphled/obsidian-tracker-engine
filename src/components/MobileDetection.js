@@ -18,8 +18,9 @@
 /** @typedef {{ isMobile?: boolean }} PlatformLike */
 /** @typedef {{ label: string, minHeight?: string, build(scopedDv: object, container: HTMLDivElement): void }} SectionDef */
 
+import { TIMEOUTS } from '../constants/timeouts.js';
+
 const FALLBACK_MIN_HEIGHT = '120px';
-const BACKSTOP_DELAY_MS = 4000;
 const IO_ROOT_MARGIN = '200px';
 
 export class MobileDetection {
@@ -169,7 +170,7 @@ export class MobileDetection {
         }
       });
       io.disconnect();
-    }, BACKSTOP_DELAY_MS);
+    }, TIMEOUTS.BACKSTOP_DELAY_MS);
 
     // Scroll backstop: one-shot listener that force-builds everything
     const forceBuildAll = () => {

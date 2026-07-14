@@ -24,6 +24,41 @@ export class CrossTrackerTimeline {
   }
 
   /**
+   * Resolve entry time from a page using a specific list of time fields.
+   * Tries each field in order; returns the first match formatted as HH:mm.
+   * Falls back to filename-based time extraction and then to null.
+   *
+   * @param {Object} page - Dataview page
+   * @param {Array<string>} timeFields - priority-ordered field names
+   * @returns {string|null}
+   * @private
+   */
+  _resolveEntryTime(page, timeFields) {
+    if (!page) return null;
+    for (const field of timeFields) {
+      const val = page[field];
+      if (val != null && /^\d{1,2}:\d{2}/.test(String(val))) {
+        return String(val).slice(0, 5);
+      }
+    }
+    // Filename fallback: extract last 4 digits as HHmm
+    if (page.file && page.file.name) {
+      const digits = String(page.file.name).match(/(\d{4})(?=\D|$)/g);
+      if (digits && digits.length) {
+        const last4 = digits[digits.length - 1];
+        const hh = last4.slice(0, 2);
+        const mm = last4.slice(2);
+        const h = parseInt(hh, 10);
+        const m = parseInt(mm, 10);
+        if (h >= 0 && h <= 23 && m >= 0 && m <= 59) {
+          return `${hh}:${mm}`;
+        }
+      }
+    }
+    return null;
+  }
+
+  /**
    * Gather events across multiple tracker configs for a given date.
    *
    * For each config:
@@ -58,7 +93,11 @@ export class CrossTrackerTimeline {
         );
 
         for (const page of matching) {
-          const time = this._dates.entryTime(page);
+          // Use timeFields from config if provided; otherwise fall back to
+          // entryTime (which tries dose_time, consumed_time, check_time).
+          const time = (config.timeFields && config.timeFields.length > 0)
+            ? this._resolveEntryTime(page, config.timeFields)
+            : this._dates.entryTime(page);
           const summary = config.summaryFn
             ? config.summaryFn(page)
             : "";

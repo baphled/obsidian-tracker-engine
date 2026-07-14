@@ -1,27 +1,12 @@
 // @ts-check
 /**
- * TrackerQueries — shared Dataview query helpers for trackers.
- *
- * Adapter-backed version: accepts a DataviewAdapter in the constructor instead
- * of requiring `dv` to be passed to every method. This enables testing with
- * mock adapters from Node.js.
- *
- * Usage (real):
- *   import { DataviewAdapter } from '../adapters/DataviewAdapter.js';
- *   const dvAdapter = new DataviewAdapter(dv);
- *   const tq = new TrackerQueries({ dvAdapter });
- *   const pages = tq.safePagesByTag("#type/caffeine-log");
- *
- * Usage (mock):
- *   const dvAdapter = new MockDataviewAdapter({ pages: [mockPage] });
- *   const tq = new TrackerQueries({ dvAdapter });
- *   const pages = tq.safePagesByTag("#type/caffeine-log");
- *
  * Every helper returns a plain JS array so downstream .map / .filter / .reduce
  * works regardless of Dataview's underlying proxy.
  *
  * @module
  */
+
+import { TIMEOUTS } from '../constants/timeouts.js';
 
 export class TrackerQueries {
   /**
@@ -38,7 +23,7 @@ export class TrackerQueries {
 
     // Per-render query memoisation (performance). See original TrackerQueries
     // for full documentation of the design rationale.
-    this._TTL_MS = 250;
+    this._TTL_MS = TIMEOUTS.CACHE_TTL_MS;
     /** @type {Map<string, {value: Array, ts: number}>} */
     this._cache = new Map();
     /** @type {Array<{owner: Object, ref: Object}>} */
@@ -111,10 +96,17 @@ export class TrackerQueries {
 
   /**
    * Run dv.pages() against a folder path.
-   * @param {string} folder — e.g. '"1. Projects/.../Trackers/Sleep"'
+   *
+   * Backwards-compat: some callers pass (dv, folder) — the leading dv arg is
+   * accepted and discarded (this adapter already holds its own dv reference).
+   * Correct invocation: safePagesByFolder(folder).
+   *
+   * @param {...*} args - (folder) or (dv, folder).
    * @returns {Array<Object>}
    */
-  safePagesByFolder(folder) {
+  safePagesByFolder(...args) {
+    // Discard a leading dv arg if the caller passed (dv, folder).
+    const folder = (args.length > 1) ? args[1] : args[0];
     if (!folder) return [];
     return this._memo("folder::" + folder, () => {
       try {
@@ -130,10 +122,17 @@ export class TrackerQueries {
 
   /**
    * Run dv.pages() against a tag.
-   * @param {string} tag — e.g. "#type/caffeine-log"
+   *
+   * Backwards-compat: some callers pass (dv, tag) — the leading dv arg is
+   * accepted and discarded (this adapter already holds its own dv reference).
+   * Correct invocation: safePagesByTag(tag).
+   *
+   * @param {...*} args - (tag) or (dv, tag).
    * @returns {Array<Object>}
    */
-  safePagesByTag(tag) {
+  safePagesByTag(...args) {
+    // Discard a leading dv arg if the caller passed (dv, tag).
+    const tag = (args.length > 1) ? args[1] : args[0];
     if (!tag) return [];
     return this._memo("tag::" + tag, () => {
       try {

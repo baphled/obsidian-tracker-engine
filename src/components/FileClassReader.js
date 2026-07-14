@@ -1,4 +1,5 @@
 // @ts-check
+import { ConfigDefaults } from '../atoms/ConfigDefaults.js';
 /**
  * FileClassReader — single source of truth for field options and ranges.
  *
@@ -20,17 +21,88 @@
  * @module
  */
 
+/**
+ * Lazy lookup: fileClassName (without emoji) → emoji prefix.
+ * Built from ConfigDefaults by deriving the base name from each tag.
+ * @type {Object<string, string>|null}
+ */
+let _emojiByBaseName = null;
+
+/**
+ * Build (or return cached) emoji prefix map from ConfigDefaults.
+ * @returns {Object<string, string>}
+ */
+function emojiByBaseName() {
+  if (_emojiByBaseName) return _emojiByBaseName;
+  _emojiByBaseName = {};
+  // Must mirror FILECLASS_NAME_OVERRIDES in TrackerTypePicker.js
+  const nameOverrides = {
+    'type/prescription-order': 'Prescription Order Log',
+    'type/state-check-log': 'State Check',
+    'type/sleep': 'Daily Sleep Tracker',
+    'type/night-routine': 'Wind-Down Routine',
+    'type/self-care': 'Self-Care Tracker',
+    'type/calorie-tracker': 'Daily Burn Tracker',
+    'type/quick-log': 'Quick Regulation Log',
+    'self-care/panic': 'Panic Debrief',
+  };
+  for (const [tag, config] of Object.entries(ConfigDefaults)) {
+    if (!config.icon) continue;
+    const base = nameOverrides[tag] || tag.replace(/^(type\/)|(self-care\/)/, '').split('-').map((segment) => {
+      if (segment.toLowerCase() === 'audhd') return 'AuDHD';
+      return segment.charAt(0).toUpperCase() + segment.slice(1);
+    }).join(' ');
+    _emojiByBaseName[base] = config.icon;
+  }
+  return _emojiByBaseName;
+}
+
 export class FileClassReader {
   /**
-   * @param {Object} opts
-   * @param {Object} opts.fsAdapter — FileSystemAdapter instance
+   * @param {{ fsAdapter?: Object }} [opts]
    */
-  constructor(opts) {
-    opts = opts || {};
+  constructor(opts = {}) {
     /** @type {Object} */
     this._fs = opts.fsAdapter;
     /** @type {Object<string, Object>} */
     this._cache = {};
+    /** @type {Object<string, Object|null>} */
+    this._fileCache = {};
+  }
+
+  /**
+   * Resolve a fileClassName to a TFile, trying exact path first then
+   * emoji-prefixed path (e.g., "Class/🍷 Alcohol Log.md").
+   *
+   * Caches the resolved file per fileClassName so subsequent lookups are fast.
+   * @param {string} fileClassName — e.g. "Alcohol Log" (no emoji prefix)
+   * @returns {Object|null} — TFile-like object or null if not found
+   * @private
+   */
+  _resolveFile(fileClassName) {
+    if (Object.prototype.hasOwnProperty.call(this._fileCache, fileClassName)) {
+      return this._fileCache[fileClassName];
+    }
+
+    // Try exact path first (works for Cannabis Dose Log and any non-emoji FileClass)
+    let f = this._fs ? this._fs.getAbstractFileByPath(`Class/${fileClassName}.md`) : null;
+    if (f) {
+      this._fileCache[fileClassName] = f;
+      return f;
+    }
+
+    // Try emoji-prefixed path (e.g., "Class/🍷 Alcohol Log.md")
+    const emoji = emojiByBaseName()[fileClassName];
+    if (emoji) {
+      f = this._fs ? this._fs.getAbstractFileByPath(`Class/${emoji} ${fileClassName}.md`) : null;
+      if (f) {
+        this._fileCache[fileClassName] = f;
+        return f;
+      }
+    }
+
+    this._fileCache[fileClassName] = null;
+    return null;
   }
 
   /**
@@ -40,8 +112,7 @@ export class FileClassReader {
    */
   fields(fileClassName) {
     if (this._cache[fileClassName]) return this._cache[fileClassName];
-    const path = `Class/${fileClassName}.md`;
-    const f = this._fs ? this._fs.getAbstractFileByPath(path) : null;
+    const f = this._resolveFile(fileClassName);
     if (!f) return {};
     const fm = this._fs.getFileCache(f);
     const fieldsArr = (fm && fm.frontmatter && Array.isArray(fm.frontmatter.fields)) ? fm.frontmatter.fields : [];
@@ -75,7 +146,7 @@ export class FileClassReader {
   range(fileClassName, fieldName) {
     const fld = this.fields(fileClassName)[fieldName];
     const o = (fld && fld.options) || {};
-    const num = (v) => (v === undefined || v === null || v === "") ? undefined : Number(v);
+    const num = (/** @type {string|number|null|undefined} */ v) => (v === undefined || v === null || v === "") ? undefined : Number(v);
     return { min: num(o.min), max: num(o.max), step: num(o.step) };
   }
 
@@ -127,7 +198,7 @@ export class FileClassReader {
    * @returns {Object|null}
    */
   _frontmatter(fileClassName) {
-    const f = this._fs ? this._fs.getAbstractFileByPath(`Class/${fileClassName}.md`) : null;
+    const f = this._resolveFile(fileClassName);
     if (!f) return null;
     const fm = this._fs.getFileCache(f);
     return (fm && fm.frontmatter) || null;
@@ -135,10 +206,15 @@ export class FileClassReader {
 
   /**
    * Manual cache-bust (call after editing a FileClass without a reload).
-   * @param {string} [fileClassName] — omit to clear entire cache
+   * @param {string} [fileClassName] - omit to clear entire cache
    */
   clear(fileClassName) {
-    if (fileClassName) delete this._cache[fileClassName];
-    else this._cache = {};
+    if (fileClassName) {
+      delete this._cache[fileClassName];
+      delete this._fileCache[fileClassName];
+    } else {
+      this._cache = {};
+      this._fileCache = {};
+    }
   }
 }

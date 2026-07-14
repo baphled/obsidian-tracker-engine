@@ -29,24 +29,33 @@ import { TrackerView } from './TrackerView.js';
 import { CapturedTableComponent } from './CapturedTableComponent.js';
 import { TrackerFieldRenderer } from './TrackerFieldRenderer.js';
 
+/** @typedef {import("../i18n/index.js").LocalisationAdapter} LocalisationAdapter */
+
+/**
+ * @typedef {Object} SimpleRowViewDeps
+ * @property {Object} [fileClassReader] - FileClassReader instance
+ * @property {Object} [fieldRenderer] - TrackerFieldRenderer instance (auto-created if omitted)
+ * @property {Object} [modals] - TrackerModals instance
+ * @property {Object} [schema] - TrackerSchema (static methods like requiredFor, isAnswered)
+ * @property {Object} [capturedTable] - CapturedTableComponent instance (auto-created if omitted)
+ * @property {Object} [fsAdapter] - FileSystemAdapter (for auto-creating capturedTable)
+ * @property {Object} [obsAdapter] - ObsidianAdapter (for auto-creating capturedTable)
+ * @property {LocalisationAdapter} [i18n] - localisation adapter
+ */
+
 export class SimpleRowView {
   /**
-   * @param {Object} deps
-   * @param {Object} deps.fileClassReader — FileClassReader instance
-   * @param {Object} [deps.fieldRenderer] — TrackerFieldRenderer instance (auto-created if omitted)
-   * @param {Object} deps.modals — TrackerModals instance
-   * @param {Object} deps.schema — TrackerSchema (static methods like requiredFor, isAnswered)
-   * @param {Object} [deps.capturedTable] — CapturedTableComponent instance (auto-created if omitted)
-   * @param {Object} deps.fsAdapter — FileSystemAdapter (for auto-creating capturedTable)
-   * @param {Object} deps.obsAdapter — ObsidianAdapter (for auto-creating capturedTable)
+   * @param {SimpleRowViewDeps} deps
    */
-  constructor(deps) {
-    deps = deps || {};
+  constructor(deps = {}) {
     const capturedTable = deps.capturedTable || new CapturedTableComponent({
       fsAdapter: deps.fsAdapter,
       obsAdapter: deps.obsAdapter,
     });
     const fieldRenderer = deps.fieldRenderer || new TrackerFieldRenderer(deps.modals);
+
+    /** @type {LocalisationAdapter|undefined} */
+    this._i18n = deps.i18n;
 
     this._view = new TrackerView({
       fileClassReader: deps.fileClassReader,
@@ -60,20 +69,20 @@ export class SimpleRowView {
   /**
    * Render a single-entry captured table.
    *
-   * @param {Object} dv — Dataview API (must have dv.current() and dv.container)
-   * @param {string} fileClass — FileClass display name (e.g. "🚬 Nicotine Log")
-   * @param {Object} [opts] — optional overrides
-   * @param {Object} [opts.overrides] — { fieldName: (page, modals, fileClass, defaultRow) => row }
-   * @param {string[]} [opts.hide] — field names to skip
-   * @param {Array} [opts.sections] — [{ section: "Title", fields: ["a","b"] }]
-   * @param {Function[]} [opts.customSections] — [(page, modals) => row[]]
+   * @param {Object} dv - Dataview API (must have dv.current() and dv.container)
+   * @param {string} fileClass - FileClass display name (e.g. "🚬 Nicotine Log")
+   * @param {Object} [opts] - optional overrides
+   * @param {Object} [opts.overrides] - { fieldName: (page, modals, fileClass, defaultRow) => row }
+   * @param {string[]} [opts.hide] - field names to skip
+   * @param {Array} [opts.sections] - [{ section: "Title", fields: ["a","b"] }]
+   * @param {Function[]} [opts.customSections] - [(page, modals) => row[]]
    */
   render(dv, fileClass, opts) {
     opts = opts || {};
     const page = dv && dv.current ? dv.current() : null;
     if (!page || !page.file) {
       if (dv && typeof dv.paragraph === 'function') {
-        dv.paragraph('_⚠ Note not yet indexed — please wait a moment and reload._');
+        dv.paragraph(this._i18n ? this._i18n.t('simple_row.not_indexed') : '_⚠ Note not yet indexed — please wait a moment and reload._');
       }
       return;
     }

@@ -1,11 +1,5 @@
 // @ts-check
 /**
- * TrackerFiles — shared file I/O helpers, adapter-backed.
- *
- * Extracted from `scripts/tracker-base/files.js` in the vault.
- * Accepts FileSystemAdapter + ObsidianAdapter via constructor injection
- * instead of relying on customJS globals.
- *
  * British English throughout.
  *
  * Usage:
@@ -16,18 +10,28 @@
  * @module
  */
 
+import { TIMEOUTS } from '../constants/timeouts.js';
+
+/** @typedef {import("../i18n/index.js").LocalisationAdapter} LocalisationAdapter */
+
 export class TrackerFiles {
   /**
-   * @param {Object} opts
-   * @param {Object} opts.fsAdapter — FileSystemAdapter instance
-   * @param {Object} opts.obsAdapter — ObsidianAdapter instance
+   * @param {Object} [opts]
+   * @param {Object} [opts.fsAdapter] - FileSystemAdapter instance
+   * @param {Object} [opts.obsAdapter] - ObsidianAdapter instance
+   * @param {LocalisationAdapter} [opts.i18n] - LocalisationAdapter instance
    */
-  constructor(opts) {
+  constructor(/** @type {any} */ opts = {}) {
     opts = opts || {};
+    if (!opts.i18n || typeof opts.i18n.t !== 'function') {
+      throw new Error('TrackerFiles requires an i18n LocalisationAdapter instance');
+    }
     /** @type {Object} */
     this._fs = opts.fsAdapter;
     /** @type {Object} */
     this._obs = opts.obsAdapter;
+    /** @type {LocalisationAdapter} */
+    this._i18n = opts.i18n;
   }
 
   /**
@@ -38,11 +42,11 @@ export class TrackerFiles {
   resolveTFile(filePath) {
     const f = this._fs.getAbstractFileByPath(filePath);
     const isTFile = this._obs && this._obs.TFile ? f instanceof this._obs.TFile : true;
-    if (!f) return { file: null, error: `Could not resolve file at path: ${filePath}` };
+    if (!f) return { file: null, error: this._i18n.t('file.resolve_failed', { path: filePath }) };
     if (!isTFile) {
       return {
         file: null,
-        error: `Resolved path is not a TFile (got ${f.constructor && f.constructor.name})`,
+        error: this._i18n.t('file.not_tfile', { type: f.constructor && f.constructor.name }),
       };
     }
     return { file: f, error: null };
@@ -69,7 +73,7 @@ export class TrackerFiles {
       });
     } catch (err) {
       const msg = err && err.message ? err.message : String(err);
-      if (this._obs) this._obs.notify(`Write failed: ${msg}`);
+      if (this._obs) this._obs.notify(this._i18n.t('file.write_failed', { err: msg }));
       return false;
     }
   }
@@ -113,13 +117,14 @@ export class TrackerFiles {
         break;
       }
       if (!matched) {
-        updated = original.replace(/\s*$/, "") + `\n\n## 📝 Notes${line}\n`;
+        const heading = this._i18n.t('file.notes_heading');
+        updated = original.replace(/\s*$/, "") + `\n\n${heading}${line}\n`;
       }
       await this._fs.write(file, updated);
       return true;
     } catch (err) {
       const msg = err && err.message ? err.message : String(err);
-      if (this._obs) this._obs.notify(`Append failed: ${msg}`);
+      if (this._obs) this._obs.notify(this._i18n.t('file.append_failed', { err: msg }));
       return false;
     }
   }
@@ -138,7 +143,7 @@ export class TrackerFiles {
   async createDatedEntry(templatePath, targetDateISO) {
     try {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(String(targetDateISO || ""))) {
-        if (this._obs) this._obs.notify(`Invalid target date: ${targetDateISO}`);
+        if (this._obs) this._obs.notify(this._i18n.t('file.invalid_date', { date: targetDateISO }));
         return null;
       }
 
@@ -152,7 +157,7 @@ export class TrackerFiles {
         ) || null;
       }
       if (!templateFile) {
-        if (this._obs) this._obs.notify(`Template not found: ${templatePath}`);
+        if (this._obs) this._obs.notify(this._i18n.t('file.template_not_found', { path: templatePath }));
         return null;
       }
 
@@ -167,17 +172,17 @@ export class TrackerFiles {
       // 2. Create via Templater
       const templater = this._obs && this._obs.templater;
       if (!templater || typeof templater.create_new_note_from_template !== "function") {
-        if (this._obs) this._obs.notify("Templater plugin not available");
+        if (this._obs) this._obs.notify(this._i18n.t('file.templater_unavailable'));
         return null;
       }
       await templater.create_new_note_from_template(templateFile, undefined, undefined, true);
 
       // 3. Settle, then grab the created note
-      await new Promise((r) => setTimeout(r, 250));
+      await new Promise((r) => setTimeout(r, TIMEOUTS.FILE_OPERATION_DELAY_MS));
       const activeFile = this._obs.workspace && this._obs.workspace.getActiveFile();
       const isActiveTFile = this._obs && this._obs.TFile ? activeFile instanceof this._obs.TFile : true;
       if (!activeFile || !isActiveTFile) {
-        if (this._obs) this._obs.notify("Could not get the created entry to re-date it");
+        if (this._obs) this._obs.notify(this._i18n.t('file.no_active_file'));
         return null;
       }
 
@@ -209,16 +214,16 @@ export class TrackerFiles {
             finalPath = candidate;
           } catch (err) {
             const msg = err && err.message ? err.message : String(err);
-            if (this._obs) this._obs.notify(`Entry dated, but rename failed: ${msg}`);
+            if (this._obs) this._obs.notify(this._i18n.t('file.entry_dated_rename_failed', { err: msg }));
           }
         }
       }
 
-      if (this._obs) this._obs.notify(`Added entry for ${targetDateISO}`);
+      if (this._obs) this._obs.notify(this._i18n.t('file.entry_dated', { date: targetDateISO }));
       return finalPath;
     } catch (err) {
       const msg = err && err.message ? err.message : String(err);
-      if (this._obs) this._obs.notify(`Add entry failed: ${msg}`);
+      if (this._obs) this._obs.notify(this._i18n.t('file.add_entry_failed', { err: msg }));
       return null;
     }
   }

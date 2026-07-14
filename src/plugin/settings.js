@@ -14,7 +14,10 @@
  * @module
  */
 
-/** @type {{ debugLogging: boolean, themeMode: string, engineLogLevel: string, trackerBasePath: string, fileClassPath: string, recentDaysCount: number, cannabisCapGrams: number, defaultLens: string, showCompletionBadge: boolean, insightsLookbackDays: number, mobileCompactMode: boolean, configPath: string, settingsPath: string, widgetConfigs: Object<string, any>, enableAutoRefresh: boolean, autoRefreshInterval: number }} */
+import { TAGS } from "../constants/tags.js";
+import { THRESHOLDS } from "../constants/thresholds.js";
+
+/** @type {{ debugLogging: boolean, themeMode: string, engineLogLevel: string, trackerBasePath: string, fileClassPath: string, recentDaysCount: number, cannabisCapGrams: number, entryMode: string, defaultLens: string, showCompletionBadge: boolean, insightsLookbackDays: number, mobileCompactMode: boolean, configPath: string, settingsPath: string, widgetConfigs: Object<string, any>, enableAutoRefresh: boolean, autoRefreshInterval: number, capacity_shortSleepH: number, capacity_heavyCannabis: number, capacity_heavyNicotine: number, capacity_energyDip: number, capacity_historyDays: number, snapshot_tdee: number, snapshot_sleepThreshold: number, snapshot_hydrationMl: number, weeklyReview_predWindowDays: number, weeklyReview_predMinN: number, weeklyReview_minEnergyDays: number, weeklyReview_minSleepNights: number }} */
 export const DEFAULT_SETTINGS = Object.freeze({
   // ─── General ──────────────────────────────────────────────────────────────
   debugLogging: false,
@@ -26,15 +29,34 @@ export const DEFAULT_SETTINGS = Object.freeze({
   fileClassPath: 'Class',
   recentDaysCount: 7,
   cannabisCapGrams: 28,
+  entryMode: 'modal',
 
   // ─── Dashboard ────────────────────────────────────────────────────────────
   defaultLens: 'reflect',
   showCompletionBadge: true,
-  insightsLookbackDays: 30,
+  insightsLookbackDays: THRESHOLDS.INSIGHTS_LOOKBACK_DAYS,
   mobileCompactMode: false,
 
+  // ─── Thresholds — TrackerCapacity ─────────────────────────────────────────
+  capacity_shortSleepH: 6.5,
+  capacity_heavyCannabis: 18,
+  capacity_heavyNicotine: 12,
+  capacity_energyDip: 2,
+  capacity_historyDays: 28,
+
+  // ─── Thresholds — DailySnapshot ───────────────────────────────────────────
+  snapshot_tdee: THRESHOLDS.DEFAULT_TDEE_KCAL,
+  snapshot_sleepThreshold: 7,
+  snapshot_hydrationMl: THRESHOLDS.HYDRATION_TARGET_ML,
+
+  // ─── Thresholds — WeeklyReview ────────────────────────────────────────────
+  weeklyReview_predWindowDays: 7,
+  weeklyReview_predMinN: 2,
+  weeklyReview_minEnergyDays: 1,
+  weeklyReview_minSleepNights: 1,
+
   // ─── Advanced ─────────────────────────────────────────────────────────────
-  configPath: '#type/tracker-config',
+  configPath: TAGS.CONFIG,
   settingsPath: 'Settings/Tracker Settings',
   widgetConfigs: {},
   enableAutoRefresh: true,

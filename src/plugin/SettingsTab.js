@@ -27,7 +27,7 @@ import { DEFAULT_SETTINGS } from './settings.js';
  *
  * @type {Object<string, { section: string, name: string, desc: string, type: string, options?: Object<string, string> }>}
  */
-const SETTING_META = Object.freeze({
+export const SETTING_META = Object.freeze({
   // ─── General ──────────────────────────────────────────────────────────────
   debugLogging: {
     section: 'General',
@@ -73,6 +73,91 @@ const SETTING_META = Object.freeze({
     section: 'Trackers',
     name: 'Cannabis Cap (grams)',
     desc: 'Monthly cannabis consumption cap in grams',
+    type: 'text',
+  },
+  entryMode: {
+    section: 'Trackers',
+    name: 'Entry Mode',
+    desc: 'How new tracker entries are captured (Lens mode coming soon)',
+    type: 'dropdown',
+    options: { modal: 'Modal', lens: 'Lens (coming soon)' },
+  },
+
+  // ─── Thresholds — TrackerCapacity ─────────────────────────────────────────
+  capacity_shortSleepH: {
+    section: 'Capacity Thresholds',
+    name: 'Short Sleep (hours)',
+    desc: 'Sleep at or under this many hours is flagged as short sleep',
+    type: 'text',
+  },
+  capacity_heavyCannabis: {
+    section: 'Capacity Thresholds',
+    name: 'Heavy Cannabis (sessions)',
+    desc: 'Prior-day cannabis session count threshold for heavy-load flag',
+    type: 'text',
+  },
+  capacity_heavyNicotine: {
+    section: 'Capacity Thresholds',
+    name: 'Heavy Nicotine (uses)',
+    desc: 'Prior-day nicotine use count threshold for heavy-load flag',
+    type: 'text',
+  },
+  capacity_energyDip: {
+    section: 'Capacity Thresholds',
+    name: 'Energy Dip',
+    desc: 'Today\'s energy must be this far below baseline to flag an energy dip',
+    type: 'text',
+  },
+  capacity_historyDays: {
+    section: 'Capacity Thresholds',
+    name: 'Capacity History (days)',
+    desc: 'Number of days to include in the capacity history view',
+    type: 'text',
+  },
+
+  // ─── Thresholds — DailySnapshot ─────────────────────────────────────────
+  snapshot_tdee: {
+    section: 'Snapshot Thresholds',
+    name: 'TDEE (calories)',
+    desc: 'Estimated total daily energy expenditure in calories',
+    type: 'text',
+  },
+  snapshot_sleepThreshold: {
+    section: 'Snapshot Thresholds',
+    name: 'Sleep Target (hours)',
+    desc: 'Minimum hours of sleep to meet the daily target',
+    type: 'text',
+  },
+  snapshot_hydrationMl: {
+    section: 'Snapshot Thresholds',
+    name: 'Hydration Target (ml)',
+    desc: 'Daily hydration goal in millilitres',
+    type: 'text',
+  },
+
+  // ─── Thresholds — WeeklyReview ──────────────────────────────────────────
+  weeklyReview_predWindowDays: {
+    section: 'Weekly Thresholds',
+    name: 'Prediction Window (days)',
+    desc: 'Lookback window for recent-mean predictions in weekly review',
+    type: 'text',
+  },
+  weeklyReview_predMinN: {
+    section: 'Weekly Thresholds',
+    name: 'Prediction Min Samples',
+    desc: 'Minimum data points required before generating a prediction',
+    type: 'text',
+  },
+  weeklyReview_minEnergyDays: {
+    section: 'Weekly Thresholds',
+    name: 'Min Energy Days',
+    desc: 'Minimum days with energy data to report a trend figure',
+    type: 'text',
+  },
+  weeklyReview_minSleepNights: {
+    section: 'Weekly Thresholds',
+    name: 'Min Sleep Nights',
+    desc: 'Minimum nights with sleep data to report a sleep trend figure',
     type: 'text',
   },
 
@@ -139,7 +224,7 @@ const SETTING_META = Object.freeze({
  * Ordered list of section headings.
  * @type {readonly string[]}
  */
-const SECTIONS = Object.freeze(['General', 'Trackers', 'Dashboard', 'Advanced']);
+const SECTIONS = Object.freeze(['General', 'Trackers', 'Capacity Thresholds', 'Snapshot Thresholds', 'Weekly Thresholds', 'Dashboard', 'Advanced']);
 
 /**
  * Plugin setting tab that renders all Tracker Engine settings.
@@ -157,8 +242,8 @@ export class SettingsTab {
    * @param {any} app — Obsidian app instance
    * @param {any} plugin — plugin instance with settings + saveData
    * @param {Object} [opts]
-   * @param {Function} [opts.Setting] — Obsidian Setting builder class (injected)
-   * @param {Function} [opts.PluginSettingTab] — base class for proper Obsidian tab
+   * @param {any} [opts.Setting] - Obsidian Setting builder class (injected)
+   * @param {any} [opts.PluginSettingTab] - base class for proper Obsidian tab
    */
   constructor(app, plugin, opts = {}) {
     this.app = app;
@@ -168,14 +253,14 @@ export class SettingsTab {
     // When PluginSettingTab is provided, return a proper Obsidian tab instance
     if (opts.PluginSettingTab) {
       const Self = this;
-      const TabClass = class extends opts.PluginSettingTab {
+      const TabClass = /** @type {any} */ (class extends opts.PluginSettingTab {
         constructor() {
           super(app, plugin);
         }
         display() {
           Self._display(this.containerEl, Self._Setting, this.plugin);
         }
-      };
+      });
       return new TabClass();
     }
 
@@ -187,7 +272,7 @@ export class SettingsTab {
    * Render the settings UI into `this.containerEl`.
    */
   display() {
-    this._display(this.containerEl, this._Setting, this.plugin);
+    this._display(/** @type {any} */ (this.containerEl), this._Setting, this.plugin);
   }
 
   /**
@@ -203,7 +288,7 @@ export class SettingsTab {
     if (!containerEl) return;
     containerEl.innerHTML = '';
 
-    const Setting = SettingCtor;
+    const Setting = /** @type {any} */ (SettingCtor);
     if (!Setting) return;
 
     const settings = (plugin && (plugin.settings || plugin._settings)) || {};

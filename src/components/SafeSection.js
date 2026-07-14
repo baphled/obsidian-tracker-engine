@@ -23,16 +23,18 @@ export class SafeSection {
    * @param {Object} dv — Dataview API (has .paragraph() method)
    * @param {string} label — human-readable section name
    * @param {function(): void} fn — the section renderer function to call
+   * @param {Object} i18n - LocalisationAdapter
    * @returns {void}
    */
-  static safeSection(dv, label, fn) {
+  static safeSection(dv, label, fn, i18n) {
     try {
       fn();
     } catch (err) {
       console.error(`[SafeSection] section "${label}" failed:`, err);
       const message =
         err && err.message ? err.message : err;
-      dv.paragraph(`_⚠ ${label} unavailable: ${message}_`);
+      const i18nMsg = i18n ? i18n.t('safe_section.unavailable', { label, message }) : `_⚠ ${label} unavailable: ${message}_`;
+      dv.paragraph(i18nMsg);
     }
   }
 }

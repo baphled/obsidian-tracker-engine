@@ -23,18 +23,26 @@
  * @module
  */
 
+/** @typedef {import("../i18n/index.js").LocalisationAdapter} LocalisationAdapter */
+
 export class CapturedTableComponent {
   /**
-   * @param {Object} opts
-   * @param {Object} [opts.fsAdapter] — FileSystemAdapter instance (for frontmatter writes)
-   * @param {Object} [opts.obsAdapter] — ObsidianAdapter instance (for notifications)
+   * @param {Object} [opts]
+   * @param {Object} [opts.fsAdapter] - FileSystemAdapter instance (for frontmatter writes)
+   * @param {Object} [opts.obsAdapter] - ObsidianAdapter instance (for notifications)
+   * @param {LocalisationAdapter} [opts.i18n] - LocalisationAdapter instance
    */
-  constructor(opts) {
+  constructor(/** @type {any} */ opts = {}) {
     opts = opts || {};
+    if (!opts.i18n || typeof opts.i18n.t !== 'function') {
+      throw new Error('CapturedTableComponent requires an i18n LocalisationAdapter instance');
+    }
     /** @type {Object|null} */
     this._fs = opts.fsAdapter || null;
     /** @type {Object|null} */
     this._obs = opts.obsAdapter || null;
+    /** @type {LocalisationAdapter} */
+    this._i18n = opts.i18n;
   }
 
   /**
@@ -82,7 +90,7 @@ export class CapturedTableComponent {
 
       if (r.edit) {
         tr.style.cursor = "pointer";
-        tr.title = "Click to edit";
+        tr.title = this._i18n.t('captured_table.click_to_edit');
         tr.addEventListener("click", async () => {
           try {
             const update = await r.edit();
@@ -93,12 +101,13 @@ export class CapturedTableComponent {
               });
             }
             if (this._obs) {
-              this._obs.notify(`Updated ${Object.keys(update).join(", ")}`);
+              const fields = Object.keys(update).join(", ");
+              this._obs.notify(this._i18n.t('captured_table.updated', { field: fields }));
             }
           } catch (err) {
             const msg = err && err.message ? err.message : String(err);
             if (this._obs) {
-              this._obs.notify(`Edit failed: ${msg}`);
+              this._obs.notify(this._i18n.t('captured_table.edit_failed', { err: msg }));
             }
             console.error("[CapturedTableComponent] edit failed:", err);
           }
@@ -106,7 +115,7 @@ export class CapturedTableComponent {
         tdValue.style.borderBottom = "1px dashed var(--background-modifier-border-hover)";
       } else {
         tdValue.style.opacity = "0.75";
-        tr.title = "Read-only — edit via the Properties panel";
+        tr.title = this._i18n.t('captured_table.read_only');
       }
 
       tr.appendChild(tdLabel);

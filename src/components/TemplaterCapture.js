@@ -1,41 +1,29 @@
 // @ts-check
 /**
- * TemplaterCapture — mobile-safe Templater note-creation plumbing.
- *
- * Extracted verbatim (behaviour-for-behaviour) from the inline helpers at the
- * top of `Home.md` (L94–269): `extractEmoji`, `captureToday`,
- * `captureBackfill`, `captureLink`. Those four were copy-pasted across Home.md,
- * the vault's lazy `capacity-read` widget, and several engine widgets — this
- * class is the single tested home for them.
- *
- * All Obsidian surface area goes through the injected `ObsidianAdapter`
- * (templater, vault, workspace, fileManager, notify). Nothing references the
- * global `app` / `Notice` / `templaterPlugin` directly, so this is fully
- * testable in Node.js with `MockObsidianAdapter`.
- *
- * MOBILE-SAFETY CONTRACT (preserved exactly from Home.md):
- *   - `captureToday`  → mobile-safe. Does NOT use window.prompt. Templater's
- *     create_new_note_from_template is itself mobile-safe.
- *   - `captureBackfill` → desktop-oriented. DOES use window.prompt for the date
- *     (intentional — backfilling is a deliberate, low-frequency desktop action,
- *     and a native date picker would be better but isn't available cross-platform).
- *   This distinction MUST be preserved when modifying this file.
- *
  * British English throughout.
  * @module
  */
+
+import { TIMEOUTS } from '../constants/timeouts.js';
+
+/** @typedef {import("../i18n/index.js").LocalisationAdapter} LocalisationAdapter */
 
 export class TemplaterCapture {
   /**
    * @param {Object} deps
    * @param {Object} deps.obsAdapter - ObsidianAdapter (or mock). Must expose
    *   `.templater`, `.vault`, `.workspace`, `.fileManager`, `.notify()`.
+   * @param {LocalisationAdapter} deps.i18n - LocalisationAdapter instance
    */
   constructor(deps) {
     if (!deps || !deps.obsAdapter) {
       throw new Error("TemplaterCapture requires { obsAdapter }");
     }
+    if (!deps.i18n || typeof deps.i18n.t !== 'function') {
+      throw new Error('TemplaterCapture requires an i18n LocalisationAdapter instance');
+    }
     /** @private */ this._obs = deps.obsAdapter;
+    /** @type {LocalisationAdapter} */ this._i18n = deps.i18n;
   }
 
   /**
@@ -63,18 +51,19 @@ export class TemplaterCapture {
   async captureToday(templateName) {
     const templater = this._obs.templater;
     if (!templater) {
-      this._obs.notify("Templater plugin not available");
+      this._obs.notify(this._i18n.t('templater_capture.templater_unavailable'));
       return;
     }
     const templateFile = this._findTemplate(templateName);
     if (!templateFile) {
-      this._obs.notify(`Template not found: ${templateName}`);
+      this._obs.notify(this._i18n.t('templater_capture.template_not_found', { name: templateName }));
       return;
     }
     try {
       await templater.create_new_note_from_template(templateFile, undefined, undefined, true);
     } catch (err) {
-      this._obs.notify(`Failed to create from ${templateName}: ${err && err.message ? err.message : err}`);
+      const errMsg = err && err.message ? err.message : err;
+      this._obs.notify(this._i18n.t('templater_capture.create_failed', { name: templateName, error: errMsg }));
       console.error(err);
     }
   }
@@ -98,7 +87,7 @@ export class TemplaterCapture {
   async captureBackfill(label, templateName) {
     const templater = this._obs.templater;
     if (!templater) {
-      this._obs.notify("Templater plugin not available");
+      this._obs.notify(this._i18n ? this._i18n.t('templater_capture.templater_unavailable') : "Templater plugin not available");
       return;
     }
 
@@ -107,20 +96,21 @@ export class TemplaterCapture {
     const yesterday = this._shiftDayStr(todayStr, -1);
 
     const promptFn = this._windowPrompt();
-    const dateStr = promptFn ? promptFn(`Backfill ${label} for which date? (YYYY-MM-DD)`, yesterday) : null;
+    const promptText = this._i18n.t('templater_capture.backfill_prompt', { label });
+    const dateStr = promptFn ? promptFn(promptText, yesterday) : null;
     if (!dateStr) return;
     if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
-      this._obs.notify("Invalid date format — expected YYYY-MM-DD");
+      this._obs.notify(this._i18n.t('templater_capture.invalid_date_format'));
       return;
     }
     if (dateStr > todayStr) {
-      this._obs.notify("Date is in the future");
+      this._obs.notify(this._i18n.t('templater_capture.future_date'));
       return;
     }
 
     const templateFile = this._findTemplate(templateName);
     if (!templateFile) {
-      this._obs.notify(`Template not found: ${templateName}`);
+      this._obs.notify(this._i18n.t('templater_capture.template_not_found', { name: templateName }));
       return;
     }
 
@@ -133,35 +123,33 @@ export class TemplaterCapture {
       if (workspace && workspace.openLinkText) {
         await workspace.openLinkText(existing.path, "", false);
       }
-      this._obs.notify(`Opened existing backfill: ${targetBasename}`);
+      this._obs.notify(this._i18n.t('templater_capture.opened_existing', { name: targetBasename }));
       return;
     }
 
     // Today's entry already exists → cannot backfill (would collide).
     const todayBasename = `${templateName} - ${todayStr}`;
     if (this._hasFileByBasename(todayBasename)) {
-      this._obs.notify(
-        `Cannot backfill: today's "${templateName}" entry already exists. ` +
-        "Workaround: duplicate today's file manually and edit the date in its frontmatter + filename."
-      );
+      this._obs.notify(this._i18n.t('templater_capture.cannot_backfill', { name: templateName }));
       return;
     }
 
     try {
       await templater.create_new_note_from_template(templateFile, undefined, undefined, true);
     } catch (err) {
-      this._obs.notify(`Failed to create from ${templateName}: ${err && err.message ? err.message : err}`);
+      const errMsg = err && err.message ? err.message : err;
+      this._obs.notify(this._i18n.t('templater_capture.create_failed', { name: templateName, error: errMsg }));
       console.error(err);
       return;
     }
 
     // Templater opens the new note asynchronously; wait briefly for it to land.
-    await new Promise((r) => setTimeout(r, 200));
+    await new Promise((r) => setTimeout(r, TIMEOUTS.TEMPLATER_CAPTURE_DELAY_MS));
 
     const workspace = this._obs.workspace;
     const activeFile = workspace && workspace.getActiveFile ? workspace.getActiveFile() : null;
     if (!activeFile) {
-      this._obs.notify("Could not get active file after template creation");
+      this._obs.notify(this._i18n.t('templater_capture.no_active_file_after_create'));
       return;
     }
 
@@ -172,7 +160,8 @@ export class TemplaterCapture {
         await fileManager.renameFile(activeFile, newPath);
       }
     } catch (err) {
-      this._obs.notify(`Created entry but rename failed: ${err && err.message ? err.message : err}`);
+      const errMsg = err && err.message ? err.message : err;
+      this._obs.notify(this._i18n.t('templater_capture.rename_failed', { error: errMsg }));
       return;
     }
 
@@ -191,7 +180,7 @@ export class TemplaterCapture {
       });
     }
 
-    this._obs.notify(`Backfilled ${label} for ${dateStr}`);
+    this._obs.notify(this._i18n.t('templater_capture.backfill_success', { label, date: dateStr }));
   }
 
   /**
@@ -224,7 +213,7 @@ export class TemplaterCapture {
       const todayLink = document.createElement("a");
       todayLink.textContent = emoji;
       todayLink.href = "#";
-      todayLink.title = `Log ${label} for today`;
+      todayLink.title = this._i18n.t('templater_capture.link_title_log', { label });
       todayLink.style.cssText = `
         display: inline-block;
         padding: 4px 10px;
@@ -247,7 +236,7 @@ export class TemplaterCapture {
     const backfillLink = document.createElement("a");
     backfillLink.textContent = "↶";
     backfillLink.href = "#";
-    backfillLink.title = `Backfill ${label} for a past date`;
+    backfillLink.title = this._i18n.t('templater_capture.link_title_backfill', { label });
     backfillLink.style.cssText = `
       display: inline-block;
       padding: 4px 8px;

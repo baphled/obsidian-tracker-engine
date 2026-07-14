@@ -1,16 +1,5 @@
 // @ts-check
 /**
- * TrackerModals — shared mobile-safe modal helpers, adapter-backed.
- *
- * Extracted from `scripts/tracker-base/modals.js` in the vault.
- * Accepts ObsidianAdapter via constructor injection. Provides Promise-wrapped
- * modal helpers (pickFrom, pickYesNo, askNumber, askText, askMulti, pickMany)
- * that are safe to use on mobile (no window.prompt).
- *
- * In Node.js/testing environments where there's no Obsidian, the adapter
- * returns null for Modal/SuggestModal and all methods resolve to null
- * (no-op / cancelled).
- *
  * British English throughout.
  *
  * Usage:
@@ -21,15 +10,25 @@
  * @module
  */
 
+/** @typedef {import("../i18n/index.js").LocalisationAdapter} LocalisationAdapter */
+
+import { TIMEOUTS } from '../constants/timeouts.js';
+
 export class TrackerModals {
   /**
-   * @param {Object} opts
-   * @param {Object} opts.obsAdapter — ObsidianAdapter instance
+   * @param {Object} [opts]
+   * @param {Object} [opts.obsAdapter] - ObsidianAdapter instance
+   * @param {Object} [opts.i18n] - LocalisationAdapter instance
    */
-  constructor(opts) {
+  constructor(/** @type {any} */ opts = {}) {
     opts = opts || {};
+    if (!opts.i18n || typeof opts.i18n.t !== 'function') {
+      throw new Error('TrackerModals requires an i18n LocalisationAdapter instance');
+    }
     /** @type {Object} */
     this._obs = opts.obsAdapter;
+    /** @type {LocalisationAdapter} */
+    this._i18n = opts.i18n;
   }
 
   /** @returns {Function|null} — SuggestModal class from adapter */
@@ -54,8 +53,11 @@ export class TrackerModals {
   pickFrom(options, placeholder) {
     const SuggestModal = this._SuggestModal;
     if (!SuggestModal) return Promise.resolve(null);
-    const notify = this._obs && this._obs.notify ? this._obs.notify.bind(this._obs) : () => {};
-
+    if (placeholder === undefined) {
+      placeholder = this._i18n ? this._i18n.t('modal.pick_one') : "Pick one";
+    }
+    const i18n = this._i18n;
+    const appRef = /** @type {any} */ (globalThis.app);
     return new Promise((resolve) => {
       let settled = false;
       const settle = (val) => {
@@ -63,9 +65,10 @@ export class TrackerModals {
         settled = true;
         resolve(val);
       };
-      class Picker extends SuggestModal {
+      const SuggestModalClass = /** @type {any} */ (SuggestModal);
+      class Picker extends SuggestModalClass {
         constructor() {
-          super(app);
+          super(appRef);
           this.setPlaceholder(placeholder);
           this._chosen = null;
           this._hasChoice = false;
@@ -109,11 +112,15 @@ export class TrackerModals {
   askNumber(promptText, opts = {}) {
     const Modal = this._Modal;
     if (!Modal) return Promise.resolve(null);
-
+    const i18n = this._i18n;
+    const Notice = /** @type {any} */ (this._Notice);
+    const NoticeClass = /** @type {any} */ (Notice);
+    const appRef = /** @type {any} */ (globalThis.app);
     return new Promise((resolve) => {
-      class NumberInputModal extends Modal {
+      const ModalClass = /** @type {any} */ (Modal);
+      class NumberInputModal extends ModalClass {
         constructor() {
-          super(app);
+          super(appRef);
           this._resolved = false;
         }
         onOpen() {
@@ -130,8 +137,8 @@ export class TrackerModals {
 
           const btnRow = contentEl.createDiv();
           btnRow.style.cssText = "display: flex; gap: 8px; justify-content: flex-end; margin-top: 8px;";
-          const cancel = btnRow.createEl("button", { text: "Cancel" });
-          const submit = btnRow.createEl("button", { text: "Save" });
+          const cancel = btnRow.createEl("button", { text: this._i18n.t('modal.cancel') });
+          const submit = btnRow.createEl("button", { text: this._i18n.t('modal.save') });
           submit.style.cssText = "background: var(--interactive-accent); color: var(--text-on-accent);";
 
           const commit = () => {
@@ -144,7 +151,7 @@ export class TrackerModals {
             }
             const n = Number(raw);
             if (Number.isNaN(n)) {
-              if (this._Notice) new this._Notice("Please enter a number, or leave blank to skip.");
+              if (Notice) new Notice(i18n.t('modal.enter_number'));
               return;
             }
             this._resolved = true;
@@ -164,7 +171,7 @@ export class TrackerModals {
               commit();
             }
           });
-          setTimeout(() => input.focus(), 50);
+          setTimeout(() => input.focus(), TIMEOUTS.MODAL_FOCUS_DELAY_MS);
         }
         onClose() {
           this.contentEl.empty();
@@ -183,10 +190,12 @@ export class TrackerModals {
   askText(promptText, opts = {}) {
     const Modal = this._Modal;
     if (!Modal) return Promise.resolve(null);
-
+    const i18n = this._i18n;
+    const appRef = /** @type {any} */ (globalThis.app);
     return new Promise((resolve) => {
-      class TextInputModal extends Modal {
-        constructor() { super(app); this._resolved = false; }
+      const ModalClass = /** @type {any} */ (Modal);
+      class TextInputModal extends ModalClass {
+        constructor() { super(appRef); this._resolved = false; }
         onOpen() {
           const { contentEl } = this;
           contentEl.createEl("h3", { text: promptText });
@@ -197,8 +206,8 @@ export class TrackerModals {
             + (opts.multiline ? " min-height: 96px; resize: vertical;" : "");
           const btnRow = contentEl.createDiv();
           btnRow.style.cssText = "display: flex; gap: 8px; justify-content: flex-end; margin-top: 8px;";
-          const cancel = btnRow.createEl("button", { text: "Cancel" });
-          const submit = btnRow.createEl("button", { text: "Save" });
+          const cancel = btnRow.createEl("button", { text: i18n.t('modal.cancel') });
+          const submit = btnRow.createEl("button", { text: i18n.t('modal.save') });
           submit.style.cssText = "background: var(--interactive-accent); color: var(--text-on-accent);";
           const done = (val) => { this._resolved = true; this.close(); resolve(val); };
           submit.onclick = () => done(input.value);
@@ -208,7 +217,7 @@ export class TrackerModals {
               if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); done(input.value); }
             } else if (e.key === "Enter") { e.preventDefault(); done(input.value); }
           });
-          setTimeout(() => input.focus(), 50);
+          setTimeout(() => input.focus(), TIMEOUTS.MODAL_FOCUS_DELAY_MS);
         }
         onClose() { this.contentEl.empty(); if (!this._resolved) resolve(null); }
       }
@@ -218,9 +227,9 @@ export class TrackerModals {
 
   // ─── Multi-pick with looped suggester ───────────────────────────────────
   async pickMany(choices, opts = {}) {
-    const placeholder = opts.placeholder || "Pick one (repeat to add more)";
-    const doneLabel = opts.doneLabel || "✓ done";
-    const clearLabel = "✗ clear all";
+    const placeholder = opts.placeholder || this._i18n.t('modal.pick_more_hint');
+    const doneLabel = opts.doneLabel || this._i18n.t('modal.done');
+    const clearLabel = this._i18n.t('modal.clear_all');
     const chosen = Array.isArray(opts.initialSelected) ? opts.initialSelected.slice() : [];
     let touched = false;
     while (true) {
@@ -244,11 +253,13 @@ export class TrackerModals {
   askMulti(options, placeholder, opts = {}) {
     const Modal = this._Modal;
     if (!Modal) return Promise.resolve(null);
-
+    const i18n = this._i18n;
+    const appRef = /** @type {any} */ (globalThis.app);
     const initial = Array.isArray(opts.initialSelected) ? new Set(opts.initialSelected) : new Set();
     return new Promise((resolve) => {
-      class MultiPickModal extends Modal {
-        constructor() { super(app); this._resolved = false; }
+      const ModalClass = /** @type {any} */ (Modal);
+      class MultiPickModal extends ModalClass {
+        constructor() { super(appRef); this._resolved = false; }
         onOpen() {
           const { contentEl } = this;
           contentEl.createEl("h3", { text: placeholder });
@@ -266,8 +277,8 @@ export class TrackerModals {
           }
           const btnRow = contentEl.createDiv();
           btnRow.style.cssText = "display: flex; gap: 8px; justify-content: flex-end; margin-top: 12px;";
-          const cancel = btnRow.createEl("button", { text: "Cancel" });
-          const submit = btnRow.createEl("button", { text: "Save" });
+          const cancel = btnRow.createEl("button", { text: i18n.t('modal.cancel') });
+          const submit = btnRow.createEl("button", { text: i18n.t('modal.save') });
           submit.style.cssText = "background: var(--interactive-accent); color: var(--text-on-accent);";
           const done = (val) => { this._resolved = true; this.close(); resolve(val); };
           submit.onclick = () => done(inputs.filter((i) => i.cb.checked).map((i) => i.value));

@@ -12,6 +12,8 @@
  * @module
  */
 
+import { THRESHOLDS } from "../constants/thresholds.js";
+
 export class WeeklyBoardWidget {
   /**
    * @param {Object} deps
@@ -27,7 +29,7 @@ export class WeeklyBoardWidget {
   _makeDayClickable(el, iso) {
     if (!this._onDayClick || !el || !iso) return;
     el.style.cursor = "pointer";
-    if (!el.title) el.title = "Open this day in the Day lens";
+    if (!el.title) el.title = this._t('weekly_board.day_clickable');
     el.addEventListener("click", (e) => {
       e.preventDefault();
       e.stopPropagation();
@@ -37,6 +39,9 @@ export class WeeklyBoardWidget {
 
   async render(dv, container, opts) {
     opts = opts || {};
+    // Null-safe i18n: fall back to identity (returns the key) when i18n not injected.
+    const t = opts.i18n ? opts.i18n.t.bind(opts.i18n) : (k) => k;
+    this._t = t;
 
     // ── Click-through callback.
     this._onDayClick = (typeof opts.onDayClick === "function") ? opts.onDayClick : null;
@@ -120,17 +125,17 @@ export class WeeklyBoardWidget {
       header.style.cssText = "padding: 10px 16px; margin: 4px 0 12px 0; background: var(--background-secondary); border-left: 3px solid var(--text-accent); border-radius: 6px;";
       const title = document.createElement("div");
       title.style.cssText = "font-weight: 700; font-size: 1.05em;";
-      title.textContent = `🪞 Week of ${meta.weekLabel}`;
+      title.textContent = t('weekly_board.header_week', { label: meta.weekLabel });
       header.appendChild(title);
 
       const sub = document.createElement("div");
       sub.style.cssText = "color: var(--text-muted); font-size: 0.85em; margin-top: 2px;";
       if (isComplete) {
-        sub.textContent = "Mon → Sun · complete week — all figures are actuals re-derived from your logs.";
+        sub.textContent = t('weekly_board.header_complete');
       } else {
         const cad = data.cadence;
         const left = cad ? `${cad.daysToClose} day${cad.daysToClose === 1 ? "" : "s"} to go (${cad.daysElapsed}/7 elapsed)` : "in progress";
-        sub.textContent = `Mon → Sun · live this week — closes Sunday, ${left}. Unlogged/future shown as ~predicted or · pending.`;
+        sub.textContent = t('weekly_board.header_live', { remaining: left });
       }
       header.appendChild(sub);
 
@@ -142,7 +147,7 @@ export class WeeklyBoardWidget {
       if (!chartsOK) {
         const warn = document.createElement("div");
         warn.style.cssText = "margin-top: 6px; font-size: 0.78em; color: var(--text-muted);";
-        warn.textContent = "Charts plugin not detected — showing table + mini-bar fallbacks. Install the Obsidian Charts plugin for the full visuals.";
+        warn.textContent = t('weekly_board.charts_unavailable');
         header.appendChild(warn);
       }
       root.appendChild(header);
@@ -152,9 +157,9 @@ export class WeeklyBoardWidget {
     try {
       const f = data.foundations;
       const s = data.state;
-      const c = card("🏛 Foundations", "Sleep + energy across the week — actuals solid, predictions dashed/lighter", "foundation");
+      const c = card(t('weekly_board.section_foundations'), t('weekly_board.section_foundations_sub'), "foundation");
       if (!f) {
-        note(c, "No foundations data this week.");
+        note(c, t('weekly_board.no_foundations'));
       } else {
         if (s && s.energy && s.energy.trend) {
           const t = s.energy.trend;
@@ -187,9 +192,9 @@ export class WeeklyBoardWidget {
         }
         det.appendChild(this._dayTable(meta, rows));
         if (f.sleep.predBasis) {
-          note(det, `~ = predicted from the recent ${f.sleep.predBasis.n}-night average (${this._round(f.sleep.predBasis.avg, 1)} h). · = pending.`);
+          note(det, t('weekly_board.table_sleep_note', { n: f.sleep.predBasis.n, avg: this._round(f.sleep.predBasis.avg, 1) }));
         }
-        note(det, "Completion: ● logged · ○ missing (past) · · still ahead.");
+        note(det, t('weekly_board.table_completion_legend'));
         const tally = f.completion.map((x) => `${x.label} ${x.days}/7`).join("   ·   ");
         note(det, tally);
         c.appendChild(det);
@@ -201,15 +206,15 @@ export class WeeklyBoardWidget {
     try {
       const s = data.state;
       const cap = data.capacity;
-      const c = card("🎯 State & capacity", "State & capacity — logged · inferred · forecast, aligned Mon→Sun", "state");
+      const c = card(t('weekly_board.section_state'), t('weekly_board.section_state_sub'), "state");
       if (!s) {
-        note(c, "No state-sensor data this week.");
+        note(c, t('weekly_board.no_state'));
       } else {
         if (s.inferred || s.logged || cap) {
           c.appendChild(this._stateCapacityTable(meta, s, cap));
-          note(c, "🟩 calm (0–1) · 🟨 edged (2) · 🟧/🟥 hard (3–5) for state; 🟩 good · 🟨 moderate · 🟥 low for capacity. ● logged/grounded (solid) · ~ inferred (hatched, reconstructed from the day's logs) · › forecast (dotted, projected for coming days) — hover a cell for value/signals.");
+          note(c, t('weekly_board.state_legend'));
         } else {
-          note(c, "No state readings yet this week.");
+          note(c, t('weekly_board.no_state_readings'));
         }
 
         const list = document.createElement("div");
@@ -227,14 +232,14 @@ export class WeeklyBoardWidget {
         if (s.logged) {
           const t = tally(s.logged);
           if (t.n > 0) {
-            li(`📊 Logged state: 🟢 calm ${t.calm} · 🟡 edged ${t.edge} · 🔴 hard ${t.hard}${t.worst ? " · worst: " + t.worst : ""} (${t.n} day${t.n === 1 ? "" : "s"} logged)`);
+            li(this._t('weekly_board.logged_state', { calm: t.calm, edge: t.edge, hard: t.hard, worst: t.worst ? " · worst: " + t.worst : "" }) + ` (${t.n} day${t.n === 1 ? "" : "s"} logged)`);
           } else {
-            li("📊 Logged state: no State Check readings yet this week.");
+            li(this._t('weekly_board.no_logged_state'));
           }
         }
         if (s.inferred) {
           const t = tally(s.inferred);
-          li(`🧭 Inferred state: 🟢 calm ${t.calm} · 🟡 edged ${t.edge} · 🔴 hard ${t.hard}${t.worst ? " · worst: " + t.worst : ""}`);
+          li(this._t('weekly_board.inferred_state', { calm: t.calm, edge: t.edge, hard: t.hard, worst: t.worst ? " · worst: " + t.worst : "" }));
         }
         c.appendChild(list);
       }
@@ -245,18 +250,18 @@ export class WeeklyBoardWidget {
     try {
       const cn = data.cannabis;
       if (cn) {
-        const c = card("🌿 Cannabis treatment", "Month-to-date against the 60 g cap + pace projection", "clinical");
+        const c = card(t('weekly_board.section_cannabis'), t('weekly_board.section_cannabis_sub', { cap: cn.flowerCap }), "clinical");
         c.appendChild(this._cannabisGauge(cn));
         c.appendChild(this._flowerBars(meta, cn));
 
         const list = document.createElement("div");
         list.style.cssText = "margin-top: 10px; font-size: 0.9em; display: flex; flex-direction: column; gap: 3px;";
         const li = (txt) => { const d = document.createElement("div"); d.textContent = txt; list.appendChild(d); };
-        li(`This week: ${this._round(cn.flowerWeekG, 2)} g across ${cn.weekSessions} session${cn.weekSessions === 1 ? "" : "s"} (so far)`);
+        li(t('weekly_board.week_flower', { flower: this._round(cn.flowerWeekG, 2), sessions: cn.weekSessions }));
         const pct = cn.monthPct !== null ? ` (${this._round(cn.monthPct, 0)}%)` : "";
-        li(`Month-to-date: ${this._round(cn.flowerMonthG, 2)}/${cn.flowerCap} g${pct}`);
+        li(t('weekly_board.month_to_date', { used: this._round(cn.flowerMonthG, 2), cap: cn.flowerCap, pct: cn.monthPct !== null ? this._round(cn.monthPct, 0) : "" }));
         if (cn.projected !== null) {
-          li(`Projected month-end: ~${this._round(cn.projected, 0)} g — ${cn.pace} vs the ${cn.flowerCap} g cap.`);
+          li(t('weekly_board.projected_end', { projected: this._round(cn.projected, 0), pace: cn.pace, cap: cn.flowerCap }));
         }
         c.appendChild(list);
         root.appendChild(c);
@@ -266,7 +271,7 @@ export class WeeklyBoardWidget {
     // ═══ 3b. 🧩 AuDHD — domain × valence (strength vs strain) + intensity ═══════
     try {
       if (data.audhd) {
-        const c = card("🧩 AuDHD", "Trait moments this week — strength vs strain by domain (one-tap captures; absence is not a gap)", "state");
+        const c = card(t('weekly_board.section_audhd'), t('weekly_board.section_audhd_sub'), "state");
         c.appendChild(this._audhdPanel(data.audhd));
         root.appendChild(c);
       }
@@ -275,7 +280,7 @@ export class WeeklyBoardWidget {
     // ═══ 3c. 🪫 Capacity detail — the weekly summary + the hardest day ("why") ══
     try {
       if (data.capacity) {
-        const c = card("🪫 Capacity detail", "Derived early-warning — weekly strain + the hardest day's signals (per-day strip is in the table above)", "state");
+        const c = card(t('weekly_board.section_capacity'), t('weekly_board.section_capacity_sub'), "state");
         c.appendChild(this._capacityDetail(meta, data.capacity));
         root.appendChild(c);
       }
@@ -285,28 +290,28 @@ export class WeeklyBoardWidget {
     try {
       const e = data.events;
       const s = data.state;
-      const c = card("⚡ Events & progress", "Self-care + burn streaks, this week's pulse, regulation/panic flags", "events");
+      const c = card(t('weekly_board.section_events'), t('weekly_board.section_events_sub'), "events");
 
       if (s) {
         const meters = document.createElement("div");
         meters.style.cssText = "display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px;";
-        meters.appendChild(this._viz.meter("🌱 Self-care", s.selfCare.daysSoFar, s.selfCare.target, { color: "var(--color-green, #4a8a3a)" }));
-        meters.appendChild(this._viz.meter("🔥 Burn", s.burn.daysSoFar, s.burn.target, { color: "var(--color-orange, #c8763a)" }));
+        meters.appendChild(this._viz.meter(t('weekly_board.self_care_meter'), s.selfCare.daysSoFar, s.selfCare.target, { color: "var(--color-green, #4a8a3a)" }));
+        meters.appendChild(this._viz.meter(t('weekly_board.burn_meter'), s.burn.daysSoFar, s.burn.target, { color: "var(--color-orange, #c8763a)" }));
         c.appendChild(meters);
       }
 
       if (e) {
         const chips = document.createElement("div");
         chips.style.cssText = "display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 6px;";
-        const suffix = e.complete ? "this week" : "so far";
-        chips.appendChild(this._viz.badge(`🧠 ${e.regulation.countSoFar} regulation ${suffix}`,
+        const suffix = t(e.complete ? 'weekly_board.count_suffix_complete' : 'weekly_board.count_suffix_so_far');
+        chips.appendChild(this._viz.badge(t('weekly_board.regulation_badge', { count: e.regulation.countSoFar, suffix }),
           e.regulation.countSoFar > 0 ? "amber" : "neutral"));
-        chips.appendChild(this._viz.badge(`🚨 ${e.panic.countSoFar} panic ${suffix}`,
+        chips.appendChild(this._viz.badge(t('weekly_board.panic_badge', { count: e.panic.countSoFar, suffix }),
           e.panic.countSoFar > 0 ? "red" : "green"));
         c.appendChild(chips);
         if (!e.complete) note(c, "Event counts are the count so far, not a week total — they are never predicted.");
       } else {
-        note(c, "No events data this week.");
+        note(c, t('weekly_board.no_events'));
       }
       root.appendChild(c);
     } catch (err) { this._sectionFail(root, "Events & progress", err); }
@@ -314,9 +319,9 @@ export class WeeklyBoardWidget {
     // ═══ 5. 💧 Supporting trackers — compact weekly totals + sparklines ═════════
     try {
       if (data.intake && Array.isArray(data.intake.items) && data.intake.items.some((it) => it && it.hasData)) {
-        const c = card("💧 Supporting trackers", "Hydration · nicotine · caffeine · alcohol · exercise · food · supplement — weekly totals + 7-day trend", "state");
+        const c = card(t('weekly_board.section_supporting'), t('weekly_board.section_supporting_sub'), "state");
         c.appendChild(this._intakeCard(data.intake));
-        note(c, "Each row: weekly total (+ per-active-day average where useful) and a Mon→Sun sparkline. Trackers with no entries this week are omitted.");
+        note(c, t('weekly_board.supporting_trackers_note'));
         if (data.observation) this._observationBlock(c, data.observation);
         root.appendChild(c);
       }
@@ -325,7 +330,7 @@ export class WeeklyBoardWidget {
     // ═══ 6. 🔗 What drove this week — correlations (surfaced, min-N gated) ═══════
     try {
       if (data.correlations) {
-        const c = card("🔗 What drove this week", "Patterns surfaced from your logged sleep × cannabis pairing", "events");
+        const c = card(t('weekly_board.section_correlations'), t('weekly_board.section_correlations_sub'), "events");
         c.appendChild(this._correlationsPanel(data.correlations));
         root.appendChild(c);
       }
@@ -366,15 +371,15 @@ export class WeeklyBoardWidget {
       const lastWeek = (comparison && Array.isArray(comparison.energyRow)) ? comparison.energyRow : null;
 
       const datasets = [
-        { label: "Energy (actual)", data: actual, borderColor: "rgba(80,150,220,1)", backgroundColor: "rgba(80,150,220,0.15)", tension: 0.3, spanGaps: false, fill: false, pointRadius: 3 },
-        { label: "Energy (predicted)", data: predicted, borderColor: "rgba(80,150,220,0.75)", borderDash: [5, 5], tension: 0.3, spanGaps: true, fill: false, pointRadius: 2, pointStyle: "circle" },
+        { label: this._t('weekly_board.chart_energy_actual'), data: actual, borderColor: "rgba(80,150,220,1)", backgroundColor: "rgba(80,150,220,0.15)", tension: 0.3, spanGaps: false, fill: false, pointRadius: 3 },
+        { label: this._t('weekly_board.chart_energy_predicted'), data: predicted, borderColor: "rgba(80,150,220,0.75)", borderDash: [5, 5], tension: 0.3, spanGaps: true, fill: false, pointRadius: 2, pointStyle: "circle" },
       ];
       if (lastWeek && lastWeek.some((v) => typeof v === "number")) {
-        datasets.push({ label: "Energy (last week)", data: lastWeek, borderColor: "rgba(80,150,220,0.28)", borderWidth: 1.5, borderDash: [2, 4], tension: 0.3, spanGaps: true, fill: false, pointRadius: 0 });
+        datasets.push({ label: this._t('weekly_board.chart_energy_last_week'), data: lastWeek, borderColor: "rgba(80,150,220,0.28)", borderWidth: 1.5, borderDash: [2, 4], tension: 0.3, spanGaps: true, fill: false, pointRadius: 0 });
       }
       datasets.push(
-        { label: "steady (5)", data: flat(5), borderColor: "rgba(120,180,120,0.4)", borderWidth: 1, pointRadius: 0, fill: false, borderDash: [2, 3] },
-        { label: "low (3)", data: flat(3), borderColor: "rgba(210,150,90,0.4)", borderWidth: 1, pointRadius: 0, fill: false, borderDash: [2, 3] },
+        { label: this._t('weekly_board.chart_steady'), data: flat(5), borderColor: "rgba(120,180,120,0.4)", borderWidth: 1, pointRadius: 0, fill: false, borderDash: [2, 3] },
+        { label: this._t('weekly_board.chart_low'), data: flat(3), borderColor: "rgba(210,150,90,0.4)", borderWidth: 1, pointRadius: 0, fill: false, borderDash: [2, 3] },
       );
 
       const cont = document.createElement("div");
@@ -387,7 +392,7 @@ export class WeeklyBoardWidget {
         options: {
           responsive: true, maintainAspectRatio: true, aspectRatio: 2.4,
           scales: {
-            y: { min: 0, max: 10, ticks: { stepSize: 2, color: "var(--text-muted)" }, grid: { color: grid }, title: { display: true, text: "Energy /10", color: "var(--text-muted)" } },
+            y: { min: 0, max: 10, ticks: { stepSize: 2, color: "var(--text-muted)" }, grid: { color: grid }, title: { display: true, text: this._t('weekly_board.chart_energy_unit'), color: "var(--text-muted)" } },
             x: { ticks: { color: "var(--text-muted)", maxRotation: 0 }, grid: { display: false } },
           },
           plugins: {
@@ -422,13 +427,13 @@ export class WeeklyBoardWidget {
       const lastWeek = (comparison && Array.isArray(comparison.sleepRow)) ? comparison.sleepRow : null;
 
       const datasets = [
-        { type: "line", label: "7 h target", data: flat7, borderColor: "rgba(90,180,110,0.7)", borderWidth: 1.5, borderDash: [4, 4], pointRadius: 0, fill: false },
+        { type: "line", label: this._t('weekly_board.chart_7h_target'), data: flat7, borderColor: "rgba(90,180,110,0.7)", borderWidth: 1.5, borderDash: [4, 4], pointRadius: 0, fill: false },
       ];
       if (lastWeek && lastWeek.some((v) => typeof v === "number")) {
-        datasets.push({ type: "line", label: "Sleep (last week)", data: lastWeek, borderColor: "rgba(140,120,200,0.30)", borderWidth: 1.5, borderDash: [2, 4], pointRadius: 0, spanGaps: true, fill: false });
+        datasets.push({ type: "line", label: this._t('weekly_board.chart_sleep_last_week'), data: lastWeek, borderColor: "rgba(140,120,200,0.30)", borderWidth: 1.5, borderDash: [2, 4], pointRadius: 0, spanGaps: true, fill: false });
       }
       datasets.push(
-        { label: "Sleep h", data: values, backgroundColor: barColours, borderColor: barColours, borderWidth: 1, borderRadius: 3 },
+        { label: this._t('weekly_board.chart_sleep_h'), data: values, backgroundColor: barColours, borderColor: barColours, borderWidth: 1, borderRadius: 3 },
       );
 
       const cont = document.createElement("div");
@@ -441,7 +446,7 @@ export class WeeklyBoardWidget {
         options: {
           responsive: true, maintainAspectRatio: true, aspectRatio: 2.4,
           scales: {
-            y: { beginAtZero: true, suggestedMax: 10, ticks: { stepSize: 2, color: "var(--text-muted)" }, grid: { color: grid }, title: { display: true, text: "Hours", color: "var(--text-muted)" } },
+            y: { beginAtZero: true, suggestedMax: 10, ticks: { stepSize: 2, color: "var(--text-muted)" }, grid: { color: grid }, title: { display: true, text: this._t('weekly_board.chart_sleep_unit'), color: "var(--text-muted)" } },
             x: { ticks: { color: "var(--text-muted)", maxRotation: 0 }, grid: { display: false } },
           },
           plugins: {
@@ -452,7 +457,7 @@ export class WeeklyBoardWidget {
         tag: "sleepChart",
         fallback: () => note(parent, "Sleep chart failed to render — see the table below."),
       });
-      note(parent, "Lighter bars are predicted nights (recent-average projection); the dashed line is the 7 h target.");
+      note(parent, this._t('weekly_board.chart_sleep_note'));
     } catch (err) {
       console.error("[weekly-board:sleepChart]", err);
       note(parent, "Sleep chart failed to render — see the table below.");
@@ -522,7 +527,7 @@ export class WeeklyBoardWidget {
     wrap.style.cssText = "display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 10px 0; align-items: center;";
 
     const caption = document.createElement("span");
-    caption.textContent = "vs last week:";
+    caption.textContent = this._t('weekly_board.vs_last_week');
     caption.style.cssText = "font-size: 0.8em; color: var(--text-muted); margin-right: 2px;";
     wrap.appendChild(caption);
 
@@ -552,7 +557,7 @@ export class WeeklyBoardWidget {
     }
     if (!any) {
       const none = document.createElement("span");
-      none.textContent = "no prior-week data to compare";
+      none.textContent = this._t('weekly_board.no_prior_week');
       none.style.cssText = "font-size: 0.8em; color: var(--text-faint); font-style: italic;";
       wrap.appendChild(none);
     } else if (comparison.priorWeekLabel) {
@@ -575,7 +580,7 @@ export class WeeklyBoardWidget {
     const items = (intake && Array.isArray(intake.items)) ? intake.items.filter((it) => it && it.hasData) : [];
     if (!items.length) {
       const none = document.createElement("div");
-      none.textContent = "No supporting-tracker entries this week.";
+      none.textContent = this._t('weekly_board.no_supporting_entries');
       none.style.cssText = "color: var(--text-muted); font-size: 0.85em;";
       wrap.appendChild(none);
       return wrap;
@@ -651,7 +656,7 @@ export class WeeklyBoardWidget {
       none.style.cssText = "color: var(--text-muted); font-size: 0.85em; font-style: italic;";
       const need = corr && typeof corr.minPairs === "number" ? corr.minPairs : 3;
       const got = corr && typeof corr.cannabisDayCount === "number" ? corr.cannabisDayCount : 0;
-      none.textContent = `Not enough data to surface correlations this week (need ≥ ${need} cannabis days with paired sleep; have ${got}).`;
+      none.textContent = this._t('weekly_board.no_correlations', { min: need, got: got });
       wrap.appendChild(none);
       return wrap;
     }
@@ -681,7 +686,7 @@ export class WeeklyBoardWidget {
     }
 
     const foot = document.createElement("div");
-    foot.textContent = "Surfaced from your logged sleep × cannabis pairing — directional, not causal.";
+    foot.textContent = this._t('weekly_board.correlations_note');
     foot.style.cssText = "color: var(--text-faint); font-size: 0.78em; margin-top: 2px;";
     wrap.appendChild(foot);
     return wrap;
@@ -697,18 +702,18 @@ export class WeeklyBoardWidget {
 
     const chips = document.createElement("div");
     chips.style.cssText = "display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 2px;";
-    chips.appendChild(this._viz.badge(`🧩 ${a.total} captured`, "neutral"));
-    chips.appendChild(this._viz.badge(`💪 ${a.strengthTotal} strength`, a.strengthTotal > 0 ? "green" : "neutral"));
-    chips.appendChild(this._viz.badge(`🌀 ${a.strainTotal} strain`, a.strainTotal > 0 ? "amber" : "neutral"));
+    chips.appendChild(this._viz.badge(this._t('weekly_board.audhd_captured', { total: a.total }), "neutral"));
+    chips.appendChild(this._viz.badge(this._t('weekly_board.audhd_strength', { total: a.strengthTotal }), a.strengthTotal > 0 ? "green" : "neutral"));
+    chips.appendChild(this._viz.badge(this._t('weekly_board.audhd_strain', { total: a.strainTotal }), a.strainTotal > 0 ? "amber" : "neutral"));
     if (typeof a.intensityMean === "number") {
-      chips.appendChild(this._viz.badge(`🌡 ~${this._round(a.intensityMean, 1)}/5 intensity (n=${a.intensityN})`, "neutral"));
+      chips.appendChild(this._viz.badge(this._t('weekly_board.audhd_intensity', { intensity: this._round(a.intensityMean, 1), count: a.intensityN }), "neutral"));
     }
     wrap.appendChild(chips);
 
     const domains = Array.isArray(a.domains) ? a.domains : [];
     if (!domains.length) {
       const none = document.createElement("div");
-      none.textContent = "Moments captured this week, but none carried a domain.";
+      none.textContent = this._t('weekly_board.audhd_no_domains');
       none.style.cssText = "color: var(--text-muted); font-size: 0.85em;";
       wrap.appendChild(none);
       return wrap;
@@ -771,7 +776,7 @@ export class WeeklyBoardWidget {
     }
 
     const foot = document.createElement("div");
-    foot.textContent = "🌀 strain (left) · 💪 strength (right) per domain. Discrete one-tap moments — a quiet domain simply wasn't logged, not a gap.";
+    foot.textContent = this._t('weekly_board.audhd_legend');
     foot.style.cssText = "color: var(--text-faint); font-size: 0.78em; margin-top: 2px;";
     wrap.appendChild(foot);
     return wrap;
@@ -1135,8 +1140,8 @@ export class WeeklyBoardWidget {
     const cap = (typeof cn.flowerCap === "number" && cn.flowerCap > 0) ? cn.flowerCap : 60;
     const pct = (typeof cn.monthPct === "number") ? Math.max(0, Math.min(100, cn.monthPct))
       : Math.max(0, Math.min(100, (cn.flowerMonthG / cap) * 100));
-    const fillColour = pct >= 85 ? "var(--color-red, #c84a4a)"
-      : pct >= 65 ? "var(--color-orange, #c8763a)"
+    const fillColour = pct >= THRESHOLDS.CANNABIS_CAP_HIGH_PCT ? "var(--color-red, #c84a4a)"
+      : pct >= THRESHOLDS.CANNABIS_CAP_LOW_PCT ? "var(--color-orange, #c8763a)"
       : "var(--color-green, #4a8a3a)";
 
     const top = document.createElement("div");

@@ -16,21 +16,28 @@
  * @module
  */
 
+import { TAGS } from "../constants/tags.js";
+import { THRESHOLDS } from "../constants/thresholds.js";
+
 export class ForecastWidget {
   /**
    * @param {Object} deps
-   * @param {Object} deps.derive  — TrackerDerive-like (has dateMapNumber, countByDate, presentWithinHours)
-   * @param {Object} deps.queries — TrackerQueries-like (has safePagesByTag)
-   * @param {Object} deps.dates   — TrackerDates-like (has todayISO, daysAgoISO, pageDateISO, parseLeadingNum)
+   * @param {Object} deps.derive - TrackerDerive-like (has dateMapNumber, countByDate, presentWithinHours)
+   * @param {Object} deps.queries - TrackerQueries-like (has safePagesByTag)
+   * @param {Object} deps.dates - TrackerDates-like (has todayISO, daysAgoISO, pageDateISO, parseLeadingNum)
+   * @param {Object} [deps.i18n] - Localisation adapter
    */
   constructor(deps) {
     /** @private */ this._derive = deps.derive;
     /** @private */ this._queries = deps.queries;
     /** @private */ this._dates = deps.dates;
+    /** @private */ this._i18n = deps.i18n || null;
   }
 
   async render(dv, container, opts) {
-    opts = opts || {};
+    const ctx = opts || {};
+    // Null-safe i18n: fall back to identity (returns the key) when i18n not injected.
+    const t = ctx.i18n ? ctx.i18n.t.bind(ctx.i18n) : (k) => k;
     const tderive = this._derive;
     const tq = this._queries;
     const td = this._dates;
@@ -46,7 +53,7 @@ export class ForecastWidget {
 
     const head = document.createElement("div");
     head.style.cssText = "font-weight: 600; margin-bottom: 6px; font-size: 0.9em;";
-    head.textContent = "🔮 Forecast";
+    head.textContent = t('forecast.heading');
     root.appendChild(head);
 
     let realForecasts = 0; // count of above-threshold (non-gated) forecasts.
@@ -87,12 +94,12 @@ export class ForecastWidget {
     // ═══ 1. Sleep / energy trend (last 3d vs prior 4-11d) ═════════════════════
     try {
       const MIN_N = 3;
-      const DELTA_H = 0.5;
-      const DELTA_ENERGY = 0.5;
+      const DELTA_H = THRESHOLDS.TREND_DELTA_SLEEP;
+      const DELTA_ENERGY = THRESHOLDS.TREND_DELTA_ENERGY;
       const todayISO = td.todayISO();
       const recentStart = td.daysAgoISO(2);
       const recentEnd = todayISO;
-      const priorStart = td.daysAgoISO(11);
+      const priorStart = td.daysAgoISO(THRESHOLDS.FORECAST_PRIOR_LOOKBACK_DAYS);
       const priorEnd = td.daysAgoISO(3);
 
       const sleepMap = tderive.dateMapNumber(dv, "type/sleep", "hours_slept", "first");
@@ -103,11 +110,11 @@ export class ForecastWidget {
         const delta = rec.avg - pri.avg;
         let sleepLine;
         if (delta <= -DELTA_H) {
-          sleepLine = "🔻 Sleep trending down: last 3 nights avg " + fmt(rec.avg, 1) + "h vs " + fmt(pri.avg, 1) + "h prior (n=" + rec.n + "/" + pri.n + ").";
+          sleepLine = t('forecast.sleep_trend_down', { avg: fmt(rec.avg, 1), prior: fmt(pri.avg, 1), recent_n: rec.n, prior_n: pri.n });
         } else if (delta >= DELTA_H) {
-          sleepLine = "🔺 Sleep trending up: last 3 nights avg " + fmt(rec.avg, 1) + "h vs " + fmt(pri.avg, 1) + "h prior (n=" + rec.n + "/" + pri.n + ").";
+          sleepLine = t('forecast.sleep_trend_up', { avg: fmt(rec.avg, 1), prior: fmt(pri.avg, 1), recent_n: rec.n, prior_n: pri.n });
         } else {
-          sleepLine = "📊 Sleep stable (~" + fmt(rec.avg, 1) + "h): last 3 nights vs " + fmt(pri.avg, 1) + "h prior (n=" + rec.n + "/" + pri.n + ").";
+          sleepLine = t('forecast.sleep_stable', { avg: fmt(rec.avg, 1), prior: fmt(pri.avg, 1), recent_n: rec.n, prior_n: pri.n });
         }
         line(sleepLine, true);
 
@@ -118,12 +125,12 @@ export class ForecastWidget {
         if (recE.n >= MIN_N && priE.n >= MIN_N && recE.avg !== null && priE.avg !== null) {
           const dE = recE.avg - priE.avg;
           let energyLine;
-          if (dE <= -DELTA_ENERGY) {
-            energyLine = "🔻 Energy trending down: last 3 days avg " + fmt(recE.avg, 1) + "/5 vs " + fmt(priE.avg, 1) + "/5 prior.";
-          } else if (dE >= DELTA_ENERGY) {
-            energyLine = "🔺 Energy trending up: last 3 days avg " + fmt(recE.avg, 1) + "/5 vs " + fmt(priE.avg, 1) + "/5 prior.";
-          } else {
-            energyLine = "📊 Energy stable (~" + fmt(recE.avg, 1) + "/5): last 3 days vs " + fmt(priE.avg, 1) + "/5 prior.";
+        if (dE <= -DELTA_ENERGY) {
+          energyLine = t('forecast.energy_trend_down', { avg: fmt(recE.avg, 1), prior: fmt(priE.avg, 1), recent_n: recE.n, prior_n: priE.n });
+        } else if (dE >= DELTA_ENERGY) {
+          energyLine = t('forecast.energy_trend_up', { avg: fmt(recE.avg, 1), prior: fmt(priE.avg, 1), recent_n: recE.n, prior_n: priE.n });
+        } else {
+          energyLine = t('forecast.energy_stable', { avg: fmt(recE.avg, 1), prior: fmt(priE.avg, 1), recent_n: recE.n, prior_n: priE.n });
           }
           line(energyLine, true);
         }
@@ -131,7 +138,7 @@ export class ForecastWidget {
         const needRec = Math.max(0, MIN_N - rec.n);
         const needPri = Math.max(0, MIN_N - pri.n);
         const need = Math.max(needRec, needPri);
-        line("💤 Sleep trend: need " + need + " more night" + (need === 1 ? "" : "s") + " (recent " + rec.n + "/" + MIN_N + ", prior " + pri.n + "/" + MIN_N + ").", false);
+        line(t('forecast.need_more_nights', { need, recent_n: rec.n, prior_n: pri.n, min_n: MIN_N }), false);
       }
     } catch (err) {
       forecastFail("Sleep trend", err);
@@ -140,16 +147,16 @@ export class ForecastWidget {
     // ═══ 1b. Energy trend — State Check `energy` (last 3d vs prior 4-11d) ══════
     try {
       const MIN_DAYS = 3;
-      const DELTA_E = 0.5;
+      const DELTA_E = THRESHOLDS.TREND_DELTA_ENERGY;
       const todayISO = td.todayISO();
       const recentStart = td.daysAgoISO(2);
       const recentEnd = todayISO;
-      const priorStart = td.daysAgoISO(11);
+      const priorStart = td.daysAgoISO(THRESHOLDS.FORECAST_PRIOR_LOOKBACK_DAYS);
       const priorEnd = td.daysAgoISO(3);
 
       // date → { logged:[nums], recon:[nums] } from State Check energy readings.
       const byDate = new Map();
-      const pages = tq.safePagesByTag(dv, "#type/state-check-log");
+      const pages = tq.safePagesByTag(dv, TAGS.STATE_CHECK);
       for (const p of pages) {
         const d = td.pageDateISO(p);
         if (!d) continue;
@@ -184,16 +191,16 @@ export class ForecastWidget {
         const dE = rec.avg - pri.avg;
         let eLine;
         if (dE <= -DELTA_E) {
-          eLine = "🔻 Energy trending down: last 3 days avg " + fmt(rec.avg, 1) + "/10 vs " + fmt(pri.avg, 1) + "/10 prior (n=" + rec.n + "/" + pri.n + ")" + reconNote + ".";
+          eLine = t('forecast.energy_trend_down', { avg: fmt(rec.avg, 1), prior: fmt(pri.avg, 1), recent_n: rec.n, prior_n: pri.n, reconNote });
         } else if (dE >= DELTA_E) {
-          eLine = "🔺 Energy trending up: last 3 days avg " + fmt(rec.avg, 1) + "/10 vs " + fmt(pri.avg, 1) + "/10 prior (n=" + rec.n + "/" + pri.n + ")" + reconNote + ".";
+          eLine = t('forecast.energy_trend_up', { avg: fmt(rec.avg, 1), prior: fmt(pri.avg, 1), recent_n: rec.n, prior_n: pri.n, reconNote });
         } else {
-          eLine = "📊 Energy steady (~" + fmt(rec.avg, 1) + "/10): last 3 days vs " + fmt(pri.avg, 1) + "/10 prior (n=" + rec.n + "/" + pri.n + ")" + reconNote + ".";
+          eLine = t('forecast.energy_stable', { avg: fmt(rec.avg, 1), prior: fmt(pri.avg, 1), recent_n: rec.n, prior_n: pri.n, reconNote });
         }
         line(eLine, true);
       } else {
         const need = Math.max(MIN_DAYS - rec.n, MIN_DAYS - pri.n, 0);
-        line("🔋 Energy trend: need " + need + " more day" + (need === 1 ? "" : "s") + " of state-check energy (recent " + rec.n + "/" + MIN_DAYS + ", prior " + pri.n + "/" + MIN_DAYS + ").", false);
+        line(t('forecast.need_more_days', { need, recent_n: rec.n, prior_n: pri.n, min_n: MIN_DAYS }), false);
       }
     } catch (err) {
       forecastFail("Energy trend", err);
@@ -223,17 +230,17 @@ export class ForecastWidget {
         const logged = daysInWindow(map);
         let rLine;
         if (logged >= WINDOW) {
-          rLine = "✅ " + r.emoji + " " + r.name + " streak holding (" + logged + "/" + WINDOW + ").";
+          rLine = t('forecast.routine_streak', { emoji: r.emoji, name: r.name, logged, window: WINDOW, unit: r.unit });
         } else if (logged <= 1) {
-          rLine = "⚠ " + r.emoji + " " + r.name + " slipping: logged " + logged + " of last " + WINDOW + " " + r.unit + ".";
+          rLine = t('forecast.routine_slipping', { emoji: r.emoji, name: r.name, logged, window: WINDOW, unit: r.unit });
         } else {
-          rLine = "📊 " + r.emoji + " " + r.name + " partial: logged " + logged + " of last " + WINDOW + " " + r.unit + ".";
+          rLine = t('forecast.routine_partial', { emoji: r.emoji, name: r.name, logged, window: WINDOW, unit: r.unit });
         }
         line(rLine, true);
       }
 
       if (!anyRendered) {
-        line("🏛 Routine risk: no Morning or Wind-Down history yet to forecast from.", false);
+        line(t('forecast.accumulating'), false);
       }
     } catch (err) {
       forecastFail("Routine-streak risk", err);
@@ -242,14 +249,14 @@ export class ForecastWidget {
     // ═══ 3. Stack-pattern drift (this week vs prior week) ═════════════════════
     try {
       const MIN_DOSES = 3;
-      const DRIFT_PP = 15;
+      const DRIFT_PP = THRESHOLDS.DRIFT_THRESHOLD_PCT;
       const HALF_WINDOW_H = 2;
       const recentStart = td.daysAgoISO(6);
       const recentEnd = td.todayISO();
       const priorStart = td.daysAgoISO(13);
       const priorEnd = td.daysAgoISO(7);
 
-      const allDoses = tq.safePagesByTag(dv, "#type/cannabis-dose-log");
+      const allDoses = tq.safePagesByTag(dv, TAGS.CANNABIS);
       const doseRefISO = (p) => {
         const d = td.pageDateISO(p);
         if (!d) return null;
@@ -288,7 +295,7 @@ export class ForecastWidget {
             const recNeed = Math.max(0, MIN_DOSES - rec.total);
             const priNeed = Math.max(0, MIN_DOSES - pri.total);
             const need = Math.max(recNeed, priNeed);
-            gateNote = "🌿 Stack drift: need " + need + " more dose" + (need === 1 ? "" : "s") + " per week (this " + rec.total + "/" + MIN_DOSES + ", prior " + pri.total + "/" + MIN_DOSES + ").";
+            gateNote = t('forecast.need_more_days', { need, recent_n: rec.total, prior_n: pri.total, min_n: MIN_DOSES });
           }
           continue;
         }
@@ -296,11 +303,11 @@ export class ForecastWidget {
         const dpp = rec.pct - pri.pct;
         let dLine;
         if (dpp >= DRIFT_PP) {
-          dLine = "🔺 " + inp.label + "-with-dose up: " + rec.pct + "% this week (" + rec.with + "/" + rec.total + ") vs " + pri.pct + "% prior (" + pri.with + "/" + pri.total + ").";
+          dLine = t('forecast.stack_drift_up', { label: inp.label, recent_pct: rec.pct, recent_with: rec.with, recent_total: rec.total, prior_pct: pri.pct, prior_with: pri.with, prior_total: pri.total });
         } else if (dpp <= -DRIFT_PP) {
-          dLine = "🔻 " + inp.label + "-with-dose down: " + rec.pct + "% this week (" + rec.with + "/" + rec.total + ") vs " + pri.pct + "% prior (" + pri.with + "/" + pri.total + ").";
+          dLine = t('forecast.stack_drift_down', { label: inp.label, recent_pct: rec.pct, recent_with: rec.with, recent_total: rec.total, prior_pct: pri.pct, prior_with: pri.with, prior_total: pri.total });
         } else {
-          dLine = "📊 " + inp.label + "-with-dose steady (~" + rec.pct + "%): " + rec.with + "/" + rec.total + " this week vs " + pri.with + "/" + pri.total + " prior.";
+          dLine = t('forecast.stack_drift_steady', { label: inp.label, pct: rec.pct, recent_with: rec.with, recent_total: rec.total, prior_with: pri.with, prior_total: pri.total });
         }
         line(dLine, true);
       }
@@ -313,7 +320,7 @@ export class ForecastWidget {
     // ═══ All-gated nudge ══════════════════════════════════════════════════════
     if (realForecasts === 0) {
       const nudge = document.createElement("div");
-      nudge.textContent = "Forecasts unlock as more days accumulate.";
+      nudge.textContent = t('forecast.accumulating');
       nudge.style.cssText = "margin: 4px 0; font-size: 0.85em; opacity: 0.7; font-style: italic;";
       root.appendChild(nudge);
     }

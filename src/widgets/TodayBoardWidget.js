@@ -2,7 +2,7 @@
 /**
  * TodayBoardWidget — phase-adaptive at-a-glance "Today" board.
  *
- * Five grouped widgets from the Check-in Dashboard's "⚡ Today" block, mounted
+ * Four grouped widgets from the Check-in Dashboard's "⚡ Today" block, mounted
  * in a phase-driven order (morning/day/evening/night). Constructor injection
  * for all dependencies — no cJS() calls.
  *
@@ -12,19 +12,43 @@
  * @module
  */
 
+import { TAGS } from "../constants/tags.js";
+import { THRESHOLDS } from "../constants/thresholds.js";
+import { PhaseChecklistWidget } from "./PhaseChecklistWidget.js";
+
 export class TodayBoardWidget {
   /**
    * @param {Object} deps
-   * @param {Object} deps.queries  — TrackerQueries-like
-   * @param {Object} deps.dates    — TrackerDates-like
-   * @param {Object} deps.derive   — TrackerDerive-like
-   * @param {Object} deps.cannabisCapWidget — CannabisCapWidget instance
+   * @param {Object} deps.queries  - TrackerQueries-like
+   * @param {Object} deps.dates    - TrackerDates-like
+   * @param {Object} deps.derive   - TrackerDerive-like
+   * @param {Object} deps.cannabisCapWidget - CannabisCapWidget instance
+   * @param {Object} [deps.modals] - TrackerModals-like (for PhaseChecklistWidget)
+   * @param {Object} [deps.obsAdapter] - ObsidianAdapter instance (for PhaseChecklistWidget)
+   * @param {Object} [deps.fsAdapter] - FileSystemAdapter instance (for PhaseChecklistWidget)
+   * @param {Object} [deps.i18n] - LocalisationAdapter instance (for PhaseChecklistWidget)
    */
   constructor(deps) {
     /** @private */ this._queries = deps.queries;
     /** @private */ this._dates = deps.dates;
     /** @private */ this._derive = deps.derive;
     /** @private */ this._cannabisCap = deps.cannabisCapWidget;
+
+    /** @private */ this._i18n = deps.i18n || null;
+
+    // Optional - PhaseChecklistWidget integration
+    const hasPhaseChecklistDeps = deps.i18n && deps.queries && deps.dates;
+    /** @private */
+    this._phaseChecklist = hasPhaseChecklistDeps
+      ? new PhaseChecklistWidget({
+          i18n: deps.i18n,
+          queries: deps.queries,
+          dates: deps.dates,
+          modals: deps.modals || null,
+          obsAdapter: deps.obsAdapter || null,
+          fsAdapter: deps.fsAdapter || null,
+        })
+      : null;
   }
 
   /**
@@ -38,7 +62,8 @@ export class TodayBoardWidget {
     const tq = this._queries;
     const td = this._dates;
     const tderive = this._derive;
-    const CANNABIS_MONTHLY_CAP_FLOWER_G = this._cannabisCap.CANNABIS_MONTHLY_CAP_FLOWER_G || 60;
+    const app = globalThis.app;
+    const CANNABIS_MONTHLY_CAP_FLOWER_G = this._cannabisCap.CANNABIS_MONTHLY_CAP_FLOWER_G || THRESHOLDS.CANNABIS_FLOWER_CAP_G;
 
     const now = new Date();
     const todayISO = td.todayISO();
@@ -95,7 +120,6 @@ export class TodayBoardWidget {
       state:      { accent: "var(--text-muted)", width: "3px", tint: "var(--background-secondary)" },
       clinical:   { accent: "var(--color-green, #4a8a3a)", width: "5px", tint: "rgba(74, 138, 58, 0.05)" },
       events:     { accent: "var(--color-orange, #c8763a)", width: "3px", tint: "transparent" },
-      review:     { accent: "var(--color-blue, #3a6ac8)", width: "3px", tint: "transparent" },
     };
 
     const widgetCard = (titleText, subtitle, tone, headingLink) => {
@@ -145,32 +169,32 @@ export class TodayBoardWidget {
     const minute = now.getMinutes();
     let phase = "night";
     if (hour >= 5 && hour < 12) phase = "morning";
-    else if (hour >= 12 && hour < 18) phase = "day";
-    else if ((hour >= 18 && hour < 22) || (hour === 22 && minute < 30)) phase = "evening";
+    else if (hour >= THRESHOLDS.PHASE_DAY_HOUR && hour < THRESHOLDS.PHASE_EVENING_HOUR) phase = "day";
+    else if ((hour >= THRESHOLDS.PHASE_EVENING_HOUR && hour < THRESHOLDS.PHASE_NIGHT_HOUR) || (hour === THRESHOLDS.PHASE_NIGHT_HOUR && minute < 30)) phase = "evening";
 
     const PHASE_CONFIG = {
       morning: {
         emoji: "☀️", label: "Morning",
         prompt: "Capture Sleep + Morning routine before the day starts",
-        widgetOrder: ["foundations", "cannabis", "state", "events", "review"],
+        widgetOrder: ["foundations", "cannabis", "state", "events"],
         spotlight: { foundations: ["Sleep", "Morning"] },
       },
       day: {
         emoji: "🌤", label: "Day",
         prompt: "Mid-day check — log any Cannabis use, review state sensors",
-        widgetOrder: ["cannabis", "state", "foundations", "events", "review"],
+        widgetOrder: ["cannabis", "state", "foundations", "events"],
         spotlight: {},
       },
       evening: {
         emoji: "🌆", label: "Evening",
         prompt: "Wind-down window — capture the Wind-Down routine",
-        widgetOrder: ["foundations", "cannabis", "events", "state", "review"],
+        widgetOrder: ["foundations", "cannabis", "events", "state"],
         spotlight: { foundations: ["Wind-Down"] },
       },
       night: {
         emoji: "🌙", label: "Night",
         prompt: "Sleep prep — minimise interaction; catch the morning rhythm tomorrow",
-        widgetOrder: ["foundations", "cannabis", "events", "state", "review"],
+        widgetOrder: ["foundations", "cannabis", "events", "state"],
         spotlight: { foundations: ["Sleep"] },
       },
     };
@@ -210,21 +234,43 @@ export class TodayBoardWidget {
       sectionFail("Phase banner", err);
     }
 
+    // ═══ Phase checklist — HERO CARD ═══════════════════════════════════════
+    if (this._phaseChecklist) {
+      try {
+        const pcPhase = phase === "morning" ? "morning"
+          : phase === "evening" ? "evening"
+          : "off";
+        const pcCard = document.createElement("div");
+        pcCard.style.cssText =
+          "margin: 8px 0 16px 0; padding: 4px 0;"
+          + "border-left: 4px solid var(--text-accent);"
+          + "border-radius: 6px;"
+          + "background: var(--background-primary);"
+          + "box-shadow: 0 1px 3px rgba(0,0,0,0.08);";
+        this._phaseChecklist.render(dv, pcCard, { phaseOverride: pcPhase });
+        if (pcCard.children.length > 0) {
+          root.appendChild(pcCard);
+        }
+      } catch (err) {
+        sectionFail("Phase checklist", err);
+      }
+    }
+
     // ═══ Headline direction line ═════════════════════════════════════════════
     try {
       const teasers = [];
       const MIN_N = 3;
       const sleepMap = tderive.dateMapNumber(dv, "type/sleep", "hours_slept", "first");
       const rec = tderive.windowMeanFromMap(sleepMap, td.daysAgoISO(2), td.todayISO());
-      const pri = tderive.windowMeanFromMap(sleepMap, td.daysAgoISO(11), td.daysAgoISO(3));
+      const pri = tderive.windowMeanFromMap(sleepMap, td.daysAgoISO(THRESHOLDS.FORECAST_PRIOR_LOOKBACK_DAYS), td.daysAgoISO(3));
       if (rec.n >= MIN_N && pri.n >= MIN_N && rec.avg !== null && pri.avg !== null) {
         const delta = rec.avg - pri.avg;
-        if (delta <= -0.5) teasers.push(`📉 Sleep trending down (${rec.avg.toFixed(1)}h vs ${pri.avg.toFixed(1)}h)`);
-        else if (delta >= 0.5) teasers.push(`📈 Sleep trending up (${rec.avg.toFixed(1)}h vs ${pri.avg.toFixed(1)}h)`);
+        if (delta <= -THRESHOLDS.TREND_DELTA_SLEEP) teasers.push(`📉 Sleep trending down (${rec.avg.toFixed(1)}h vs ${pri.avg.toFixed(1)}h)`);
+        else if (delta >= THRESHOLDS.TREND_DELTA_SLEEP) teasers.push(`📈 Sleep trending up (${rec.avg.toFixed(1)}h vs ${pri.avg.toFixed(1)}h)`);
         else teasers.push(`📊 Sleep steady (~${rec.avg.toFixed(1)}h)`);
       }
 
-      const dosePagesAll = tq.safePagesByTag(dv, "#type/cannabis-dose-log");
+      const dosePagesAll = tq.safePagesByTag(dv, TAGS.CANNABIS);
       let flowerG = 0;
       for (const p of dosePagesAll) {
         const iso = td.pageDateISO(p);
@@ -251,15 +297,15 @@ export class TodayBoardWidget {
       sectionFail("Headline", err);
     }
 
-    // ── Build the five widget groups ─────────────────────────────────────
+    // ── Build the four widget groups ─────────────────────────────────────
     const widgetMap = {};
 
     // ═══ 1. Foundations ═══════════════════════════════════════════════════
     try {
-      const sleepPages = tq.safePagesByTag(dv, "#type/sleep")
-        .filter((p) => !hasTag(p, "#type/night-routine"));
-      const morningPages = tq.safePagesByTag(dv, "#type/morning-routine");
-      const windDownPages = tq.safePagesByTag(dv, "#type/night-routine");
+      const sleepPages = tq.safePagesByTag(dv, TAGS.SLEEP)
+        .filter((p) => !hasTag(p, TAGS.NIGHT_ROUTINE));
+      const morningPages = tq.safePagesByTag(dv, TAGS.MORNING_ROUTINE);
+      const windDownPages = tq.safePagesByTag(dv, TAGS.NIGHT_ROUTINE);
 
       const foundations = [
         { label: "💤 Sleep", pages: sleepPages, dash: DASH.sleep, nightBefore: true, showExtras: true },
@@ -329,9 +375,9 @@ export class TodayBoardWidget {
 
     // ═══ 2. State sensors ═════════════════════════════════════════════════
     try {
-      const selfCarePages = tq.safePagesByTag(dv, "#type/self-care")
-        .filter((p) => !hasTag(p, "#type/morning-routine") && !hasTag(p, "#type/night-routine"));
-      const burnPages = tq.safePagesByTag(dv, "#type/calorie-tracker");
+      const selfCarePages = tq.safePagesByTag(dv, TAGS.SELFCARE)
+        .filter((p) => !hasTag(p, TAGS.MORNING_ROUTINE) && !hasTag(p, TAGS.NIGHT_ROUTINE));
+      const burnPages = tq.safePagesByTag(dv, TAGS.CALORIE_TRACKER);
 
       const card = widgetCard("🎯 State sensors", "This week's trends", "state");
       const grid = widgetGrid();
@@ -397,9 +443,9 @@ export class TodayBoardWidget {
       const card = widgetCard("🌿 Cannabis treatment", "Clinical priority — prescribed treatment", "clinical", {
         target: DASH.cannabis, title: "Open the Cannabis Dose Log Dashboard",
       });
-      await this._cannabisCap.render(dv, card, "compact");
+      await this._cannabisCap.render(card, "compact", { i18n: this._i18n });
 
-      const dosePages = tq.safePagesByTag(dv, "#type/cannabis-dose-log");
+      const dosePages = tq.safePagesByTag(dv, TAGS.CANNABIS);
       const monthCount = countThisMonth(dosePages);
       const weekCount = countThisWeek(dosePages);
       const summary = document.createElement("div");
@@ -413,7 +459,7 @@ export class TodayBoardWidget {
 
     // ═══ 4. Events ════════════════════════════════════════════════════════
     try {
-      const regulationPages = tq.safePagesByTag(dv, "#type/quick-log");
+      const regulationPages = tq.safePagesByTag(dv, TAGS.QUICK_LOG);
       const panicPages = tq.safePagesByTag(dv, "#self-care/panic");
 
       const events = [
@@ -439,30 +485,6 @@ export class TodayBoardWidget {
       widgetMap.events = card;
     } catch (err) {
       sectionFail("Events", err);
-    }
-
-    // ═══ 5. Review cadence ════════════════════════════════════════════════
-    try {
-      const card = widgetCard("🗓 Review cadence", "Reflection cadence", "review", {
-        target: DASH.checkin, title: "Open the Check-in Dashboard",
-      });
-      const goWeek = document.createElement("span");
-      goWeek.textContent = "🗓 Weekly review →";
-      goWeek.title = "Open the Explore dashboard on the Week lens";
-      goWeek.style.cssText = "text-decoration: underline; cursor: pointer; margin: 4px 0; display: inline-block; font-weight: 500;";
-      goWeek.addEventListener("click", async (e) => {
-        e.preventDefault();
-        try {
-          window.__powerExploreLens = "week";
-          await app.workspace.openLinkText("⚡ Power Dashboard · Explore", "", false);
-        } catch (err) {
-          console.error("[today:weekly-review-deeplink]", err);
-        }
-      });
-      card.appendChild(goWeek);
-      widgetMap.review = card;
-    } catch (err) {
-      sectionFail("Review cadence", err);
     }
 
     // ── Mount groups in phase order ──────────────────────────────────────

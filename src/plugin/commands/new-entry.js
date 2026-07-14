@@ -1,12 +1,15 @@
 // @ts-check
 /**
- * New Entry command — presents tracker type picker and creates a new tracker note.
+ * New Entry command — opens the entry-capture modal or lens (deferred).
  *
  * Registered via `plugin.addCommand()`. The callback checks Dataview and
- * ConfigDefaults readiness before presenting a type picker.
+ * engine readiness, then dispatches based on `settings.entryMode`:
+ *   - 'modal' (default): instantiate EntryModal and open it
+ *   - 'lens': show Notice "Lens mode coming soon" (deferred milestone)
  *
  * @module
  */
+
 
 /**
  * Safely retrieve the Dataview API from the app object.
@@ -23,10 +26,14 @@ function getDataviewApi(app) {
  *
  * @param {any} plugin — TrackerEnginePlugin instance (or mock)
  * @param {Object} [deps] — injectable dependencies for testability
- * @param {Function} [deps.Notice] — Notice constructor (defaults to dynamic import)
+ * @param {Function} [deps.Notice] — Notice constructor
+ * @param {Function} [deps.EntryModal] — EntryModal constructor override
+ * @param {Object} [deps.fsAdapter] — pre-built FileSystemAdapter
+ * @param {Object} [deps.fileClassReader] — pre-built FileClassReader
  */
 export function registerNewEntryCommand(plugin, deps = {}) {
   const Notice = deps.Notice;
+  const EntryModalCtor = deps.EntryModal;
 
   plugin.addCommand({
     id: 'new-tracker-entry',
@@ -40,24 +47,59 @@ export function registerNewEntryCommand(plugin, deps = {}) {
         return;
       }
 
-      const { ConfigDefaults } = window.TrackerEngine || {};
-      if (!ConfigDefaults) {
+      const engine = window.TrackerEngine || {};
+      if (!engine.ConfigDefaults) {
         new Notice('Tracker Engine: Engine not loaded');
         return;
       }
 
-      const typeKeys = Object.keys(ConfigDefaults);
+      const settings = plugin.settings || {};
+      const entryMode = settings.entryMode || 'modal';
 
-      /**
-       * In production, a FuzzySuggestModal would open here with `typeKeys`
-       * as items. The chosen key then drives folder resolution, template
-       * creation, and `app.workspace.getLeaf().openFile()`.
-       *
-       * For this initial implementation the command registers cleanly and
-       * passes all readiness checks. Full picker + file creation is deferred
-       * to the next integration step.
-       */
-      void typeKeys;
+      if (entryMode === 'lens') {
+        new Notice('Tracker Engine: Lens mode coming soon');
+        return;
+      }
+
+      const ModalClass = EntryModalCtor || engine.EntryModal;
+      if (!ModalClass) {
+        new Notice('Tracker Engine: Entry modal unavailable');
+        return;
+      }
+
+      const fsAdapter = deps.fsAdapter || (engine.FileSystemAdapter ? new engine.FileSystemAdapter() : null);
+      const fileClassReader = deps.fileClassReader || (engine.FileClassReader ? new engine.FileClassReader({ fsAdapter }) : null);
+
+      // Populate recent cannabis doses for the load-origin / top-up pickers.
+      // Uses RecentDosePicker to query Dataview for dose entries with their
+      // session_role so the LoadOriginPickerField can filter to fresh doses.
+      let recentDoses = null;
+      if (engine.RecentDosePicker) {
+        try {
+          const picker = new engine.RecentDosePicker({ dataviewApi: dvApi, vault: app.vault });
+          recentDoses = picker.recentDoses();
+        } catch (_err) {
+          recentDoses = null;
+        }
+      }
+
+      // Build RecentEntriesQuery for smart defaults (Supplement, Food, etc.)
+      let recentEntries = null;
+      if (engine.RecentEntriesQuery) {
+        try {
+          recentEntries = new engine.RecentEntriesQuery({ dataviewApi: dvApi, vault: app.vault });
+        } catch (_err) {
+          recentEntries = null;
+        }
+      }
+
+      const modal = new ModalClass(app, {
+        fsAdapter,
+        fileClassReader,
+        recentDoses,
+        recentEntries,
+      });
+      modal.open();
     },
   });
 }

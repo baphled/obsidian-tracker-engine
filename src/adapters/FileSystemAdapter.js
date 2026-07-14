@@ -1,5 +1,7 @@
 // @ts-check
 
+import { ADAPTER_PREFIXES } from "../constants/messages.js";
+
 /**
  * FileSystemAdapter — wraps Obsidian vault I/O behind an injectable interface.
  *
@@ -70,7 +72,7 @@ export class FileSystemAdapter {
     try {
       return await app.vault.read(file);
     } catch (e) {
-      console.warn("[FileSystemAdapter] read failed:", file.path, e);
+      console.warn(`${ADAPTER_PREFIXES.FILESYSTEM} read failed:`, file.path, e);
       throw e;
     }
   }
@@ -85,23 +87,64 @@ export class FileSystemAdapter {
     try {
       await app.vault.modify(file, content);
     } catch (e) {
-      console.warn("[FileSystemAdapter] write failed:", file.path, e);
+      console.warn(`${ADAPTER_PREFIXES.FILESYSTEM} write failed:`, file.path, e);
+      throw e;
+    }
+  }
+
+  /**
+   * Create a new file in the vault with the given content.
+   * @param {string} path — vault-relative path
+   * @param {string} content — file content
+   * @returns {Promise<import("obsidian").TFile>}
+   */
+  async create(path, content) {
+    try {
+      return await app.vault.create(path, content);
+    } catch (e) {
+      console.warn(`${ADAPTER_PREFIXES.FILESYSTEM} create failed:`, path, e);
       throw e;
     }
   }
 
   /**
    * Process a file's frontmatter via Obsidian's safe API.
-   * @param {import("obsidian").TFile} file
+   *
+   * Accepts either a TFile or a `{ path: string }` descriptor (resolving
+   * the path via `app.vault.getAbstractFileByPath`). All three call sites
+   * (PhaseChecklistWidget, CapturedTableComponent) use the `{ path }` form.
+   *
+   * @param {import("obsidian").TFile|{ path: string }} file
    * @param {(fm: Object) => void} mutator
    * @returns {Promise<boolean>} — true on success
    */
   async processFrontMatter(file, mutator) {
     try {
-      await app.fileManager.processFrontMatter(file, mutator);
+      // Resolve { path: string } → TFile (the common call-site pattern)
+      let tfile;
+      if (file && typeof file.path === 'string') {
+        // file is { path: 'vault/path/to/note.md' } — resolve to a proper TFile
+        tfile = app.vault.getAbstractFileByPath(file.path);
+        if (!tfile || !(tfile instanceof this._TFile)) {
+          console.warn(
+            `${ADAPTER_PREFIXES.FILESYSTEM} processFrontMatter: cannot resolve`,
+            file.path, 'to a TFile — got', tfile ? typeof tfile : null,
+          );
+          return false;
+        }
+      } else if (file instanceof this._TFile) {
+        tfile = file;
+      } else {
+        console.warn(
+          `${ADAPTER_PREFIXES.FILESYSTEM} processFrontMatter: expected TFile or { path }`,
+          'got', typeof file,
+        );
+        return false;
+      }
+      await app.fileManager.processFrontMatter(tfile, mutator);
       return true;
     } catch (e) {
-      console.warn("[FileSystemAdapter] processFrontMatter failed:", file.path, e);
+      console.warn(`${ADAPTER_PREFIXES.FILESYSTEM} processFrontMatter failed:`, file?.path, e);
       return false;
     }
   }
@@ -153,7 +196,7 @@ export class FileSystemAdapter {
     try {
       await app.fileManager.renameFile(file, newPath);
     } catch (e) {
-      console.warn("[FileSystemAdapter] renameFile failed:", file.path, "->", newPath, e);
+      console.warn(`${ADAPTER_PREFIXES.FILESYSTEM} renameFile failed:`, file.path, "->", newPath, e);
       throw e;
     }
   }

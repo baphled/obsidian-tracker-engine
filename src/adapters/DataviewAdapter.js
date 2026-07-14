@@ -1,5 +1,7 @@
 // @ts-check
 
+import { ADAPTER_PREFIXES } from "../constants/messages.js";
+
 /**
  * DataviewAdapter — wraps the Dataview plugin API behind an injectable interface.
  *
@@ -16,7 +18,7 @@
  */
 export class DataviewAdapter {
   /**
-   * @param {Object} [dv] — The Dataview API object (from dataviewjs context).
+    * @param {Object} [dv] - The Dataview API object (from dataviewjs context).
    */
   constructor(dv) {
     /** @type {Object|null} */
@@ -31,10 +33,13 @@ export class DataviewAdapter {
   pages(query) {
     try {
       if (!this._dv || typeof this._dv.pages !== "function") return [];
-      const r = this._dv.pages(query);
+      // Coerce to string — Dataview's pagePaths() calls query.trim() internally
+      // and throws "query.trim is not a function" on non-string input.
+      const q = String(query);
+      const r = this._dv.pages(q);
       return r ? Array.from(r) : [];
     } catch (e) {
-      console.warn("[DataviewAdapter] pages failed:", query, e);
+      console.warn(`${ADAPTER_PREFIXES.DATAVIEW} pages failed:`, query, e);
       return [];
     }
   }
@@ -55,7 +60,7 @@ export class DataviewAdapter {
   /**
    * Create an Obsidian file link.
    * @param {string} path — file path
-   * @param {boolean} [embed] — whether to embed
+    * @param {boolean} [embed] - whether to embed
    * @returns {string}
    */
   fileLink(path, embed) {
@@ -77,7 +82,51 @@ export class DataviewAdapter {
         this._dv.paragraph(text);
       }
     } catch (e) {
-      console.warn("[DataviewAdapter] paragraph failed:", e);
+      console.warn(`${ADAPTER_PREFIXES.DATAVIEW} paragraph failed:`, e);
+    }
+  }
+
+  /**
+   * Render a markdown heading. Wraps `dv.header(level, text)`.
+   * @param {number} level — heading level (1-6)
+   * @param {string} text
+   */
+  header(level, text) {
+    try {
+      if (this._dv && typeof this._dv.header === "function") {
+        this._dv.header(level, text);
+      }
+    } catch (e) {
+      console.warn(`${ADAPTER_PREFIXES.DATAVIEW} header failed:`, e);
+    }
+  }
+
+  /**
+   * Render a markdown table. Wraps `dv.table(headers, rows)`.
+   * @param {string[]} headers — column headers
+   * @param {Array<Array<string|number>>} rows — table rows
+   */
+  table(headers, rows) {
+    try {
+      if (this._dv && typeof this._dv.table === "function") {
+        this._dv.table(headers, rows);
+      }
+    } catch (e) {
+      console.warn(`${ADAPTER_PREFIXES.DATAVIEW} table failed:`, e);
+    }
+  }
+
+  /**
+   * Render a markdown list. Wraps `dv.list(values)`.
+   * @param {Array<string>} values — list items
+   */
+  list(values) {
+    try {
+      if (this._dv && typeof this._dv.list === "function") {
+        this._dv.list(values);
+      }
+    } catch (e) {
+      console.warn(`${ADAPTER_PREFIXES.DATAVIEW} list failed:`, e);
     }
   }
 }

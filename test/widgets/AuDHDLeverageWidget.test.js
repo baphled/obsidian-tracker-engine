@@ -1,7 +1,6 @@
 // @ts-check
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { AuDHDLeverageWidget } from '../../src/widgets/AuDHDLeverageWidget';
-import { TrackerDates } from '../../src/atoms/TrackerDates.js';
 import { MockDataviewAdapter } from '../mocks/MockDataviewAdapter.js';
 
 describe('AuDHDLeverageWidget', () => {
@@ -9,20 +8,17 @@ describe('AuDHDLeverageWidget', () => {
   let widget;
   /** @type {MockDataviewAdapter} */
   let dv;
-  /** @type {TrackerDates} */
-  let dates;
   /** @type {HTMLDivElement} */
   let container;
-  /** @type {Array} */
+  /** @type {{ safePagesByTag: ReturnType<typeof vi.fn> }} */
   let queries;
-  /** @type {String} */
-  let format
+  /** @type {{ isAnswered: ReturnType<typeof vi.fn>, isLinkValue: ReturnType<typeof vi.fn>, linkTarget: ReturnType<typeof vi.fn> }} */
+  let format;
 
   beforeEach(() => {
     dv = new MockDataviewAdapter();
-    dates = new TrackerDates();
-    queries = []
-    format = ""
+    queries = { safePagesByTag: vi.fn() };
+    format = { isAnswered: vi.fn(), isLinkValue: vi.fn(), linkTarget: vi.fn() };
 
     widget = new AuDHDLeverageWidget({ queries, format });
 
@@ -30,14 +26,16 @@ describe('AuDHDLeverageWidget', () => {
   });
 
   it('renders leverage readout correctly', async () => {
-    // Mock the query result for leverage data
-    queries.push(() => Promise.resolve([{ leverage: 0.75 }]));
-    format = "Leverage: {leverage}%";
+    queries.safePagesByTag.mockReturnValue([
+      { valence: 'strength', domain: 'Focus', lever: 'Morning routine' },
+      { valence: 'strain', domain: 'Focus', lever: 'Loud noise' },
+    ]);
 
     await widget.render(dv, container);
 
-    // Check that the container has the expected text content
-    expect(container.textContent).toBe("Leverage: 75%");
+    expect(container.textContent).toContain("What's working");
+    expect(container.textContent).toContain('strength');
+    expect(container.textContent).toContain('strain');
   });
 
 });

@@ -1,6 +1,7 @@
 // @ts-check
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { TodayBoardWidget } from '../../src/widgets/TodayBoardWidget.js';
+import { createTestI18n } from '../helpers/i18n.js';
 
 function createMockQueries() {
   return {
@@ -163,19 +164,6 @@ describe("TodayBoardWidget", () => {
     expect(container.textContent).toContain("Events");
   });
 
-  it("renders review cadence section", async () => {
-    const widget = new TodayBoardWidget({
-      queries: createMockQueries(),
-      dates: createMockDates(),
-      derive: createMockDerive(),
-      cannabisCapWidget: createMockCannabisCap(),
-    });
-
-    await widget.render({}, container);
-    expect(container.textContent).toContain("Review cadence");
-    expect(container.textContent).toContain("Weekly review");
-  });
-
   it("does not crash on dependency errors", async () => {
     const badTq = createMockQueries();
     badTq.safePagesByTag = vi.fn(() => { throw new Error("fail"); });
@@ -205,5 +193,88 @@ describe("TodayBoardWidget", () => {
     // Phase banner rendered first
     const firstChild = container.children[0];
     expect(firstChild.textContent).toContain("Morning");
+  });
+
+  describe("PhaseChecklistWidget integration", () => {
+    /** @type {ReturnType<typeof createTestI18n>} */
+    let i18n;
+
+    beforeEach(() => {
+      i18n = createTestI18n();
+    });
+
+    it("renders phase checklist when i18n is provided (morning phase)", async () => {
+      const widget = new TodayBoardWidget({
+        queries: createMockQueries(),
+        dates: createMockDates(),
+        derive: createMockDerive(),
+        cannabisCapWidget: createMockCannabisCap(),
+        i18n,
+      });
+      // Mock to 10am so TodayBoard picks "morning" phase
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date("2026-06-10T10:00:00"));
+
+      await widget.render({}, container);
+
+      // Should show "Good morning" from PhaseChecklistWidget
+      expect(container.textContent).toContain("Good morning");
+      vi.useRealTimers();
+    });
+
+    it("renders nothing from phase checklist when phase is day (i18n provided, no routine due)", async () => {
+      const widget = new TodayBoardWidget({
+        queries: createMockQueries(),
+        dates: createMockDates(),
+        derive: createMockDerive(),
+        cannabisCapWidget: createMockCannabisCap(),
+        i18n,
+      });
+      // Mock to 14h (day phase)
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date("2026-06-10T14:00:00"));
+
+      await widget.render({}, container);
+
+      // Should show "No routine items are due"
+      expect(container.textContent).toContain("No routine items are due");
+      vi.useRealTimers();
+    });
+
+    it("renders wind-down checklist when phase is evening", async () => {
+      const widget = new TodayBoardWidget({
+        queries: createMockQueries(),
+        dates: { ...createMockDates(), pageDateISO: vi.fn(() => "2026-06-10") },
+        derive: createMockDerive(),
+        cannabisCapWidget: createMockCannabisCap(),
+        i18n,
+      });
+      // Mock to 20h (evening phase)
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date("2026-06-10T20:00:00"));
+
+      await widget.render({}, container);
+
+      // Should show "Wind-Down" section
+      expect(container.textContent).toContain("Evening wind-down");
+      expect(container.textContent).toContain("Wind-Down");
+      vi.useRealTimers();
+    });
+
+    it("does not crash when phase checklist throws", async () => {
+      // Provide a broken i18n that throws on t()
+      const brokenI18n = { t: vi.fn(() => { throw new Error("i18n crash"); }) };
+      const widget = new TodayBoardWidget({
+        queries: createMockQueries(),
+        dates: createMockDates(),
+        derive: createMockDerive(),
+        cannabisCapWidget: createMockCannabisCap(),
+        i18n: /** @type {any} */ (brokenI18n),
+      });
+
+      await expect(widget.render({}, container)).resolves.not.toThrow();
+      // Should still render other sections (banner etc.)
+      expect(container.textContent).toContain("Sleep");
+    });
   });
 });

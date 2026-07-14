@@ -1,6 +1,9 @@
 // @ts-check
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { WeeklyBoardWidget } from '../../src/widgets/WeeklyBoardWidget.js';
+import { createTestI18n } from '../helpers/i18n.js';
+
+const testI18n = createTestI18n();
 
 /** Create a mock WeeklyReview (static buildData) */
 function createMockReview(overrides) {
@@ -207,7 +210,7 @@ describe("WeeklyBoardWidget", () => {
       viz: createMockViz(),
     });
 
-    await widget.render({}, container);
+    await widget.render({}, container, { i18n: testI18n });
     expect(container.textContent).toContain("Week of");
     expect(container.textContent).toContain("Jun");
   });
@@ -218,7 +221,7 @@ describe("WeeklyBoardWidget", () => {
       viz: createMockViz(),
     });
 
-    await widget.render({}, container);
+    await widget.render({}, container, { i18n: testI18n });
     expect(container.textContent).toContain("Foundations");
     expect(container.textContent).toContain("Sleep");
     expect(container.textContent).toContain("Energy");
@@ -230,7 +233,7 @@ describe("WeeklyBoardWidget", () => {
       viz: createMockViz(),
     });
 
-    await widget.render({}, container);
+    await widget.render({}, container, { i18n: testI18n });
     expect(container.textContent).toContain("State");
     expect(container.textContent).toContain("capacity");
   });
@@ -241,7 +244,7 @@ describe("WeeklyBoardWidget", () => {
       viz: createMockViz(),
     });
 
-    await widget.render({}, container);
+    await widget.render({}, container, { i18n: testI18n });
     expect(container.textContent).toContain("Cannabis");
     expect(container.textContent).toContain("60 g cap");
   });
@@ -252,7 +255,7 @@ describe("WeeklyBoardWidget", () => {
       viz: createMockViz(),
     });
 
-    await widget.render({}, container);
+    await widget.render({}, container, { i18n: testI18n });
     expect(container.textContent).toContain("Events");
     expect(container.textContent).toContain("regulation");
   });
@@ -264,7 +267,7 @@ describe("WeeklyBoardWidget", () => {
       viz: createMockViz(),
     });
 
-    await widget.render({}, container);
+    await widget.render({}, container, { i18n: testI18n });
     expect(container.textContent).toContain("AuDHD");
     expect(container.textContent).toContain("Executive Function");
   });
@@ -275,7 +278,7 @@ describe("WeeklyBoardWidget", () => {
       viz: createMockViz(),
     });
 
-    await widget.render({}, container);
+    await widget.render({}, container, { i18n: testI18n });
     expect(container.textContent).toContain("What drove this week");
     expect(container.textContent).toContain("Sleep after cannabis");
   });
@@ -286,7 +289,7 @@ describe("WeeklyBoardWidget", () => {
       viz: createMockViz(),
     });
 
-    await widget.render({}, container);
+    await widget.render({}, container, { i18n: testI18n });
     expect(container.textContent).toContain("Supporting trackers");
     expect(container.textContent).toContain("Hydration");
   });
@@ -297,7 +300,7 @@ describe("WeeklyBoardWidget", () => {
       viz: createMockViz(),
     });
 
-    await widget.render({}, container);
+    await widget.render({}, container, { i18n: testI18n });
     expect(container.textContent).toContain("worst state days");
   });
 
@@ -310,7 +313,7 @@ describe("WeeklyBoardWidget", () => {
       viz: mockViz,
     });
 
-    await widget.render({}, container);
+    await widget.render({}, container, { i18n: testI18n });
     expect(container.textContent).toContain("Charts plugin not detected");
   });
 
@@ -335,7 +338,7 @@ describe("WeeklyBoardWidget", () => {
       viz: createMockViz(),
     });
 
-    await widget.render({}, container);
+    await widget.render({}, container, { i18n: testI18n });
     // Header still renders (needs only meta)
     expect(container.textContent).toContain("Week of");
   });
@@ -362,7 +365,7 @@ describe("WeeklyBoardWidget", () => {
       viz: createMockViz(),
     });
 
-    await widget.render({}, container);
+    await widget.render({}, container, { i18n: testI18n });
     expect(container.textContent).toContain("complete week");
   });
 
@@ -372,7 +375,7 @@ describe("WeeklyBoardWidget", () => {
       viz: createMockViz(),
     });
 
-    await widget.render({}, container);
+    await widget.render({}, container, { i18n: testI18n });
     expect(container.textContent).toContain("Energy");
   });
 
@@ -384,7 +387,7 @@ describe("WeeklyBoardWidget", () => {
       viz: createMockViz(),
     });
 
-    await expect(widget.render({}, container)).resolves.toBeUndefined();
+    await expect(widget.render({}, container, { i18n: testI18n })).resolves.toBeUndefined();
     expect(container.textContent).toContain("Weekly review data could not be built");
   });
 
@@ -395,7 +398,7 @@ describe("WeeklyBoardWidget", () => {
       viz: createMockViz(),
     });
 
-    await widget.render({}, container, { onDayClick });
+    await widget.render({}, container, { onDayClick, i18n: testI18n });
     // Manually trigger _makeDayClickable through a day header cell
     const headerCells = container.querySelectorAll("th div");
     let found = false;
@@ -421,7 +424,7 @@ describe("WeeklyBoardWidget", () => {
       viz: createMockViz(),
     });
 
-    await widget.render({}, container, { weekStartISO: "2026-06-01" });
+    await widget.render({}, container, { weekStartISO: "2026-06-01", i18n: testI18n });
     expect(mockReview.buildData).toHaveBeenCalledWith(expect.anything(), { weekAnchorISO: "2026-06-01" });
   });
 
@@ -431,7 +434,7 @@ describe("WeeklyBoardWidget", () => {
       viz: createMockViz(),
     });
 
-    await widget.render({}, container);
+    await widget.render({}, container, { i18n: testI18n });
     // Look for details-summary toggle
     const summaries = container.querySelectorAll("summary");
     const hasTableSummary = Array.from(summaries).some((s) => s.textContent.includes("per-day table"));
@@ -444,7 +447,7 @@ describe("WeeklyBoardWidget", () => {
       viz: createMockViz(),
     });
 
-    await widget.render({}, container);
+    await widget.render({}, container, { i18n: testI18n });
     expect(container.textContent).toContain("vs last week");
   });
 
@@ -454,7 +457,7 @@ describe("WeeklyBoardWidget", () => {
       viz: createMockViz(),
     });
 
-    await widget.render({}, container);
+    await widget.render({}, container, { i18n: testI18n });
     expect(container.textContent).toContain("Capacity");
     expect(container.textContent).toContain("strain");
   });

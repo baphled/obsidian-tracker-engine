@@ -3,6 +3,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { ObservationButtonWidget } from '../../src/widgets/ObservationButtonWidget.js';
 import { MockObsidianAdapter } from '../mocks/MockObsidianAdapter.js';
 import { MockDataviewAdapter } from '../mocks/MockDataviewAdapter.js';
+import { createTestI18n } from '../helpers/i18n.js';
 
 describe('ObservationButtonWidget', () => {
   /** @type {ObservationButtonWidget} */
@@ -11,27 +12,31 @@ describe('ObservationButtonWidget', () => {
   let obs;
   /** @type {MockDataviewAdapter} */
   let dv;
+  /** @type {ReturnType<typeof createTestI18n>} */
+  let i18n;
   /** @type {HTMLDivElement} */
   let container;
 
   beforeEach(() => {
-    obs = new MockObsidianAdapter();
+    i18n = createTestI18n();
+    obs = new MockObsidianAdapter({ i18n });
     dv = new MockDataviewAdapter();
-    widget = new ObservationButtonWidget({ obsAdapter: obs, dvAdapter: dv });
+    widget = new ObservationButtonWidget({ obsAdapter: obs, dvAdapter: dv, i18n });
     container = document.createElement('div');
     // Clean up window._observationSource before each test
-    delete window._observationSource;
+    delete (/** @type {any} */ (window))._observationSource;
   });
 
   it('renders a button element', () => {
     widget.render(container);
     const btn = container.querySelector('button');
-    expect(btn).not.toBeNull();
+    if (!(btn instanceof HTMLButtonElement)) throw new Error('missing button');
   });
 
   it('uses default label and icon', () => {
     widget.render(container);
     const btn = container.querySelector('button');
+    if (!(btn instanceof HTMLButtonElement)) throw new Error('missing button');
     expect(btn.textContent).toContain('📓');
     expect(btn.textContent).toContain('Add observation');
   });
@@ -39,6 +44,7 @@ describe('ObservationButtonWidget', () => {
   it('uses custom label, icon, and colour when provided', () => {
     widget.render(container, { label: 'Log thought', icon: '🧠', color: '#abc' });
     const btn = container.querySelector('button');
+    if (!(btn instanceof HTMLButtonElement)) throw new Error('missing button');
     expect(btn.textContent).toContain('🧠');
     expect(btn.textContent).toContain('Log thought');
     expect(btn.style.background).toContain('rgb');
@@ -48,46 +54,54 @@ describe('ObservationButtonWidget', () => {
     widget.render(container, { templatePath: 'custom/obs-template.md' });
     // Can't easily test the path directly — verify the button renders with defaults
     const btn = container.querySelector('button');
-    expect(btn).not.toBeNull();
+    if (!(btn instanceof HTMLButtonElement)) throw new Error('missing button');
   });
 
   it('stashes window._observationSource on click', async () => {
     widget.render(container, { currentNote: { file: { name: 'Test Note' } } });
-    container.querySelector('button').click();
+    const btn = container.querySelector('button');
+    if (!(btn instanceof HTMLButtonElement)) throw new Error('missing button');
+    btn.click();
     await new Promise((r) => setTimeout(r, 10));
 
-    expect(window._observationSource).toBe('[[Test Note]]');
+    expect((/** @type {any} */ (window))._observationSource).toBe('[[Test Note]]');
   });
 
   it('sets _observationSource to null when no currentNote', async () => {
     widget.render(container);
-    container.querySelector('button').click();
+    const btn = container.querySelector('button');
+    if (!(btn instanceof HTMLButtonElement)) throw new Error('missing button');
+    btn.click();
     await new Promise((r) => setTimeout(r, 10));
 
-    expect(window._observationSource).toBeNull();
+    expect((/** @type {any} */ (window))._observationSource).toBeNull();
   });
 
   it('shows notification when vault API is unavailable', async () => {
-    const noVault = new MockObsidianAdapter();
+    const noVault = /** @type {any} */ (new MockObsidianAdapter({ i18n }));
     noVault.vault = null;
-    const w = new ObservationButtonWidget({ obsAdapter: noVault });
+    const w = new ObservationButtonWidget({ obsAdapter: noVault, i18n });
 
     w.render(container);
-    container.querySelector('button').click();
+    const btn = container.querySelector('button');
+    if (!(btn instanceof HTMLButtonElement)) throw new Error('missing button');
+    btn.click();
     await new Promise((r) => setTimeout(r, 10));
 
     expect(noVault.notifications.some((n) => n.includes('Vault API'))).toBe(true);
   });
 
   it('shows notification when template not found', async () => {
-    const noTmpl = new MockObsidianAdapter();
+    const noTmpl = /** @type {any} */ (new MockObsidianAdapter({ i18n }));
     noTmpl.vault = {
       getAbstractFileByPath: () => null,
     };
-    const w = new ObservationButtonWidget({ obsAdapter: noTmpl });
+    const w = new ObservationButtonWidget({ obsAdapter: noTmpl, i18n });
 
     w.render(container);
-    container.querySelector('button').click();
+    const btn = container.querySelector('button');
+    if (!(btn instanceof HTMLButtonElement)) throw new Error('missing button');
+    btn.click();
     await new Promise((r) => setTimeout(r, 10));
 
     expect(noTmpl.notifications.some((n) => n.includes('Template not found'))).toBe(true);
@@ -95,7 +109,9 @@ describe('ObservationButtonWidget', () => {
 
   it('calls templater.create_new_note_from_template on click', async () => {
     widget.render(container);
-    container.querySelector('button').click();
+    const btn = /** @type {HTMLButtonElement | null} */ (container.querySelector('button'));
+    if (!btn) throw new Error('missing button');
+    btn.click();
     await new Promise((r) => setTimeout(r, 10));
 
     expect(obs.calls.some((c) => c.method === 'templater.create_new_note_from_template')).toBe(true);
@@ -103,30 +119,35 @@ describe('ObservationButtonWidget', () => {
 
   it('creates observation notification on success', async () => {
     widget.render(container);
-    container.querySelector('button').click();
+    const btn = /** @type {HTMLButtonElement | null} */ (container.querySelector('button'));
+    if (!btn) throw new Error('missing button');
+    btn.click();
     await new Promise((r) => setTimeout(r, 10));
 
     expect(obs.notifications.some((n) => n.includes('Observation created'))).toBe(true);
   });
 
   it('cleans up _observationSource on error', async () => {
-    const brokenObs = new MockObsidianAdapter();
+    const brokenObs = /** @type {any} */ (new MockObsidianAdapter({ i18n }));
     brokenObs.vault = {
       getAbstractFileByPath: () => { throw new Error('boom'); },
     };
-    const w = new ObservationButtonWidget({ obsAdapter: brokenObs });
+    const w = new ObservationButtonWidget({ obsAdapter: brokenObs, i18n });
 
     w.render(container);
-    container.querySelector('button').click();
+    const btn = container.querySelector('button');
+    if (!(btn instanceof HTMLButtonElement)) throw new Error('missing button');
+    btn.click();
     await new Promise((r) => setTimeout(r, 10));
 
     // After error, _observationSource should be null
-    expect(window._observationSource).toBeNull();
+    expect((/** @type {any} */ (window))._observationSource).toBeNull();
   });
 
   it('adds hover effects', () => {
     widget.render(container);
     const btn = container.querySelector('button');
+    if (!(btn instanceof HTMLButtonElement)) throw new Error('missing button');
 
     btn.dispatchEvent(new MouseEvent('mouseenter'));
     expect(btn.style.opacity).toBe('0.85');
@@ -136,12 +157,14 @@ describe('ObservationButtonWidget', () => {
   });
 
   it('falls back to command when no templater', async () => {
-    const noTmpl = new MockObsidianAdapter();
+    const noTmpl = /** @type {any} */ (new MockObsidianAdapter({ i18n }));
     noTmpl.templater = null;
-    const w = new ObservationButtonWidget({ obsAdapter: noTmpl });
+    const w = new ObservationButtonWidget({ obsAdapter: noTmpl, i18n });
 
     w.render(container);
-    container.querySelector('button').click();
+    const btn = container.querySelector('button');
+    if (!(btn instanceof HTMLButtonElement)) throw new Error('missing button');
+    btn.click();
     await new Promise((r) => setTimeout(r, 10));
 
     expect(noTmpl.calls.some((c) => c.method === 'commands.executeCommandById')).toBe(true);

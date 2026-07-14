@@ -1,20 +1,24 @@
 // @ts-check
 import { describe, it, expect, beforeEach } from 'vitest';
 import { SettingsEditorWidget } from '../../src/widgets/SettingsEditorWidget.js';
+import { createTestI18n } from '../helpers/i18n.js';
 
 describe('SettingsEditorWidget', () => {
   /** @type {SettingsEditorWidget} */
   let widget;
   /** @type {HTMLDivElement} */
   let container;
+  /** @type {*} */
+  let i18n;
 
   beforeEach(() => {
     widget = new SettingsEditorWidget();
     container = document.createElement('div');
+    i18n = createTestI18n();
   });
 
   it('renders notice when no settingsStore on ctx', () => {
-    widget.render(container, {});
+    widget.render(container, { i18n });
     expect(container.textContent).toContain('no settings store available');
   });
 
@@ -22,7 +26,7 @@ describe('SettingsEditorWidget', () => {
     const emptyStore = {
       all: () => ({}),
     };
-    widget.render(container, { settingsStore: emptyStore });
+    widget.render(container, { settingsStore: emptyStore, i18n });
     expect(container.textContent).toContain('No settings found');
   });
 
@@ -36,7 +40,7 @@ describe('SettingsEditorWidget', () => {
         default_dashboard_sections: ['week', 'month'],
       }),
     };
-    widget.render(container, { settingsStore: mockStore });
+    widget.render(container, { settingsStore: mockStore, i18n });
     expect(container.textContent).toContain('Tracker Settings');
     expect(container.textContent).toContain('Cannabis Oil Cap');
     expect(container.textContent).toContain('30');
@@ -48,7 +52,7 @@ describe('SettingsEditorWidget', () => {
     const singleStore = {
       all: () => ({ insights_enabled: false }),
     };
-    widget.render(container, { settingsStore: singleStore });
+    widget.render(container, { settingsStore: singleStore, i18n });
     expect(container.textContent).toContain('No');
   });
 });

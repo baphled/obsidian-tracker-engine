@@ -2,6 +2,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { RecentDaysWidget } from '../../src/widgets/RecentDaysWidget.js';
 import { TrackerDates } from '../../src/atoms/TrackerDates.js';
+import { createTestI18n } from '../helpers/i18n.js';
 
 function mockPage(dateISO, fileName = 'Note.md') {
   return {
@@ -20,11 +21,14 @@ describe('RecentDaysWidget', () => {
   let container;
   /** @type {TrackerDates} */
   let td;
+  /** @type {*} */
+  let i18n;
 
   beforeEach(() => {
     td = new TrackerDates();
     widget = new RecentDaysWidget();
     container = document.createElement('div');
+    i18n = createTestI18n();
   });
 
   it('shows "No entries" when empty', () => {
@@ -32,6 +36,7 @@ describe('RecentDaysWidget', () => {
       pages: [],
       todayISO: '2026-06-07',
       trackerDates: td,
+      i18n,
     });
     expect(container.textContent).toContain('No entries');
   });
@@ -41,6 +46,7 @@ describe('RecentDaysWidget', () => {
       pages: [mockPage('2026-06-07', 'Entry.md')],
       todayISO: '2026-06-07',
       trackerDates: td,
+      i18n,
     });
     expect(container.textContent).toContain('Entry.md');
   });
@@ -54,6 +60,7 @@ describe('RecentDaysWidget', () => {
       ],
       todayISO: '2026-06-07',
       trackerDates: td,
+      i18n,
     });
     expect(container.textContent).toContain('today');
     expect(container.textContent).toContain('yesterday');
@@ -69,6 +76,7 @@ describe('RecentDaysWidget', () => {
       todayISO: '2026-06-07',
       days: 7,
       trackerDates: td,
+      i18n,
     });
     const entries = container.querySelectorAll('[style*="cursor: pointer"]');
     expect(entries.length).toBe(1);
@@ -81,9 +89,11 @@ describe('RecentDaysWidget', () => {
       todayISO: '2026-06-07',
       trackerDates: td,
       openEntry: async (path) => { openedPath = path; },
+      i18n,
     });
     const link = container.querySelector('[style*="cursor: pointer"]');
     expect(link).not.toBeNull();
+    if (!link) throw new Error('Expected link element');
     expect(link.textContent).toContain('Entry.md');
   });
 
@@ -92,6 +102,7 @@ describe('RecentDaysWidget', () => {
       pages: [mockPage('2026-06-07')],
       todayISO: '2026-06-07',
       trackerDates: td,
+      i18n,
     });
     expect(container.textContent).toContain('Recent (7d)');
   });
@@ -102,6 +113,7 @@ describe('RecentDaysWidget', () => {
       todayISO: '2026-06-07',
       days: 14,
       trackerDates: td,
+      i18n,
     });
     expect(container.textContent).toContain('Recent (14d)');
   });
@@ -113,17 +125,18 @@ describe('RecentDaysWidget', () => {
       icon: '☕',
       label: 'Caffeine',
       trackerDates: td,
+      i18n,
     });
     expect(container.textContent).toContain('☕');
   });
 
   it('handles null ctx gracefully', () => {
-    widget.render(container, null);
+    widget.render(container, { i18n });
     expect(container.textContent).toContain('No entries');
   });
 
   it('handles empty ctx gracefully', () => {
-    widget.render(container, {});
+    widget.render(container, { i18n });
     expect(container.textContent).toContain('No entries');
   });
 
@@ -131,6 +144,7 @@ describe('RecentDaysWidget', () => {
     widget.render(container, {
       pages: [mockPage('2026-06-07')],
       todayISO: '2026-06-07',
+      i18n,
     });
     expect(container.children.length).toBe(1);
   });

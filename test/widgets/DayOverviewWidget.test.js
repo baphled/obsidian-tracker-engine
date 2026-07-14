@@ -1,6 +1,9 @@
 // @ts-check
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { DayOverviewWidget } from '../../src/widgets/DayOverviewWidget.js';
+import { createTestI18n } from '../helpers/i18n.js';
+
+const i18n = createTestI18n();
 
 function createMockQueries() {
   return {
@@ -64,7 +67,7 @@ describe("DayOverviewWidget", () => {
       notify: createMockNotify(),
     });
 
-    await widget.render({}, container, "2026-06-09");
+    await widget.render({}, container, "2026-06-09", { i18n });
     expect(container.textContent).toContain("📅");
     // en-GB Date format falls back to locale
     expect(container.textContent).toContain("2026");
@@ -80,7 +83,7 @@ describe("DayOverviewWidget", () => {
       notify: createMockNotify(),
     });
 
-    await widget.render({}, container, "2026-06-09");
+    await widget.render({}, container, "2026-06-09", { i18n });
     const btn = container.querySelector("button");
     expect(btn).not.toBeNull();
     expect(btn.textContent).toContain("Add a log");
@@ -99,7 +102,7 @@ describe("DayOverviewWidget", () => {
       notify: createMockNotify(),
     });
 
-    await widget.render({}, container, "2026-06-09");
+    await widget.render({}, container, "2026-06-09", { i18n });
     expect(container.textContent).toContain("No entries logged");
   });
 
@@ -133,7 +136,7 @@ describe("DayOverviewWidget", () => {
       notify: createMockNotify(),
     });
 
-    await widget.render({}, container, "2026-06-09");
+    await widget.render({}, container, "2026-06-09", { i18n });
     const text = container.textContent;
     expect(text).toContain("🌿");
     expect(text).toContain("open");
@@ -160,13 +163,14 @@ describe("DayOverviewWidget", () => {
       notify: createMockNotify(),
     });
 
-    await widget.render({}, container, "2026-06-09");
-    expect(container.textContent).toContain("💤 Sleep");
+    await widget.render({}, container, "2026-06-09", { i18n });
+    // Sleep appears in the timeline (rich entry) and compact summary
+    expect(container.textContent).toContain("💤");
     expect(container.textContent).toContain("7.5h");
     expect(container.textContent).toContain("good");
   });
 
-  it("shows empty state when no summary data", async () => {
+  it("shows empty timeline when no tracker data exists", async () => {
     const widget = new DayOverviewWidget({
       queries: createMockQueries(),
       dates: createMockDates(),
@@ -176,9 +180,9 @@ describe("DayOverviewWidget", () => {
       notify: createMockNotify(),
     });
 
-    await widget.render({}, container, "2026-06-09");
-    expect(container.textContent).toContain("Day summary");
-    expect(container.textContent).toContain("No sleep, energy");
+    await widget.render({}, container, "2026-06-09", { i18n });
+    // Timeline should show no-entries message; compact summary is absent
+    expect(container.textContent).toContain("No entries logged");
   });
 
   it("does not crash when dependencies throw", async () => {
@@ -194,16 +198,18 @@ describe("DayOverviewWidget", () => {
       notify: createMockNotify(),
     });
 
-    await expect(widget.render({}, container, "2026-06-09")).resolves.toBeUndefined();
+    await expect(widget.render({}, container, "2026-06-09", { i18n })).resolves.toBeUndefined();
     // Should still have rendered add-btn + header before timeline failed
     expect(container.children.length).toBeGreaterThanOrEqual(1);
   });
 
-  it("renders energy summary with correct band", async () => {
+  it("renders state check entries in the timeline", async () => {
     const tq = createMockQueries();
 
     const checkPage = makePage("sc/sc1.md", "sc1.md", 100, "2026-06-09", {
       energy: 7,
+      check_time: "09:30",
+      state: "0 — calm",
     });
 
     tq.safePagesByTag = vi.fn((_dv, tagExpr) => {
@@ -220,12 +226,14 @@ describe("DayOverviewWidget", () => {
       notify: createMockNotify(),
     });
 
-    await widget.render({}, container, "2026-06-09");
-    expect(container.textContent).toContain("🔋 Energy");
-    expect(container.textContent).toContain("high");
+    await widget.render({}, container, "2026-06-09", { i18n });
+    // State check appears in the enhanced timeline
+    expect(container.textContent).toContain("📊");
+    expect(container.textContent).toContain("0 — calm");
+    expect(container.textContent).toContain("7/10");
   });
 
-  it("renders cannabis summary with flower and oil", async () => {
+  it("renders cannabis entries in the timeline and summary", async () => {
     const tq = createMockQueries();
 
     const flowerPage = makePage("c/f1.md", "f1.md", 100, "2026-06-09", {
@@ -249,9 +257,10 @@ describe("DayOverviewWidget", () => {
       notify: createMockNotify(),
     });
 
-    await widget.render({}, container, "2026-06-09");
-    expect(container.textContent).toContain("🌿 Cannabis");
-    expect(container.textContent).toContain("flower");
-    expect(container.textContent).toContain("oil");
+    await widget.render({}, container, "2026-06-09", { i18n });
+    // Cannabis appears in the timeline with per-dose detail
+    expect(container.textContent).toContain("🌿");
+    expect(container.textContent).toContain("0.12g");
+    expect(container.textContent).toContain("0.5ml");
   });
 });

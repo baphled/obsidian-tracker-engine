@@ -5,6 +5,7 @@ import { WidgetRegistry } from '../../src/components/WidgetRegistry.js';
 import { TodayWidget } from '../../src/widgets/TodayWidget.js';
 import { TrackerDates } from '../../src/atoms/TrackerDates.js';
 import { TrackerSchema } from '../../src/atoms/TrackerSchema.js';
+import { createTestI18n } from '../helpers/i18n.js';
 
 /**
  * Mock FileClassReader for dashboard testing.
@@ -34,8 +35,11 @@ describe('TrackerDashboard', () => {
   let registry;
   /** @type {HTMLDivElement} */
   let container;
+  /** @type {ReturnType<typeof createTestI18n>} */
+  let i18n;
 
   beforeEach(() => {
+    i18n = createTestI18n();
     registry = new WidgetRegistry();
     // Register TodayWidget so it can be resolved
     registry.register('today', TodayWidget);
@@ -46,6 +50,7 @@ describe('TrackerDashboard', () => {
       trackerSchema: new TrackerSchema(),
       trackerQueries: new MockTrackerQueries(),
       trackerDates: new TrackerDates(),
+      i18n,
     });
 
     container = document.createElement('div');
@@ -54,6 +59,16 @@ describe('TrackerDashboard', () => {
   it('renders error notice when no fileClass supplied', async () => {
     await dashboard.render(container, {});
     expect(container.textContent).toContain('no fileClass');
+  });
+
+  it('throws when i18n is missing', () => {
+    expect(() => new TrackerDashboard({
+      widgetRegistry: registry,
+      fileClassReader: new MockFileClassReader(),
+      trackerSchema: new TrackerSchema(),
+      trackerQueries: new MockTrackerQueries(),
+      trackerDates: new TrackerDates(),
+    })).toThrow('TrackerDashboard requires an i18n LocalisationAdapter instance');
   });
 
   it('renders widgets from string entries', async () => {
@@ -143,6 +158,7 @@ describe('TrackerDashboard', () => {
   });
 
   it('builds ctx with todayISO', async () => {
+    /** @type {any} */
     let captured = null;
     await dashboard.render(container, {
       fileClass: 'Test Log',

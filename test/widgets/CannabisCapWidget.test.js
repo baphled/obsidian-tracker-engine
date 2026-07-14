@@ -6,10 +6,14 @@ import { MockDataviewAdapter } from '../mocks/MockDataviewAdapter.js';
 
 /**
  * Build a mock dose page object.
+ * Uses a dynamic date within the current month so the month-prefix filter
+ * in CannabisCapWidget always matches regardless of when the tests run.
  */
 function dosePage(overrides) {
+  const td = new TrackerDates();
+  const today = td.todayISO(); // e.g. "2026-07-02"
   const base = {
-    file: { name: '2026-06-07 Dose.md', day: { toISODate: () => '2026-06-07' } },
+    file: { name: `${today} Dose.md`, day: { toISODate: () => today } },
     route: 'flower',
     amount_g: 0.5,
   };

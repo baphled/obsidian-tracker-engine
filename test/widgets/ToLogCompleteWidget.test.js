@@ -1,6 +1,9 @@
 // @ts-check
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { ToLogCompleteWidget } from '../../src/widgets/ToLogCompleteWidget.js';
+import { createTestI18n } from '../helpers/i18n.js';
+
+const i18n = createTestI18n();
 
 /**
  * Helper: create a page-like object with file.etags.values.
@@ -68,7 +71,7 @@ describe('ToLogCompleteWidget', () => {
   it('detects morning phase (5:00–11:59)', async () => {
     vi.setSystemTime(new Date('2026-06-10T08:00:00'));
     widget = new ToLogCompleteWidget(buildDeps());
-    await widget.render(dv, container);
+    await widget.render(dv, container, { i18n });
     expect(container.textContent).toContain('☀️ Morning');
     vi.useRealTimers();
   });
@@ -76,7 +79,7 @@ describe('ToLogCompleteWidget', () => {
   it('detects day phase (12:00–17:59)', async () => {
     vi.setSystemTime(new Date('2026-06-10T14:00:00'));
     widget = new ToLogCompleteWidget(buildDeps());
-    await widget.render(dv, container);
+    await widget.render(dv, container, { i18n });
     expect(container.textContent).toContain('🌤 Day');
     vi.useRealTimers();
   });
@@ -84,7 +87,7 @@ describe('ToLogCompleteWidget', () => {
   it('detects evening phase (18:00–22:29)', async () => {
     vi.setSystemTime(new Date('2026-06-10T20:00:00'));
     widget = new ToLogCompleteWidget(buildDeps());
-    await widget.render(dv, container);
+    await widget.render(dv, container, { i18n });
     expect(container.textContent).toContain('🌆 Evening');
     vi.useRealTimers();
   });
@@ -92,7 +95,7 @@ describe('ToLogCompleteWidget', () => {
   it('detects night phase (22:30–04:59)', async () => {
     vi.setSystemTime(new Date('2026-06-10T23:00:00'));
     widget = new ToLogCompleteWidget(buildDeps());
-    await widget.render(dv, container);
+    await widget.render(dv, container, { i18n });
     expect(container.textContent).toContain('🌙 Night');
     vi.useRealTimers();
   });
@@ -102,7 +105,7 @@ describe('ToLogCompleteWidget', () => {
   it('renders "Due now" card with phase label', async () => {
     vi.setSystemTime(new Date('2026-06-10T08:00:00'));
     widget = new ToLogCompleteWidget(buildDeps());
-    await widget.render(dv, container);
+    await widget.render(dv, container, { i18n });
     expect(container.textContent).toContain('⏰ Due now');
     vi.useRealTimers();
   });
@@ -121,7 +124,7 @@ describe('ToLogCompleteWidget', () => {
       },
     });
     widget = new ToLogCompleteWidget(deps);
-    await widget.render(dv, container);
+    await widget.render(dv, container, { i18n });
     expect(container.textContent).toContain('✅ Nothing due right now');
     vi.useRealTimers();
   });
@@ -137,7 +140,7 @@ describe('ToLogCompleteWidget', () => {
       },
     });
     widget = new ToLogCompleteWidget(deps);
-    await widget.render(dv, container);
+    await widget.render(dv, container, { i18n });
     expect(container.textContent).toContain('💤 Sleep');
     expect(container.textContent).toContain('🌞 Morning Routine');
     expect(container.textContent).toContain('📊 State Check');
@@ -153,7 +156,7 @@ describe('ToLogCompleteWidget', () => {
       },
     });
     widget = new ToLogCompleteWidget(deps);
-    await widget.render(dv, container);
+    await widget.render(dv, container, { i18n });
     const links = container.querySelectorAll('a');
     const logNowLinks = Array.from(links).filter((l) => l.textContent === 'log now →');
     expect(logNowLinks.length).toBeGreaterThanOrEqual(1);
@@ -169,7 +172,7 @@ describe('ToLogCompleteWidget', () => {
       },
     });
     widget = new ToLogCompleteWidget(deps);
-    await widget.render(dv, container);
+    await widget.render(dv, container, { i18n });
     const links = container.querySelectorAll('a');
     const logLastNightLinks = Array.from(links).filter((l) => l.textContent === 'log last night →');
     expect(logLastNightLinks.length).toBeGreaterThanOrEqual(1);
@@ -178,12 +181,12 @@ describe('ToLogCompleteWidget', () => {
   // ─── Incomplete section ────────────────────────────────────────────────
 
   it('renders "Incomplete" section header', async () => {
-    await widget.render(dv, container);
+    await widget.render(dv, container, { i18n });
     expect(container.textContent).toContain('📝 Incomplete entries');
   });
 
   it('loads and delegates to incomplete-logs widget', async () => {
-    await widget.render(dv, container);
+    await widget.render(dv, container, { i18n });
     expect(deps.widgetLoader.load).toHaveBeenCalledWith('incomplete-logs');
   });
 
@@ -196,7 +199,7 @@ describe('ToLogCompleteWidget', () => {
       },
     });
     widget = new ToLogCompleteWidget(deps);
-    await widget.render(dv, container);
+    await widget.render(dv, container, { i18n });
     expect(container.textContent).toContain('⚠ Incomplete section unavailable');
   });
 
@@ -214,7 +217,7 @@ describe('ToLogCompleteWidget', () => {
     deps.queries.safePagesByTag = vi.fn(() => null);
     widget = new ToLogCompleteWidget(deps);
     // This should not throw — section try/catch handles it
-    await widget.render(dv, container);
+    await widget.render(dv, container, { i18n });
     // Should still render something (either the card or a section fail)
     expect(container.children.length).toBeGreaterThan(0);
   });

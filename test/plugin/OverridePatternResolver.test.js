@@ -242,18 +242,24 @@ describe('OverridePatternResolver', () => {
         },
       });
 
+    const today = new Date();
+    const day1 = new Date(today); day1.setDate(today.getDate() - 1);
+    const day2 = new Date(today); day2.setDate(today.getDate() - 2);
+    const fmt = (d) => d.toISOString().slice(0, 10);
+      const name1 = `${fmt(day1)} Run`;
+      const name2 = `${fmt(day2)} Swim`;
       const mockPages = [
-        { file: { name: '2026-06-10 Run' }, type: 'running' },
-        { file: { name: '2026-06-09 Swim' }, type: 'swimming' },
+        { file: { name: name1 }, type: 'running' },
+        { file: { name: name2 }, type: 'swimming' },
       ];
 
       const page = {};
       const modals = mockModals({
         askMulti: (items, prompt, opts) => {
           expect(items.length).toBe(2);
-          expect(items).toContain('2026-06-10 Run');
-          expect(items).toContain('2026-06-09 Swim');
-          return Promise.resolve(['2026-06-10 Run']);
+          expect(items).toContain(name1);
+          expect(items).toContain(name2);
+          return Promise.resolve([name1]);
         },
       });
       const base = defaultRow('Recent Entries', '—');
@@ -261,7 +267,7 @@ describe('OverridePatternResolver', () => {
       // The override needs dv.pages access — injected via page._dvPages
       const enrichedPage = { ...page, _dvPages: () => mockPages };
       const result = await overrides.recent_entries(enrichedPage, modals, 'Test Log', base);
-      expect(result.display).toBe('2026-06-10 Run');
+       expect(result.display).toBe(name1);
     });
 
     it('returns defaultRow when no recent entries found', async () => {

@@ -1,6 +1,6 @@
 // @ts-check
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { TrackerEnginePlugin } from '../../src/plugin/main.js';
+import TrackerEnginePlugin from '../../src/plugin/main.js';
 import { PickerRegistry } from '../../src/plugin/PickerRegistry.js';
 import * as Engine from '../../src/index.js';
 
@@ -157,13 +157,13 @@ describe('TrackerEnginePlugin', () => {
       expect(plugin._calls.addSettingTab).toHaveLength(1);
     });
 
-    it('registers 4 commands: new-entry, open-dashboard, rebuild-cache, create-tracker-type', async () => {
+    it('registers 4 commands: new-tracker-entry, open-dashboard, rebuild-cache, create-tracker-type', async () => {
       await plugin.onload();
       const commands = plugin._calls.addCommand;
       expect(commands).toHaveLength(4);
 
       const ids = commands.map((c) => c.id);
-      expect(ids).toContain('new-entry');
+      expect(ids).toContain('new-tracker-entry');
       expect(ids).toContain('open-dashboard');
       expect(ids).toContain('rebuild-cache');
       expect(ids).toContain('create-tracker-type');
@@ -187,6 +187,42 @@ describe('TrackerEnginePlugin', () => {
       expect(window.TrackerEngine.ConfigDefaults).toBe(Engine.ConfigDefaults);
       expect(window.TrackerEngine.TrackerDates).toBe(Engine.TrackerDates);
       expect(window.TrackerEngine.TrackerDashboard).toBe(Engine.TrackerDashboard);
+    });
+
+    it('exposes deriveFns map on window.TrackerEngine', async () => {
+      await plugin.onload();
+      expect(window.TrackerEngine.deriveFns).toBeDefined();
+      expect(typeof window.TrackerEngine.deriveFns).toBe('object');
+    });
+
+    it('deriveFns contains caffeineMgForSource (derived-default for Caffeine Log)', async () => {
+      await plugin.onload();
+      const fn = window.TrackerEngine.deriveFns.caffeineMgForSource;
+      expect(typeof fn).toBe('function');
+      // Single-source derived-default passes the source value directly
+      expect(fn('coffee')).toBe(95);
+      expect(fn('tea')).toBe(47);
+    });
+
+    it('deriveFns contains exerciseCaloriesBurned (derived-default for Exercise Log)', async () => {
+      await plugin.onload();
+      const fn = window.TrackerEngine.deriveFns.exerciseCaloriesBurned;
+      expect(typeof fn).toBe('function');
+      // Multi-source derived-default passes an object of {field: value}
+      const result = fn({ type: 'run', duration_min: 30, intensity: 'high' });
+      expect(typeof result).toBe('number');
+      expect(result).toBeGreaterThan(0);
+    });
+
+    it('deriveFns contains alcoholUnits (re-derive for Alcohol Log)', async () => {
+      await plugin.onload();
+      const fn = window.TrackerEngine.deriveFns.alcoholUnits;
+      expect(typeof fn).toBe('function');
+      // re-derive passes an object of {siblingField: value}
+      // alcoholUnits atom takes (volumeMl, abvPct) positionally,
+      // so the deriveFns wrapper must adapt the object call convention
+      const result = fn({ volume_ml: 175, abv_pct: 12 });
+      expect(result).toBe(2.1);
     });
   });
 
@@ -247,6 +283,7 @@ describe('TrackerEnginePlugin', () => {
         trackerBasePath: 'Tracker',
         fileClassPath: 'Class',
         recentDaysCount: 7,
+        entryMode: 'modal',
         defaultLens: 'reflect',
       });
     });
@@ -272,6 +309,7 @@ describe('TrackerEnginePlugin', () => {
         trackerBasePath: 'Tracker',
         fileClassPath: 'Class',
         recentDaysCount: 7,
+        entryMode: 'modal',
         defaultLens: 'reflect',
       });
     });

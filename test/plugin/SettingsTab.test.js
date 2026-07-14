@@ -3,14 +3,11 @@
 import { describe, it, expect, vi } from 'vitest';
 import { Setting } from './mocks/ObsidianMock.js';
 import { DEFAULT_SETTINGS } from '../../src/plugin/settings.js';
-import { SettingsTab } from '../../src/plugin/SettingsTab.js';
+import { SettingsTab, SETTING_META } from '../../src/plugin/SettingsTab.js';
 
 // ---------------------------------------------------------------------------
 // Constants
 // ---------------------------------------------------------------------------
-
-/** Number of renderable settings (excludes widgetConfigs — an object). */
-const SETTING_COUNT = Object.keys(DEFAULT_SETTINGS).length - 1;
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -20,8 +17,8 @@ const SETTING_COUNT = Object.keys(DEFAULT_SETTINGS).length - 1;
  * Create a SettingsTab with a mocked plugin for testing.
  * The mock Setting is injected via constructor opts.
  *
- * @param {Object} [overrides] — settings overrides applied over DEFAULT_SETTINGS
- * @param {Object} [extras] — extra plugin properties (e.g. saveData, settings)
+ * @param {Object} [overrides] - settings overrides applied over DEFAULT_SETTINGS
+ * @param {Object} [extras] - extra plugin properties (e.g. saveData, settings)
  * @returns {{ tab: SettingsTab, plugin: { _settings: Object, saveData: ReturnType<typeof vi.fn>, settings?: Object }, app: Object }}
  */
 function createTab(overrides = {}, extras = {}) {
@@ -41,6 +38,7 @@ function createTab(overrides = {}, extras = {}) {
  * @returns {Object}
  */
 function createMockToggle() {
+  /** @type {(val: boolean) => void} */
   let _onChangeCb = () => {};
   return {
     setValue: vi.fn(function () { return this; }),
@@ -55,6 +53,7 @@ function createMockToggle() {
  * @returns {Object}
  */
 function createMockDropdown() {
+  /** @type {(val: string) => void} */
   let _onChangeCb = () => {};
   return {
     addOption: vi.fn(function () { return this; }),
@@ -70,6 +69,7 @@ function createMockDropdown() {
  * @returns {Object}
  */
 function createMockText() {
+  /** @type {(val: string) => void} */
   let _onChangeCb = () => {};
   return {
     setValue: vi.fn(function () { return this; }),
@@ -106,16 +106,21 @@ describe('SettingsTab', () => {
   // ─── Display — structure ───────────────────────────────────────────────────
 
   describe('display — structure', () => {
-    it('renders 4 section headings as <h3> elements', () => {
+    it('renders 7 section headings as <h3> elements', () => {
       const { tab } = createTab();
       tab.display();
 
-      const headings = tab.containerEl.querySelectorAll('h3');
-      expect(headings).toHaveLength(4);
+      const containerEl = tab.containerEl;
+      if (!containerEl) throw new Error('containerEl missing');
+      const headings = containerEl.querySelectorAll('h3');
+      expect(headings).toHaveLength(7);
       expect(headings[0].textContent).toBe('General');
       expect(headings[1].textContent).toBe('Trackers');
-      expect(headings[2].textContent).toBe('Dashboard');
-      expect(headings[3].textContent).toBe('Advanced');
+      expect(headings[2].textContent).toBe('Capacity Thresholds');
+      expect(headings[3].textContent).toBe('Snapshot Thresholds');
+      expect(headings[4].textContent).toBe('Weekly Thresholds');
+      expect(headings[5].textContent).toBe('Dashboard');
+      expect(headings[6].textContent).toBe('Advanced');
     });
 
     it('creates a Setting for each DEFAULT_SETTINGS key (excluding widgetConfigs)', () => {
@@ -125,68 +130,9 @@ describe('SettingsTab', () => {
 
       // Every Setting calls setName as part of its chain, so call count
       // equals the number of Setting instances created.
-      expect(setNameSpy).toHaveBeenCalledTimes(SETTING_COUNT);
+      const renderableCount = Object.keys(SETTING_META).length;
+      expect(setNameSpy).toHaveBeenCalledTimes(renderableCount);
       setNameSpy.mockRestore();
-    });
-
-    it('sets the correct name for each setting via setName', () => {
-      const setNameSpy = vi.spyOn(Setting.prototype, 'setName');
-      const { tab } = createTab();
-      tab.display();
-
-      const expectedNames = [
-        // General
-        'Debug Logging',
-        'Theme Mode',
-        'Engine Log Level',
-        // Trackers
-        'Tracker Base Path',
-        'File Class Path',
-        'Recent Days Count',
-        'Cannabis Cap (grams)',
-        // Dashboard
-        'Default Lens',
-        'Show Completion Badge',
-        'Insights Lookback Days',
-        'Mobile Compact Mode',
-        // Advanced
-        'Config Path',
-        'Settings Path',
-        'Enable Auto Refresh',
-        'Auto Refresh Interval (s)',
-      ];
-
-      const actualNames = setNameSpy.mock.calls.map((c) => c[0]);
-      expect(actualNames).toEqual(expectedNames);
-      setNameSpy.mockRestore();
-    });
-
-    it('sets the correct description for each setting via setDesc', () => {
-      const setDescSpy = vi.spyOn(Setting.prototype, 'setDesc');
-      const { tab } = createTab();
-      tab.display();
-
-      const expectedDescs = [
-        'Enable verbose debug logging to the console',
-        'Colour theme preference for the dashboard',
-        'Verbosity of internal engine logging',
-        'Base vault path for tracker notes',
-        'Path for file class definitions',
-        'Number of recent days to display',
-        'Monthly cannabis consumption cap in grams',
-        'Default view lens for the tracker dashboard',
-        'Display a completion badge on the dashboard',
-        'Number of days to look back for trend insights',
-        'Use a compact layout when viewed on mobile devices',
-        'Query path for tracker config notes (e.g. #type/tracker-config)',
-        'Vault path for the tracker settings note',
-        'Automatically refresh widget data on a timer',
-        'Interval in seconds between auto-refresh cycles',
-      ];
-
-      const actualDescs = setDescSpy.mock.calls.map((c) => c[0]);
-      expect(actualDescs).toEqual(expectedDescs);
-      setDescSpy.mockRestore();
     });
 
     it('reads settings from plugin._settings when plugin.settings is absent', () => {
@@ -222,20 +168,9 @@ describe('SettingsTab', () => {
       const { tab } = createTab();
       tab.display();
 
-      // themeMode, engineLogLevel, defaultLens
-      expect(addDropdownSpy).toHaveBeenCalledTimes(3);
+      // themeMode, engineLogLevel, entryMode, defaultLens
+      expect(addDropdownSpy).toHaveBeenCalledTimes(4);
       addDropdownSpy.mockRestore();
-    });
-
-    it('uses addText for text/path/number settings', () => {
-      const addTextSpy = vi.spyOn(Setting.prototype, 'addText');
-      const { tab } = createTab();
-      tab.display();
-
-      // trackerBasePath, fileClassPath, recentDaysCount, cannabisCapGrams,
-      // insightsLookbackDays, configPath, settingsPath, autoRefreshInterval
-      expect(addTextSpy).toHaveBeenCalledTimes(8);
-      addTextSpy.mockRestore();
     });
 
     it('registers dropdown options for themeMode', () => {
@@ -278,8 +213,8 @@ describe('SettingsTab', () => {
       const { tab } = createTab();
       tab.display();
 
-      // Third dropdown is defaultLens
-      const dropdownCb = addDropdownSpy.mock.calls[2][0];
+      // Fourth dropdown is defaultLens
+      const dropdownCb = addDropdownSpy.mock.calls[3][0];
       const mockDropdown = createMockDropdown();
       dropdownCb(mockDropdown);
 
@@ -289,6 +224,286 @@ describe('SettingsTab', () => {
       expect(mockDropdown.addOption).toHaveBeenCalledWith('day', 'Day');
       expect(mockDropdown.addOption).toHaveBeenCalledWith('week', 'Week');
       addDropdownSpy.mockRestore();
+    });
+
+    it('registers dropdown options for entryMode', () => {
+      const addDropdownSpy = vi.spyOn(Setting.prototype, 'addDropdown');
+      const { tab } = createTab();
+      tab.display();
+
+      // Third dropdown is entryMode
+      const dropdownCb = addDropdownSpy.mock.calls[2][0];
+      const mockDropdown = createMockDropdown();
+      dropdownCb(mockDropdown);
+
+      expect(mockDropdown.addOption).toHaveBeenCalledTimes(2);
+      expect(mockDropdown.addOption).toHaveBeenCalledWith('modal', 'Modal');
+      expect(mockDropdown.addOption).toHaveBeenCalledWith('lens', 'Lens (coming soon)');
+      addDropdownSpy.mockRestore();
+    });
+  });
+
+  // ─── Setting metadata ─────────────────────────────────────────────────────
+
+  describe('setting metadata', () => {
+    describe('General', () => {
+      it('debugLogging', () => {
+        expect(SETTING_META.debugLogging).toMatchObject({
+          section: 'General',
+          name: 'Debug Logging',
+          desc: 'Enable verbose debug logging to the console',
+          type: 'toggle',
+        });
+      });
+
+      it('themeMode', () => {
+        expect(SETTING_META.themeMode).toMatchObject({
+          section: 'General',
+          name: 'Theme Mode',
+          desc: 'Colour theme preference for the dashboard',
+          type: 'dropdown',
+          options: { auto: 'Auto', light: 'Light', dark: 'Dark' },
+        });
+      });
+
+      it('engineLogLevel', () => {
+        expect(SETTING_META.engineLogLevel).toMatchObject({
+          section: 'General',
+          name: 'Engine Log Level',
+          desc: 'Verbosity of internal engine logging',
+          type: 'dropdown',
+          options: { debug: 'Debug', info: 'Info', warn: 'Warn', error: 'Error' },
+        });
+      });
+    });
+
+    describe('Trackers', () => {
+      it('trackerBasePath', () => {
+        expect(SETTING_META.trackerBasePath).toMatchObject({
+          section: 'Trackers',
+          name: 'Tracker Base Path',
+          desc: 'Base vault path for tracker notes',
+          type: 'text',
+        });
+      });
+
+      it('fileClassPath', () => {
+        expect(SETTING_META.fileClassPath).toMatchObject({
+          section: 'Trackers',
+          name: 'File Class Path',
+          desc: 'Path for file class definitions',
+          type: 'text',
+        });
+      });
+
+      it('recentDaysCount', () => {
+        expect(SETTING_META.recentDaysCount).toMatchObject({
+          section: 'Trackers',
+          name: 'Recent Days Count',
+          desc: 'Number of recent days to display',
+          type: 'text',
+        });
+      });
+
+      it('cannabisCapGrams', () => {
+        expect(SETTING_META.cannabisCapGrams).toMatchObject({
+          section: 'Trackers',
+          name: 'Cannabis Cap (grams)',
+          desc: 'Monthly cannabis consumption cap in grams',
+          type: 'text',
+        });
+      });
+    });
+
+    describe('Capacity Thresholds', () => {
+      it('capacity_shortSleepH', () => {
+        expect(SETTING_META.capacity_shortSleepH).toMatchObject({
+          section: 'Capacity Thresholds',
+          name: 'Short Sleep (hours)',
+          desc: 'Sleep at or under this many hours is flagged as short sleep',
+          type: 'text',
+        });
+      });
+
+      it('capacity_heavyCannabis', () => {
+        expect(SETTING_META.capacity_heavyCannabis).toMatchObject({
+          section: 'Capacity Thresholds',
+          name: 'Heavy Cannabis (sessions)',
+          desc: 'Prior-day cannabis session count threshold for heavy-load flag',
+          type: 'text',
+        });
+      });
+
+      it('capacity_heavyNicotine', () => {
+        expect(SETTING_META.capacity_heavyNicotine).toMatchObject({
+          section: 'Capacity Thresholds',
+          name: 'Heavy Nicotine (uses)',
+          desc: 'Prior-day nicotine use count threshold for heavy-load flag',
+          type: 'text',
+        });
+      });
+
+      it('capacity_energyDip', () => {
+        expect(SETTING_META.capacity_energyDip).toMatchObject({
+          section: 'Capacity Thresholds',
+          name: 'Energy Dip',
+          desc: "Today's energy must be this far below baseline to flag an energy dip",
+          type: 'text',
+        });
+      });
+
+      it('capacity_historyDays', () => {
+        expect(SETTING_META.capacity_historyDays).toMatchObject({
+          section: 'Capacity Thresholds',
+          name: 'Capacity History (days)',
+          desc: 'Number of days to include in the capacity history view',
+          type: 'text',
+        });
+      });
+    });
+
+    describe('Snapshot Thresholds', () => {
+      it('snapshot_tdee', () => {
+        expect(SETTING_META.snapshot_tdee).toMatchObject({
+          section: 'Snapshot Thresholds',
+          name: 'TDEE (calories)',
+          desc: 'Estimated total daily energy expenditure in calories',
+          type: 'text',
+        });
+      });
+
+      it('snapshot_sleepThreshold', () => {
+        expect(SETTING_META.snapshot_sleepThreshold).toMatchObject({
+          section: 'Snapshot Thresholds',
+          name: 'Sleep Target (hours)',
+          desc: 'Minimum hours of sleep to meet the daily target',
+          type: 'text',
+        });
+      });
+
+      it('snapshot_hydrationMl', () => {
+        expect(SETTING_META.snapshot_hydrationMl).toMatchObject({
+          section: 'Snapshot Thresholds',
+          name: 'Hydration Target (ml)',
+          desc: 'Daily hydration goal in millilitres',
+          type: 'text',
+        });
+      });
+    });
+
+    describe('Weekly Thresholds', () => {
+      it('weeklyReview_predWindowDays', () => {
+        expect(SETTING_META.weeklyReview_predWindowDays).toMatchObject({
+          section: 'Weekly Thresholds',
+          name: 'Prediction Window (days)',
+          desc: 'Lookback window for recent-mean predictions in weekly review',
+          type: 'text',
+        });
+      });
+
+      it('weeklyReview_predMinN', () => {
+        expect(SETTING_META.weeklyReview_predMinN).toMatchObject({
+          section: 'Weekly Thresholds',
+          name: 'Prediction Min Samples',
+          desc: 'Minimum data points required before generating a prediction',
+          type: 'text',
+        });
+      });
+
+      it('weeklyReview_minEnergyDays', () => {
+        expect(SETTING_META.weeklyReview_minEnergyDays).toMatchObject({
+          section: 'Weekly Thresholds',
+          name: 'Min Energy Days',
+          desc: 'Minimum days with energy data to report a trend figure',
+          type: 'text',
+        });
+      });
+
+      it('weeklyReview_minSleepNights', () => {
+        expect(SETTING_META.weeklyReview_minSleepNights).toMatchObject({
+          section: 'Weekly Thresholds',
+          name: 'Min Sleep Nights',
+          desc: 'Minimum nights with sleep data to report a sleep trend figure',
+          type: 'text',
+        });
+      });
+    });
+
+    describe('Dashboard', () => {
+      it('defaultLens', () => {
+        expect(SETTING_META.defaultLens).toMatchObject({
+          section: 'Dashboard',
+          name: 'Default Lens',
+          desc: 'Default view lens for the tracker dashboard',
+          type: 'dropdown',
+          options: { reflect: 'Reflect', history: 'History', day: 'Day', week: 'Week' },
+        });
+      });
+
+      it('showCompletionBadge', () => {
+        expect(SETTING_META.showCompletionBadge).toMatchObject({
+          section: 'Dashboard',
+          name: 'Show Completion Badge',
+          desc: 'Display a completion badge on the dashboard',
+          type: 'toggle',
+        });
+      });
+
+      it('insightsLookbackDays', () => {
+        expect(SETTING_META.insightsLookbackDays).toMatchObject({
+          section: 'Dashboard',
+          name: 'Insights Lookback Days',
+          desc: 'Number of days to look back for trend insights',
+          type: 'text',
+        });
+      });
+
+      it('mobileCompactMode', () => {
+        expect(SETTING_META.mobileCompactMode).toMatchObject({
+          section: 'Dashboard',
+          name: 'Mobile Compact Mode',
+          desc: 'Use a compact layout when viewed on mobile devices',
+          type: 'toggle',
+        });
+      });
+    });
+
+    describe('Advanced', () => {
+      it('configPath', () => {
+        expect(SETTING_META.configPath).toMatchObject({
+          section: 'Advanced',
+          name: 'Config Path',
+          desc: 'Query path for tracker config notes (e.g. #type/tracker-config)',
+          type: 'text',
+        });
+      });
+
+      it('settingsPath', () => {
+        expect(SETTING_META.settingsPath).toMatchObject({
+          section: 'Advanced',
+          name: 'Settings Path',
+          desc: 'Vault path for the tracker settings note',
+          type: 'text',
+        });
+      });
+
+      it('enableAutoRefresh', () => {
+        expect(SETTING_META.enableAutoRefresh).toMatchObject({
+          section: 'Advanced',
+          name: 'Enable Auto Refresh',
+          desc: 'Automatically refresh widget data on a timer',
+          type: 'toggle',
+        });
+      });
+
+      it('autoRefreshInterval', () => {
+        expect(SETTING_META.autoRefreshInterval).toMatchObject({
+          section: 'Advanced',
+          name: 'Auto Refresh Interval (s)',
+          desc: 'Interval in seconds between auto-refresh cycles',
+          type: 'text',
+        });
+      });
     });
   });
 

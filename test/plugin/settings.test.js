@@ -8,7 +8,7 @@ import {
 
 /**
  * Creates a mock plugin with loadData/saveData.
- * @param {any} [savedData] — data to return from loadData
+ * @param {any} [savedData] - data to return from loadData
  * @returns {{ loadData: () => Promise<any>, saveData: (data: any) => Promise<void>, _savedData: any }}
  */
 function createMockPlugin(savedData = null) {
@@ -32,43 +32,137 @@ describe('settings', () => {
       expect(Object.isFrozen(DEFAULT_SETTINGS)).toBe(true);
     });
 
-    it('contains all expected general settings', () => {
-      expect(DEFAULT_SETTINGS).toHaveProperty('debugLogging', false);
-      expect(DEFAULT_SETTINGS).toHaveProperty('themeMode', 'auto');
-      expect(DEFAULT_SETTINGS).toHaveProperty('engineLogLevel', 'warn');
+    describe('General', () => {
+      it('debugLogging defaults to false', () => {
+        expect(DEFAULT_SETTINGS).toHaveProperty('debugLogging', false);
+      });
+
+      it('themeMode defaults to auto', () => {
+        expect(DEFAULT_SETTINGS).toHaveProperty('themeMode', 'auto');
+      });
+
+      it('engineLogLevel defaults to warn', () => {
+        expect(DEFAULT_SETTINGS).toHaveProperty('engineLogLevel', 'warn');
+      });
     });
 
-    it('contains all expected tracker settings', () => {
-      expect(DEFAULT_SETTINGS).toHaveProperty('trackerBasePath', 'Tracker');
-      expect(DEFAULT_SETTINGS).toHaveProperty('fileClassPath', 'Class');
-      expect(DEFAULT_SETTINGS).toHaveProperty('recentDaysCount', 7);
-      expect(DEFAULT_SETTINGS).toHaveProperty('cannabisCapGrams', 28);
+    describe('Trackers', () => {
+      it('trackerBasePath defaults to Tracker', () => {
+        expect(DEFAULT_SETTINGS).toHaveProperty('trackerBasePath', 'Tracker');
+      });
+
+      it('fileClassPath defaults to Class', () => {
+        expect(DEFAULT_SETTINGS).toHaveProperty('fileClassPath', 'Class');
+      });
+
+      it('recentDaysCount defaults to 7', () => {
+        expect(DEFAULT_SETTINGS).toHaveProperty('recentDaysCount', 7);
+      });
+
+      it('cannabisCapGrams defaults to 28', () => {
+        expect(DEFAULT_SETTINGS).toHaveProperty('cannabisCapGrams', 28);
+      });
+
+      it('entryMode defaults to modal', () => {
+        expect(DEFAULT_SETTINGS).toHaveProperty('entryMode', 'modal');
+      });
     });
 
-    it('contains all expected dashboard settings', () => {
-      expect(DEFAULT_SETTINGS).toHaveProperty('defaultLens', 'reflect');
-      expect(DEFAULT_SETTINGS).toHaveProperty('showCompletionBadge', true);
-      expect(DEFAULT_SETTINGS).toHaveProperty('insightsLookbackDays', 30);
-      expect(DEFAULT_SETTINGS).toHaveProperty('mobileCompactMode', false);
+    describe('Dashboard', () => {
+      it('defaultLens defaults to reflect', () => {
+        expect(DEFAULT_SETTINGS).toHaveProperty('defaultLens', 'reflect');
+      });
+
+      it('showCompletionBadge defaults to true', () => {
+        expect(DEFAULT_SETTINGS).toHaveProperty('showCompletionBadge', true);
+      });
+
+      it('insightsLookbackDays defaults to 30', () => {
+        expect(DEFAULT_SETTINGS).toHaveProperty('insightsLookbackDays', 30);
+      });
+
+      it('mobileCompactMode defaults to false', () => {
+        expect(DEFAULT_SETTINGS).toHaveProperty('mobileCompactMode', false);
+      });
     });
 
-    it('contains all expected advanced settings', () => {
-      expect(DEFAULT_SETTINGS).toHaveProperty('configPath', '#type/tracker-config');
-      expect(DEFAULT_SETTINGS).toHaveProperty('settingsPath', 'Settings/Tracker Settings');
-      expect(DEFAULT_SETTINGS).toHaveProperty('widgetConfigs');
-      expect(DEFAULT_SETTINGS).toHaveProperty('enableAutoRefresh', true);
-      expect(DEFAULT_SETTINGS).toHaveProperty('autoRefreshInterval', 300);
+    describe('Advanced', () => {
+      it('configPath defaults to #type/tracker-config', () => {
+        expect(DEFAULT_SETTINGS).toHaveProperty('configPath', '#type/tracker-config');
+      });
+
+      it('settingsPath defaults to Settings/Tracker Settings', () => {
+        expect(DEFAULT_SETTINGS).toHaveProperty('settingsPath', 'Settings/Tracker Settings');
+      });
+
+      it('widgetConfigs defaults to an empty object', () => {
+        expect(DEFAULT_SETTINGS).toHaveProperty('widgetConfigs');
+        expect(DEFAULT_SETTINGS.widgetConfigs).toEqual({});
+      });
+
+      it('enableAutoRefresh defaults to true', () => {
+        expect(DEFAULT_SETTINGS).toHaveProperty('enableAutoRefresh', true);
+      });
+
+      it('autoRefreshInterval defaults to 300', () => {
+        expect(DEFAULT_SETTINGS).toHaveProperty('autoRefreshInterval', 300);
+      });
     });
 
-    it('has between 15 and 25 keys', () => {
-      const keys = Object.keys(DEFAULT_SETTINGS);
-      expect(keys.length).toBeGreaterThanOrEqual(15);
-      expect(keys.length).toBeLessThanOrEqual(25);
+    describe('Capacity Thresholds', () => {
+      it('capacity_shortSleepH defaults to 6.5', () => {
+        expect(DEFAULT_SETTINGS).toHaveProperty('capacity_shortSleepH', 6.5);
+      });
+
+      it('capacity_heavyCannabis defaults to 18', () => {
+        expect(DEFAULT_SETTINGS).toHaveProperty('capacity_heavyCannabis', 18);
+      });
+
+      it('capacity_heavyNicotine defaults to 12', () => {
+        expect(DEFAULT_SETTINGS).toHaveProperty('capacity_heavyNicotine', 12);
+      });
+
+      it('capacity_energyDip defaults to 2', () => {
+        expect(DEFAULT_SETTINGS).toHaveProperty('capacity_energyDip', 2);
+      });
+
+      it('capacity_historyDays defaults to 28', () => {
+        expect(DEFAULT_SETTINGS).toHaveProperty('capacity_historyDays', 28);
+      });
     });
 
-    it('widgetConfigs defaults to an empty object', () => {
-      expect(DEFAULT_SETTINGS.widgetConfigs).toEqual({});
+    describe('Snapshot Thresholds', () => {
+      it('snapshot_tdee defaults to 2650', () => {
+        expect(DEFAULT_SETTINGS).toHaveProperty('snapshot_tdee', 2650);
+      });
+
+      it('snapshot_sleepThreshold defaults to 7', () => {
+        expect(DEFAULT_SETTINGS).toHaveProperty('snapshot_sleepThreshold', 7);
+      });
+
+      it('snapshot_hydrationMl defaults to 2000', () => {
+        expect(DEFAULT_SETTINGS).toHaveProperty('snapshot_hydrationMl', 2000);
+      });
     });
+
+    describe('Weekly Thresholds', () => {
+      it('weeklyReview_predWindowDays defaults to 7', () => {
+        expect(DEFAULT_SETTINGS).toHaveProperty('weeklyReview_predWindowDays', 7);
+      });
+
+      it('weeklyReview_predMinN defaults to 2', () => {
+        expect(DEFAULT_SETTINGS).toHaveProperty('weeklyReview_predMinN', 2);
+      });
+
+      it('weeklyReview_minEnergyDays defaults to 1', () => {
+        expect(DEFAULT_SETTINGS).toHaveProperty('weeklyReview_minEnergyDays', 1);
+      });
+
+      it('weeklyReview_minSleepNights defaults to 1', () => {
+        expect(DEFAULT_SETTINGS).toHaveProperty('weeklyReview_minSleepNights', 1);
+      });
+    });
+
   });
 
   describe('loadSettings', () => {

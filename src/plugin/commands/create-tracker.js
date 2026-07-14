@@ -9,6 +9,77 @@
  * @module
  */
 
+import { Modal, Notice } from 'obsidian';
+
+/**
+ * Interactive Modal for creating a new tracker type.
+ *
+ * Collects tracker name, emoji prefix, folder path, and field definitions
+ * from the user, then delegates to the provided onSubmit callback.
+ */
+class CreateTrackerModal extends Modal {
+  /**
+   * @param {any} app - Obsidian app instance
+   * @param {(data: { name: string, emoji: string, folder: string, fields: string[] }) => Promise<void>} onSubmit
+   */
+  constructor(app, onSubmit) {
+    super(app);
+    this.onSubmit = onSubmit;
+  }
+
+  onOpen() {
+    const { contentEl } = this;
+    contentEl.empty();
+    contentEl.createEl('h2', { text: 'Create Tracker Type' });
+
+    // Name input
+    const nameContainer = contentEl.createEl('div');
+    nameContainer.createEl('label', { text: 'Tracker name:' });
+    const nameInput = nameContainer.createEl('input', { type: 'text', placeholder: 'e.g. Caffeine' });
+    nameInput.style.width = '100%';
+
+    // Emoji input
+    const emojiContainer = contentEl.createEl('div');
+    emojiContainer.style.marginTop = '12px';
+    emojiContainer.createEl('label', { text: 'Emoji prefix (optional):' });
+    const emojiInput = emojiContainer.createEl('input', { type: 'text', placeholder: 'e.g. ☕' });
+    emojiInput.style.width = '100%';
+
+    // Folder input
+    const folderContainer = contentEl.createEl('div');
+    folderContainer.style.marginTop = '12px';
+    folderContainer.createEl('label', { text: 'Folder path:' });
+    const folderInput = folderContainer.createEl('input', { type: 'text', value: 'Tracker/' });
+    folderInput.style.width = '100%';
+
+    // Fields input
+    const fieldsContainer = contentEl.createEl('div');
+    fieldsContainer.style.marginTop = '12px';
+    fieldsContainer.createEl('label', { text: 'Fields (comma-separated):' });
+    const fieldsInput = fieldsContainer.createEl('input', { type: 'text', placeholder: 'source, mg_estimated, notes' });
+    fieldsInput.style.width = '100%';
+
+    // Submit button
+    const btnContainer = contentEl.createEl('div');
+    btnContainer.style.marginTop = '16px';
+    const submitBtn = btnContainer.createEl('button', { text: 'Create' });
+    submitBtn.addEventListener('click', () => {
+      const name = nameInput.value.trim();
+      if (!name) {
+        new Notice('Tracker name is required');
+        return;
+      }
+      const fields = fieldsInput.value.split(',').map(f => f.trim()).filter(Boolean);
+      this.onSubmit({ name, emoji: emojiInput.value.trim(), folder: folderInput.value.trim(), fields });
+      this.close();
+    });
+  }
+
+  onClose() {
+    this.contentEl.empty();
+  }
+}
+
 /**
  * Register the create-tracker-type command on the given plugin instance.
  *
@@ -44,21 +115,44 @@ export function registerCreateTrackerCommand(plugin) {
  * @private
  */
 async function _runCreateTrackerWizard(plugin) {
-  if (!plugin.app) {
-    return;
-  }
-
+  if (!plugin.app) return;
   const { vault } = plugin.app;
-  if (!vault) {
-    return;
-  }
+  if (!vault) return;
 
-  // Future: launch interactive wizard modal
-  // 1. Prompt tracker name
-  // 2. Prompt emoji prefix
-  // 3. Prompt folder path
-  // 4. Prompt required fields
-  // 5. Create FileClass .md file in Class/ directory
-  // 6. Generate field definitions from user input
-  // 7. Register new tracker type in settings via saveSettings
+  return new Promise((resolve) => {
+    const modal = new CreateTrackerModal(plugin.app, async (data) => {
+      try {
+        const { name, emoji, folder, fields } = data;
+        const emojiPrefix = emoji ? `${emoji} ` : '';
+        const fullName = `${emojiPrefix}${name} Log`;
+
+        // Generate FileClass frontmatter
+        const fieldDefs = fields.map(f => `  - name: ${f}\n    type: Input\n    options: {}`).join('\n');
+        const content = `---\nname: ${fullName}\nfields:\n${fieldDefs || '  []'}\n---\n`;
+
+        const path = `Class/${fullName}.md`;
+
+        // Check if already exists
+        let exists = false;
+        try {
+          exists = await vault.adapter.exists(path);
+        } catch (_) { /* adapter may not support exists */ }
+
+        if (exists) {
+          new Notice(`Tracker type already exists: ${fullName}`);
+          resolve(null);
+          return;
+        }
+
+        await vault.create(path, content);
+        new Notice(`Created tracker type: ${fullName}`);
+        resolve(path);
+      } catch (err) {
+        new Notice(`Failed to create tracker type: ${err.message}`);
+        console.warn('[CreateTrackerCommand] write failed:', err);
+        resolve(null);
+      }
+    });
+    modal.open();
+  });
 }

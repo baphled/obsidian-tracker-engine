@@ -7,8 +7,11 @@
  * Provides mock Modal/SuggestModal classes for TrackerModals testing.
  */
 class MockModal {
+
   constructor(app) {
     this.app = app;
+    const onClose = /** @type {any} */ (this)["onClose"];
+    if (typeof onClose === "function") this["onClose"] = onClose.bind(this);
     /** @type {HTMLElement|null} */
     this._contentEl = null;
     /** @type {boolean} */
@@ -29,8 +32,13 @@ class MockModal {
 class MockSuggestModal {
   static _nextResult = null;
 
+
   constructor(app) {
     this.app = app;
+    const choose = /** @type {any} */ (this)["onChooseSuggestion"];
+    if (typeof choose === "function") this["onChooseSuggestion"] = choose.bind(this);
+    const onClose = /** @type {any} */ (this)["onClose"];
+    if (typeof onClose === "function") this["onClose"] = onClose.bind(this);
   }
 
   setPlaceholder(p) { this.placeholder = p; }
@@ -38,21 +46,23 @@ class MockSuggestModal {
   open() {
     const next = MockSuggestModal._nextResult;
     MockSuggestModal._nextResult = null; // Consume immediately
-    setTimeout(() => {
-      // Always auto-close (simulate what Obsidian does)
-      // If a result was pre-set, choose it; otherwise cancel (no choice)
-      if (next !== null && typeof this.onChooseSuggestion === 'function') {
-        this.onChooseSuggestion(next);
-      }
-      if (typeof this.onClose === 'function') {
-        this.onClose();
-      }
-    }, 0);
+      setTimeout(() => {
+        // Always auto-close (simulate what Obsidian does)
+        // If a result was pre-set, choose it; otherwise cancel (no choice)
+        const choose = this.onChooseSuggestion;
+        if (next !== null && typeof choose === 'function') {
+          choose.call(this, next);
+        }
+        if (typeof this.onClose === 'function') {
+          this.onClose();
+        }
+      }, 0);
   }
 
   close() {
-    if (typeof this.onClose === 'function') {
-      setTimeout(() => this.onClose(), 0);
+    const close = this.onClose;
+    if (typeof close === 'function') {
+      setTimeout(() => close.call(this), 0);
     }
   }
 
@@ -68,7 +78,12 @@ class MockSuggestModal {
 }
 
 export class MockObsidianAdapter {
-  constructor() {
+  /**
+   * @param {{ i18n?: Object }} [options]
+   */
+  constructor(/** @type {{ i18n?: Object }} */ { i18n } = {}) {
+    /** @type {Object|undefined} */
+    this._i18n = i18n;
     this._calls = [];
     this._notifications = [];
     this._templater = null;

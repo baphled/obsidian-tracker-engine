@@ -205,4 +205,13 @@ export class MockFileSystemAdapter {
   offref(eventRef) {
     this._calls.push({ method: "offref", args: [eventRef] });
   }
+
+  /** Create a new file in the mock store and return a TFile-like object. */
+  async create(path, content) {
+    this._calls.push({ method: "create", args: [path, content] });
+    this._files[path] = content;
+    const fileObj = { path, basename: path.replace(/.*\//, "").replace(/\.md$/, ""), name: path.replace(/.*\//, ""), extension: path.endsWith(".md") ? "md" : "" };
+    this._fileObjects[path] = fileObj;
+    return fileObj;
+  }
 }

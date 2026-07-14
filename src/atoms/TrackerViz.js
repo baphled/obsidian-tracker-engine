@@ -1,4 +1,6 @@
 // @ts-check
+import { UI } from "../constants/ui.js";
+
 /**
  * TrackerViz — the shared VISUAL KIT for the tracker dashboards.
  *
@@ -35,7 +37,8 @@ class TrackerViz {
 
   inferredFill(colour) {
     const c = colour || "var(--text-accent)";
-    return `repeating-linear-gradient(45deg, ${c} 0, ${c} 3px, transparent 3px, transparent 6px)`;
+    const stripeW = UI.GRADIENT_PATTERN_WIDTH_PX - UI.GRADIENT_PATTERN_GAP_PX;
+    return `repeating-linear-gradient(45deg, ${c} 0, ${c} ${stripeW}px, transparent ${stripeW}px, transparent ${UI.GRADIENT_PATTERN_WIDTH_PX}px)`;
   }
 
   applyInferred(el, colour) {
@@ -81,7 +84,7 @@ class TrackerViz {
     const forecastLabel = opts.forecastLabel || "forecast";
     const row = document.createElement("div");
     row.style.cssText = "display: flex; align-items: center; gap: 10px; flex-wrap: wrap;"
-      + " font-size: 0.78em; color: var(--text-muted); margin: 6px 0 2px 0;";
+      + ` font-size: ${UI.MINI_FONT_SIZE_EM}em; color: var(--text-muted); margin: 6px 0 ${UI.COMPACT_MARGIN_PX}px 0;`;
 
     const item = (markEl, text) => {
       const w = document.createElement("span");
@@ -190,7 +193,7 @@ class TrackerViz {
     const p = palette[variant] || palette.neutral;
     const chip = document.createElement("span");
     chip.textContent = text;
-    chip.style.cssText = `display: inline-block; padding: 4px 10px; border-radius: 12px; font-size: 0.82em; font-weight: 600; background: ${p.bg}; color: ${p.fg};`;
+    chip.style.cssText = `display: inline-block; padding: 4px 10px; border-radius: 12px; font-size: ${UI.MICRO_FONT_SIZE_EM}em; font-weight: ${UI.HEADING_FONT_WEIGHT}; background: ${p.bg}; color: ${p.fg};`;
     return chip;
   }
 
@@ -241,7 +244,7 @@ class TrackerViz {
     const heading = (typeof opts.title === "string") ? opts.title : "Inferred state";
     if (heading) {
       const h = document.createElement("div");
-      h.style.cssText = "display: flex; align-items: center; gap: 6px; font-size: 0.78em;"
+      h.style.cssText = `display: flex; align-items: center; gap: 6px; font-size: ${UI.MINI_FONT_SIZE_EM}em;`
         + " font-weight: 600; color: var(--text-muted); margin-bottom: 6px;";
       h.textContent = `${this.INFERRED_MARK} ${heading}`;
       const sub = document.createElement("span");
@@ -268,7 +271,7 @@ class TrackerViz {
       cell.title = `${dow[i]} ${dom[i]}${tod ? " (today)" : ""}`
         + (hasScore ? ` — ${this.INFERRED_MARK}${r.label} (inferred ${r.score}/5)` : "")
         + `\n${why}`;
-      cell.style.cssText = `border-radius: 6px; padding: 6px 4px; min-height: 56px;`
+      cell.style.cssText = `border-radius: 6px; padding: 6px 4px; min-height: ${UI.CARD_MIN_HEIGHT_PX}px;`
         + " display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;"
         + (tod ? " outline: 2px solid var(--text-accent); outline-offset: -1px;" : "")
         + (hasScore ? "" : " opacity: 0.6;");

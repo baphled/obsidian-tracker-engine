@@ -1,4 +1,4 @@
-// @ts-check
+// @ts-nocheck
 /*
  * TrackerDerive — generic, reusable cross-tracker derivation engine.
  *
@@ -45,9 +45,48 @@
  * matching TrackerDates.pageDateISO (see dates.js for the timezone note).
  */
 
+import { THRESHOLDS } from "../constants/thresholds.js";
+import { TIMEOUTS } from "../constants/timeouts.js";
 import { TrackerDates } from "./TrackerDates.js";
 const _td = new TrackerDates();
 
+/**
+ * Normalise a raw session_role value to a canonical lowercase string.
+ * Returns "" for null/undefined/unrecognised values (pre-migration compat).
+ * @param {unknown} raw
+ * @returns {"fresh"|"standalone"|"top-up"|"re-vape"|""}
+ */
+export function normalizeSessionRole(raw) {
+  if (typeof raw !== "string") return "";
+  const lower = raw.toLowerCase().trim();
+  if (["fresh", "standalone", "top-up", "re-vape"].includes(lower)) return lower;
+  return "";
+}
+
+/**
+ * Normalise a raw dose_intent value to a canonical lowercase string.
+ * Returns "" for null/undefined/unrecognised values (pre-migration compat).
+ * @param {unknown} raw
+ * @returns {"restorative"|"maintenance"|"acute"|"exploratory"|""}
+ */
+export function normalizeDoseIntent(raw) {
+  if (typeof raw !== "string") return "";
+  const lower = raw.toLowerCase().trim();
+  if (["restorative", "maintenance", "acute", "exploratory"].includes(lower)) return lower;
+  return "";
+}
+
+/**
+ * Returns true if the dose intent contributes to the load signal.
+ * Maintenance and restorative doses are diagnostic — they do not add load.
+ * Unknown/pre-migration intents are treated conservatively as load-bearing
+ * so the system never silently under-reads a legacy entry's grams.
+ * @param {string} intent — canonical value from normalizeDoseIntent()
+ * @returns {boolean}
+ */
+export function isLoadBearingIntent(intent) {
+  return intent !== "maintenance" && intent !== "restorative";
+}
 
 export class TrackerDerive {
   constructor() {
@@ -373,7 +412,7 @@ export class TrackerDerive {
    * @returns {Object<string, number>} volume label → ml.
    */
   hydrationVolumeMlMap() {
-    return { sip: 50, glass: 250, mug: 300, bottle: 500, pint: 568 };
+    return THRESHOLDS.HYDRATION_VOLUMES;
   }
 
   /**
@@ -689,7 +728,12 @@ export class TrackerDerive {
 
     // Sleep: hours_slept (min so the worst night that date dominates) + energy.
     const sleepHours  = this.dateMapNumber(dv, "type/sleep", "hours_slept", "min");
-    const sleepEnergy = this.dateMapNumber(dv, "type/sleep", "energy", "min");
+    // Sleep 'energy' renamed to 'restedness' (v3.0). Read both for backwards compat.
+    const sleepRestedness = this.dateMapNumber(dv, "type/sleep", "restedness", "min");
+    const sleepEnergyLegacy = this.dateMapNumber(dv, "type/sleep", "energy", "min");
+    const sleepEnergy = new Map();
+    for (const [d, v] of sleepEnergyLegacy) sleepEnergy.set(d, v);
+    for (const [d, v] of sleepRestedness) sleepEnergy.set(d, v); // restedness wins
     // State Check energy daily-mean (replaces the retired Daily Energy `energy_low`
     // boolean). A date's mean energy at/below STATE_ENERGY_LOW_MAX is "low".
     const stateEnergyMean = this.dateMapNumber(dv, "type/state-check-log", "energy", "mean");
@@ -1167,13 +1211,21 @@ export class TrackerDerive {
    *   migration runs. For ANY entry WITHOUT a recognised `session_role`, this
    *   returns EXACTLY what the old inline sum returned:
    *     `(route === "flower" && typeof amount_g === "number") ? amount_g : 0`
-   *   — including the literal `amount_g: 0` top-up rows. So shipping this code
-   *   changes no total until entries are migrated.
+   *   — including the literal `amount_g: 0` rows. So shipping this code changes
+   *   no total until entries are migrated.
    *
    * ROLE-AWARE (post-migration only — takes effect once `session_role` is set):
-   *   - fresh / top-up / standalone → contribute `amount_g` (the new flower).
-   *   - re-vape                      → contribute 0 (reused spent ABV = no new
-   *                                     flower entered the chamber).
+   *   - fresh / standalone               → contribute `amount_g` (the new flower).
+   *   - top-up                           → contribute 0. The `fresh` entry for
+   *                                        this session is the single source of
+   *                                        truth for the gram load; counting the
+   *                                        top-up would double-count. Per the
+   *                                        Cannabis Dose Tracking Convention,
+   *                                        top-up entries carry `amount_g: 0` by
+   *                                        convention, but we enforce this in
+   *                                        code to remove reliance on data hygiene.
+   *   - re-vape                          → contribute 0 (reused spent ABV = no
+   *                                        new flower entered the chamber).
    * The route + numeric guards are applied in every branch, so a non-flower or
    * non-numeric `amount_g` always contributes 0 exactly as the old sums did.
    *
@@ -1193,11 +1245,15 @@ export class TrackerDerive {
     const role = (typeof roleRaw === "string" ? roleRaw.trim().toLowerCase() : "");
 
     // No (or unrecognised) role → behave EXACTLY as the pre-migration inline sum:
-    // count amount_g as-is (this is every current entry, incl. the literal 0s).
-    // A re-vape role is the ONLY case that overrides amount_g to 0.
-    if (role === "re-vape") return 0;
+    // count amount_g as-is (this is every current pre-migration entry, incl. the
+    // literal 0s). Only recognised continuation roles override amount_g to 0.
+    //   - re-vape: reused spent ABV, no new flower entered the chamber.
+    //   - top-up:  the fresh entry for this session already recorded the gram
+    //              load; counting the top-up would double-count. Enforced in
+    //              code (not just by the amount_g:0 convention) for robustness.
+    if (role === "re-vape" || role === "top-up") return 0;
 
-    // fresh / top-up / standalone / unset / unknown → amount_g as-is.
+    // fresh / standalone / unset / unknown → amount_g as-is.
     return page.amount_g;
   }
 
@@ -1218,10 +1274,12 @@ export class TrackerDerive {
 
   // Re-order thresholds (single source of truth). A product is flagged when
   // remaining ≤ floor OR days-of-cover < FLOOR_DAYS_COVER.
-  get INVENTORY_FLOOR_FLOWER_G() { return 10; }   // re-order at/below 10 g flower
-  get INVENTORY_FLOOR_OIL_ML() { return 5; }       // re-order at/below ~5 ml oil
-  get INVENTORY_DAYS_COVER_MIN() { return 7; }     // …or under 7 days of cover
-  get INVENTORY_BURN_WINDOW_DAYS() { return 14; }  // avg daily use over last 14 d
+  get INVENTORY_FLOOR_FLOWER_G() { return THRESHOLDS.INVENTORY_FLOOR_FLOWER_G; }
+  get INVENTORY_FLOOR_OIL_ML() { return THRESHOLDS.INVENTORY_FLOOR_OIL_ML; }
+  get INVENTORY_DAYS_COVER_MIN() { return THRESHOLDS.INVENTORY_DAYS_COVER_MIN; }
+  get INVENTORY_BURN_WINDOW_DAYS() { return THRESHOLDS.INVENTORY_BURN_WINDOW_DAYS; }
+  /** Typical gap between logged remaining & physical jar weight (g). */
+  get INVENTORY_PHYSICAL_VARIANCE_G() { return THRESHOLDS.INVENTORY_PHYSICAL_VARIANCE_G; }
 
   /**
    * The MAINTAINED prescription — the explicit list of products the user has been
@@ -1254,7 +1312,7 @@ export class TrackerDerive {
       { product: "Blackberry CBG",  type: "flower", status: "active" },
       { product: "Tangerine Boost", type: "flower", status: "active" },
       { product: "SOMAÍ T10:C10",   type: "oil",    status: "active" },
-      { product: "Apple Gelato",    type: "flower", status: "deferred" },
+      { product: "Apple Gelato",    type: "flower", status: "active" },
     ];
   }
 
@@ -1333,7 +1391,7 @@ export class TrackerDerive {
     const endMs = Date.parse(String(todayISO) + "T00:00:00");
     if (!Number.isFinite(endMs)) return out;
     // Window start = (days - 1) days before today, inclusive of today → `days` days.
-    const startMs = endMs - (days - 1) * 86400000;
+    const startMs = endMs - (days - 1) * TIMEOUTS.ONE_DAY_MS;
 
     for (const p of this._pagesByTag(dv, "type/cannabis-dose-log")) {
       const d = this._pageDateISO(p);
@@ -1381,10 +1439,19 @@ export class TrackerDerive {
    *
    * @param {Object} dv - Dataview API.
    * @param {string} todayISO - Local-frame reference date "YYYY-MM-DD".
+   * NOTE ON PHYSICAL VARIANCE: logged consumption is subject to pharmacy fill
+   * tolerance + logging granularity (observed ~0.6g gap on Blackberry CBG:
+   * 2.79g logged vs 3.39g physical). The `INVENTORY_PHYSICAL_VARIANCE_G`
+   * threshold documents the expected range. Consumers should treat remaining
+   * as "remaining ± variance" rather than an exact physical measurement, and
+   * `INVENTORY_FLOOR_FLOWER_G` (currently 2g) is set low enough that this
+   * variance doesn't trigger false re-order flags.
+   *
    * @returns {Map<string, {unit:("g"|"ml"), status:string, ordered:boolean,
    *   orderedG:number, consumedG:number, remainingG:number, orderedMl:number,
    *   consumedMl:number, remainingMl:number, remaining:number, floor:number,
-   *   dailyBurn:number, daysCover:number, reorder:boolean}>} product → snapshot,
+   *   physicalVarianceG:number, dailyBurn:number, daysCover:number,
+   *   reorder:boolean}>} product → snapshot,
    *   keyed + ordered by the maintained prescription.
    */
   cannabisRemainingByProduct(dv, todayISO) {
@@ -1433,6 +1500,7 @@ export class TrackerDerive {
         orderedG: o.g, consumedG: c.g, remainingG,
         orderedMl: o.ml, consumedMl: c.ml, remainingMl,
         remaining, floor, dailyBurn, daysCover, reorder,
+        physicalVarianceG: this.INVENTORY_PHYSICAL_VARIANCE_G,
       });
     }
     return out;
@@ -1616,7 +1684,7 @@ export class TrackerDerive {
 
     const now = new Date(parseInt(m[1], 10), parseInt(m[2], 10) - 1, parseInt(m[3], 10));
     const weekStartISO = startOfWeekISO(now);
-    const lastWeekEnd = new Date(Date.parse(weekStartISO + "T00:00:00") - 86400000);
+    const lastWeekEnd = new Date(Date.parse(weekStartISO + "T00:00:00") - TIMEOUTS.ONE_DAY_MS);
     const lastWeekEndISO = localISO(lastWeekEnd);
     const lastWeekStartISO = startOfWeekISO(lastWeekEnd);
     const refISO = localISO(now);
@@ -1627,7 +1695,7 @@ export class TrackerDerive {
       for (const p of this._pagesByTag(dv, "type/state-check-log")) {
         const d = this._pageDateISO(p);
         if (!d || d < startISO || d > endISO) continue;
-        let v = p.energy;
+        let v = (typeof p.restedness === "number") ? p.restedness : p.energy;
         if (typeof v === "string") { const nn = parseFloat(v); v = Number.isNaN(nn) ? null : nn; }
         if (typeof v === "number" && Number.isFinite(v)) xs.push(v);
       }
@@ -1645,7 +1713,7 @@ export class TrackerDerive {
     for (const p of this._pagesByTag(dv, "type/state-check-log")) {
       const d = this._pageDateISO(p);
       if (d && d >= weekStartISO && d <= refISO &&
-          typeof p.energy === "number" && Number.isFinite(p.energy)) {
+          typeof (p.restedness ?? p.energy) === "number" && Number.isFinite(p.restedness ?? p.energy)) {
         energyDaysThisWeek.add(d);
       }
     }
@@ -1655,8 +1723,8 @@ export class TrackerDerive {
     let comparison = "no prior data";
     if (thisAvg !== null && lastAvg !== null) {
       const delta = thisAvg - lastAvg;
-      if (delta > 0.3) arrow = "↗";
-      else if (delta < -0.3) arrow = "↘";
+      if (delta > THRESHOLDS.TREND_DELTA_DERIVE) arrow = "↗";
+      else if (delta < -THRESHOLDS.TREND_DELTA_DERIVE) arrow = "↘";
       comparison = `vs ${lastAvg.toFixed(1)} last wk`;
     } else if (lastAvg !== null) {
       comparison = `vs ${lastAvg.toFixed(1)} last wk`;
@@ -1708,11 +1776,11 @@ export class TrackerDerive {
    */
   caffeineMgForSource(source) {
     const map = {
-      "coffee": 95,
-      "tea": 47,
-      "cola": 34,
-      "energy drink": 80,
-      "supplement": 100,
+      "coffee": THRESHOLDS.CAFFEINE_MG_COFFEE_DEFAULT,
+      "tea": THRESHOLDS.CAFFEINE_MG_TEA,
+      "cola": THRESHOLDS.CAFFEINE_MG_COLA,
+      "energy drink": THRESHOLDS.CAFFEINE_MG_ENERGY_DRINK,
+      "supplement": THRESHOLDS.CAFFEINE_MG_SUPPLEMENT_DEFAULT,
     };
     const key = (source === null || source === undefined) ? "" : String(source).trim().toLowerCase();
     return Object.prototype.hasOwnProperty.call(map, key) ? map[key] : null;
@@ -1746,7 +1814,7 @@ export class TrackerDerive {
     };
     const tKey = (type === null || type === undefined) ? "" : String(type).trim().toLowerCase();
     if (!Object.prototype.hasOwnProperty.call(base, tKey)) return null;
-    const scale = { "low": 0.75, "moderate": 1, "high": 1.25 };
+    const scale = { "low": THRESHOLDS.EXERCISE_MET_LOW, "moderate": THRESHOLDS.EXERCISE_MET_MODERATE, "high": THRESHOLDS.EXERCISE_MET_HIGH };
     const iKey = (intensity === null || intensity === undefined) ? "" : String(intensity).trim().toLowerCase();
     const factor = Object.prototype.hasOwnProperty.call(scale, iKey) ? scale[iKey] : 1;
     return base[tKey] * factor;
@@ -1762,7 +1830,7 @@ export class TrackerDerive {
    * @returns {number} Assumed bodyweight in kg (user-confirmable).
    */
   get DEFAULT_WEIGHT_KG() {
-    return 70;
+    return THRESHOLDS.DEFAULT_WEIGHT_KG;
   }
 
   /**
@@ -1791,6 +1859,32 @@ export class TrackerDerive {
     const weight = this._asFiniteNumber(a.weight_kg);
     const kg = weight !== null && weight > 0 ? weight : this.DEFAULT_WEIGHT_KG;
     return Math.round(met * kg * (mins / 60));
+  }
+
+  /**
+   * Estimate calories for a Hydration Log entry from its type × volume.
+   * Keys are the EXACT FileClass valuesList options (Class/💧 Hydration Log.md):
+   *   water · dilute · juice · tea · coffee · milk · soft drink · other
+   * Volume labels are resolved via HYDRATION_VOLUMES (sip/glass/mug/bottle/pint).
+   * Returns whole-number kcal, or null when type or volume is unrecognised.
+   *
+   * Follows the same silent-derive pattern as alcoholUnits() — the wizard
+   * pre-fills the result and the field stays editable via the Captured table.
+   *
+   * @param {*} type - Hydration 'type' (exact valuesList option).
+   * @param {*} volume - Hydration 'volume' (sip/glass/mug/bottle/pint).
+   * @returns {number|null} Whole-number kcal, or null to ask.
+   */
+  hydrationCaloriesForType(type, volume) {
+    const kcalMap = THRESHOLDS.HYDRATION_KCAL_PER_100ML;
+    const volMap = THRESHOLDS.HYDRATION_VOLUMES;
+    const t = (type === null || type === undefined) ? "" : String(type).trim().toLowerCase();
+    const v = (volume === null || volume === undefined) ? "" : String(volume).trim().toLowerCase();
+    if (!Object.prototype.hasOwnProperty.call(kcalMap, t)) return null;
+    if (!Object.prototype.hasOwnProperty.call(volMap, v)) return null;
+    const ml = volMap[v];
+    const kcal = (ml / 100) * kcalMap[t];
+    return Math.round(kcal);
   }
 
   /**

@@ -1,4 +1,6 @@
 // @ts-check
+import { TIMEOUTS } from "../constants/timeouts.js";
+
 /**
  * TrackerDates — shared date / value parsing helpers.
  *
@@ -37,7 +39,7 @@ class TrackerDates {
 
   // YYYY-MM-DD for n days before today (n=0 → today, n=7 → a week ago).
   daysAgoISO(n) {
-    return this._localISO(new Date(Date.now() - n * 86400000));
+    return this._localISO(new Date(Date.now() - n * TIMEOUTS.ONE_DAY_MS));
   }
 
   // Extract YYYY-MM-DD from a Dataview page. Tries:
@@ -128,7 +130,7 @@ class TrackerDates {
     const baseMs = Date.parse(end + "T00:00:00");
     const out = [];
     for (let i = n - 1; i >= 0; i--) {
-      out.push(this._localISO(new Date(baseMs - i * 86400000)));
+      out.push(this._localISO(new Date(baseMs - i * TIMEOUTS.ONE_DAY_MS)));
     }
     return out;
   }
@@ -154,10 +156,10 @@ class TrackerDates {
     if (!daysSet || typeof daysSet.has !== "function" || !daysSet.size) return 0;
     let count = 0;
     let cursorMs = Date.parse(todayISO + "T00:00:00");
-    if (!daysSet.has(this._localISO(new Date(cursorMs)))) cursorMs -= 86400000;
+    if (!daysSet.has(this._localISO(new Date(cursorMs)))) cursorMs -= TIMEOUTS.ONE_DAY_MS;
     while (daysSet.has(this._localISO(new Date(cursorMs)))) {
       count++;
-      cursorMs -= 86400000;
+      cursorMs -= TIMEOUTS.ONE_DAY_MS;
     }
     return count;
   }
@@ -169,7 +171,7 @@ class TrackerDates {
     const has = (daysSet && typeof daysSet.has === "function")
       ? (iso) => daysSet.has(iso) : () => false;
     for (let i = 6; i >= 0; i--) {
-      out.push(has(this._localISO(new Date(baseMs - i * 86400000))) ? "●" : "○");
+      out.push(has(this._localISO(new Date(baseMs - i * TIMEOUTS.ONE_DAY_MS))) ? "●" : "○");
     }
     return out.join("");
   }
@@ -288,7 +290,7 @@ class TrackerDates {
     const todayMs = Date.parse(this.todayISO() + "T00:00:00");
     const latestMs = Date.parse(latestISO + "T00:00:00");
     if (!Number.isFinite(todayMs) || !Number.isFinite(latestMs)) return { days: null };
-    return { days: Math.round((todayMs - latestMs) / 86400000) };
+    return { days: Math.round((todayMs - latestMs) / TIMEOUTS.ONE_DAY_MS) };
   }
 
   /**

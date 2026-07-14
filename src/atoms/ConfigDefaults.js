@@ -86,7 +86,7 @@ export const ConfigDefaults = {
     folder: "1. Projects/Personal Development/Trackers/Health/Sleep",
     label: "Sleep",
     icon: "💤",
-    required: ["energy"],
+    required: ["restedness"],
   },
   // type/daily-energy RETIRED (May 2026): its unique mood/focus fields moved
   // to the 📊 State Check; energy + basics were already covered there. The
@@ -113,6 +113,78 @@ export const ConfigDefaults = {
     // other log. The spine — domain + valence (strength/strain) — is the
     // required-for-complete pair; everything else is optional.
     required: ["domain", "valence"],
+  },
+  "type/state-check-log": {
+    folder: "1. Projects/Personal Development/Trackers/Health/State Checks",
+    label: "State Check",
+    icon: "📊",
+    required: [],
+  },
+  "type/morning-routine": {
+    folder: "1. Projects/Personal Development/Trackers/Self Care/Morning Routine",
+    label: "Morning Routine",
+    icon: "🌞",
+    required: [],
+  },
+  "type/energy-restoration": {
+    folder: "1. Projects/Personal Development/Trackers/Energy/Restoration",
+    label: "Energy Restoration",
+    icon: "🔋",
+    required: [],
+  },
+  "type/night-routine": {
+    folder: "1. Projects/Personal Development/Trackers/Self Care/Evening",
+    label: "Wind-Down",
+    icon: "🌙",
+    required: [],
+  },
+  "type/mental-floss": {
+    folder: "1. Projects/Personal Development/Trackers/Self Care/Mental Floss",
+    label: "Mental Floss",
+    icon: "🧹",
+    required: [],
+  },
+  "type/self-care": {
+    folder: "1. Projects/Personal Development/Trackers/Health/Calories",
+    label: "Self-Care",
+    icon: "🌱",
+    required: [],
+  },
+  "type/calorie-tracker": {
+    folder: "1. Projects/Personal Development/Trackers/Health/Calories",
+    label: "Daily Burn",
+    icon: "🔥",
+    required: [],
+  },
+  "type/quick-log": {
+    folder: "1. Projects/Personal Development/Trackers/Quick Regulation",
+    label: "Regulation",
+    icon: "🧠",
+    required: ["intensity_before", "intensity_after", "intervention"],
+  },
+  "self-care/panic": {
+    folder: "1. Projects/Personal Development/Trackers/Experiments",
+    label: "Panic Debrief",
+    icon: "🚨",
+    required: ["peak_intensity", "recovery_state"],
+  },
+  "type/financial-action": {
+    folder: "1. Projects/Financial Stability Strategy/Trackers",
+    label: "Financial Action",
+    icon: "💼",
+    required: ["action_id", "stream", "phase", "status"],
+  },
+  "type/revenue-pipeline": {
+    folder: "1. Projects/Financial Stability Strategy/Trackers",
+    label: "Revenue Pipeline",
+    icon: "📈",
+    required: ["engagement_name", "stream", "stage"],
+  },
+  "type/financial-review": {
+    folder: "1. Projects/Financial Stability Strategy/Trackers",
+    label: "Weekly Review",
+    icon: "📋",
+    required: ["week_of", "review_complete"],
   },
 };
 

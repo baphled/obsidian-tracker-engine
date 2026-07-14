@@ -13,12 +13,13 @@
  */
 
 import { TrackerDates } from './TrackerDates.js';
+import { TIMEOUTS } from "../constants/timeouts.js";
 const _td = new TrackerDates();
 
 class TrackerCorrelations {
   // The local calendar date `delta` days after `dateISO` (YYYY-MM-DD).
   _shiftISO(dateISO, delta) {
-    const ms = Date.parse(dateISO + "T00:00:00") + delta * 86400000;
+    const ms = Date.parse(dateISO + "T00:00:00") + delta * TIMEOUTS.ONE_DAY_MS;
     const d = new Date(ms);
     const y = d.getFullYear();
     const m = String(d.getMonth() + 1).padStart(2, "0");
@@ -63,7 +64,7 @@ class TrackerCorrelations {
         result.set(d, {
           hours: typeof p.hours_slept === "number" ? p.hours_slept : null,
           energy: typeof p.energy === "number" ? p.energy : null,
-          mood: typeof p.mood === "string" ? p.mood : null,
+          mood: typeof p.sleep_mood === "string" ? p.sleep_mood : (typeof p.mood === "string" ? p.mood : null), // backcompat
           quality: typeof p.quality === "string" ? p.quality : null
         });
       }

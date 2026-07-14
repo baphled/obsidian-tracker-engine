@@ -64,6 +64,7 @@ export { WidgetPreset } from './widgets/WidgetPreset.js';
 export { IncompleteLogsWidget } from './widgets/IncompleteLogsWidget.js';
 export { ToLogCompleteWidget } from './widgets/ToLogCompleteWidget.js';
 export { DayOverviewWidget } from './widgets/DayOverviewWidget.js';
+export { TimelineWidget } from './widgets/TimelineWidget.js';
 export { TodayBoardWidget } from './widgets/TodayBoardWidget.js';
 export { WeeklyBoardWidget } from './widgets/WeeklyBoardWidget.js';
 export { ForecastWidget } from './widgets/ForecastWidget.js';
@@ -74,12 +75,17 @@ export { CapacityReadWidget } from './widgets/CapacityReadWidget.js';
 export { SleepCannabisCorrelationWidget } from './widgets/SleepCannabisCorrelationWidget.js';
 export { AuDHDLeverageWidget } from './widgets/AuDHDLeverageWidget.js';
 export { QuickCaptureWidget } from './widgets/QuickCaptureWidget.js';
-export { WeeklyLogsWidget } from './widgets/WeeklyLogsWidget.js';
 export { DailyLogsWidget } from './widgets/DailyLogsWidget.js';
+export { RecentDosesWidget } from './widgets/RecentDosesWidget.js';
+export { PhaseChecklistWidget } from './widgets/PhaseChecklistWidget.js';
+export { InventoryWidget } from './widgets/InventoryWidget.js';
 
 // ─── Analytics ──────────────────────────────────────────────────────────
 export { WeeklyReview } from './analytics/WeeklyReview.js';
 export { TrackerCapacity } from './analytics/TrackerCapacity.js';
+
+// ─── i18n ─────────────────────────────────────────────────────────────────
+export { LocalisationAdapter } from './i18n/index.js';
 
 // ─── Templater Helpers ───────────────────────────────────────────
 export { orBlank, pickOrBlank } from './templater/helpers/null-coalesce.js';
@@ -97,6 +103,18 @@ export { SensationLoop } from './templater/wizards/state-check/sensation-loop.js
 export { RecentDosePicker } from './templater/wizards/state-check/recent-dose-picker.js';
 export { StateCheckWizard } from './templater/wizards/state-check/multi-mode.js';
 export { DerivedPrompt } from './templater/wizards/shared/derived-prompt.js';
+
+// ─── Entry Capture ──────────────────────────────────────────────────────
+export { FormRenderer } from './plugin/capture/FormRenderer.js';
+export { EntryWriter } from './plugin/capture/EntryWriter.js';
+export { createStore } from './plugin/capture/reactive.js';
+export { createSelect } from './plugin/capture/fields/selectField.js';
+export { createNumber } from './plugin/capture/fields/numberField.js';
+export { createText } from './plugin/capture/fields/textField.js';
+export { createBoolean } from './plugin/capture/fields/booleanField.js';
+export { attachOverrides } from './plugin/capture/OverrideBridge.js';
+export { buildTrackerTypeList, createTrackerTypePicker, fileClassNameForTag, tagForFileClassName } from './plugin/capture/TrackerTypePicker.js';
+export { RecentEntriesQuery } from './plugin/capture/RecentEntriesQuery.js';
 
 // ─── Engine Init ─────────────────────────────────────────────────────────
 export { EngineInit } from './EngineInit.js';

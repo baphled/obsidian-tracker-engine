@@ -29,6 +29,7 @@ import { ConfigStore } from './components/ConfigStore.js';
 import { TrackerSchema } from './atoms/TrackerSchema.js';
 import { TrackerDates } from './atoms/TrackerDates.js';
 import { WidgetPreset } from './widgets/WidgetPreset.js';
+import { LocalisationAdapter } from './i18n/index.js';
 import { FileClassReader } from './components/FileClassReader.js';
 import { TrackerQueries } from './components/TrackerQueries.js';
 import { TrackerModals } from './components/TrackerModals.js';
@@ -46,6 +47,7 @@ export const EngineInit = {
    * @param {string} [opts.settingsPath]  --  vault path for settings note (default: "_config/tracker-settings.md")
    * @param {Object} [opts.overrides]  --  optional config overrides for TrackerSchema
    * @returns {Promise<{
+   *   i18n: Object,
    *   dashboard: Object,
    *   configStore: Object,
    *   settingsStore: Object,
@@ -65,7 +67,11 @@ export const EngineInit = {
     // 1. Create adapters  --  each gracefully handles missing Obsidian globals.
     const fsAdapter = new FileSystemAdapter();
     const dvAdapter = new DataviewAdapter(dv);
-    const obsAdapter = new ObsidianAdapter();
+    // i18n singleton — shared by all adapters that need localised messages.
+    const i18n = new LocalisationAdapter({ locale: 'en' });
+    await i18n.init();
+
+    const obsAdapter = new ObsidianAdapter({ i18n });
 
     // 2. Initialise the settings store (reads the settings note frontmatter).
     const settingsStore = new SettingsStore({
@@ -108,7 +114,7 @@ export const EngineInit = {
     const fieldRenderer = new TrackerFieldRenderer({ fileClassReader: reader });
 
     // 11. Captured table component (frontmatter writes + notifications).
-    const capturedTable = new CapturedTableComponent({ fsAdapter, obsAdapter });
+    const capturedTable = new CapturedTableComponent({ fsAdapter, obsAdapter, i18n });
 
     // 12. Tracker view (single-entry captured table rendering).
     const view = new TrackerView({
@@ -130,9 +136,11 @@ export const EngineInit = {
       settingsStore,
       fsAdapter,
       obsAdapter,
+      i18n,
     });
 
     return {
+      i18n,
       dashboard,
       configStore,
       settingsStore,

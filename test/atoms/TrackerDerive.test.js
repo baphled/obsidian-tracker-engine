@@ -1,6 +1,7 @@
 // @ts-check
 import { describe, it, expect, vi } from 'vitest';
 import { TrackerDerive } from '../../src/atoms/TrackerDerive.js';
+import { normalizeSessionRole, normalizeDoseIntent, isLoadBearingIntent } from '../../src/atoms/TrackerDerive.js';
 
 /**
  * Create a minimal Dataview mock.
@@ -79,6 +80,22 @@ describe('TrackerDerive', () => {
 
   it('cannabisCapContribution returns 0 for re-vape', () => {
     expect(td.cannabisCapContribution({ route: 'flower', amount_g: 0.3, session_role: 're-vape' })).toBe(0);
+  });
+
+  it('cannabisCapContribution returns 0 for top-up regardless of amount_g', () => {
+    // The fresh entry for this session is the single source of truth for the
+    // gram load; counting the top-up would double-count.
+    expect(td.cannabisCapContribution({ route: 'flower', amount_g: 0.3, session_role: 'top-up' })).toBe(0);
+  });
+
+  it('cannabisCapContribution returns amount_g unchanged for fresh role', () => {
+    expect(td.cannabisCapContribution({ route: 'flower', amount_g: 0.3, session_role: 'fresh' })).toBe(0.3);
+  });
+
+  it('cannabisCapContribution returns amount_g for pre-migration entry (no session_role)', () => {
+    // Backward-compat: entries without session_role must behave exactly as the
+    // pre-migration inline sum did.
+    expect(td.cannabisCapContribution({ route: 'flower', amount_g: 0.3 })).toBe(0.3);
   });
 
   it('hydrationVolumeMlMap returns volume mappings', () => {
@@ -326,6 +343,26 @@ it('exerciseCaloriesBurned returns null when type/duration missing', () => {
   expect(td.exerciseCaloriesBurned({ type: 'run' })).toBeNull();
 });
 
+// ---- hydrationCaloriesForType ------------------------------------------------
+
+it('hydrationCaloriesForType estimates kcal for known type x volume', () => {
+  expect(td.hydrationCaloriesForType('water', 'glass')).toBe(0);
+  expect(td.hydrationCaloriesForType('water', 'bottle')).toBe(0);
+  expect(td.hydrationCaloriesForType('juice', 'glass')).toBe(113);   // 250ml * 45/100
+  expect(td.hydrationCaloriesForType('milk', 'mug')).toBe(150);      // 300ml * 50/100
+  expect(td.hydrationCaloriesForType('soft drink', 'bottle')).toBe(200); // 500ml * 40/100
+  expect(td.hydrationCaloriesForType('dilute', 'glass')).toBe(5);    // 250ml * 2/100
+  expect(td.hydrationCaloriesForType('tea', 'glass')).toBe(3);       // 250ml * 1/100 rounded
+});
+
+it('hydrationCaloriesForType returns null for unknown type or volume', () => {
+  expect(td.hydrationCaloriesForType('other', 'glass')).toBeNull();
+  expect(td.hydrationCaloriesForType('beer', 'glass')).toBeNull();
+  expect(td.hydrationCaloriesForType('water', 'keg')).toBeNull();
+  expect(td.hydrationCaloriesForType(null, 'glass')).toBeNull();
+  expect(td.hydrationCaloriesForType('water', null)).toBeNull();
+});
+
 // ---- _asFiniteNumber ---------------------------------------------------------
 
 it('_asFiniteNumber coerces values to finite number or null', () => {
@@ -493,6 +530,82 @@ it('weeklyEnergyTrend returns trend direction with prior data', () => {
   expect(typeof result.arrow).toBe('string');
   expect(['\u2197', '\u2198', '\u2192']).toContain(result.arrow);
   expect(result.comparison).toContain('last wk');
+});
+
+// ── normalizeSessionRole ─────────────────────────────────────────────────────
+
+describe('normalizeSessionRole', () => {
+  it('normalises a canonical lowercase value unchanged', () => {
+    expect(normalizeSessionRole('fresh')).toBe('fresh');
+  });
+
+  it('normalises case-insensitively ("Top-Up" → "top-up")', () => {
+    expect(normalizeSessionRole('Top-Up')).toBe('top-up');
+  });
+
+  it('returns "" for null', () => {
+    expect(normalizeSessionRole(null)).toBe('');
+  });
+
+  it('returns "" for an unrecognised value', () => {
+    expect(normalizeSessionRole('unknown')).toBe('');
+  });
+});
+
+// ── normalizeDoseIntent (Chunk B) ────────────────────────────────────────────
+
+describe('normalizeDoseIntent', () => {
+  it('normalises a canonical lowercase value unchanged ("restorative")', () => {
+    expect(normalizeDoseIntent('restorative')).toBe('restorative');
+  });
+
+  it('normalises case-insensitively ("Maintenance" → "maintenance")', () => {
+    expect(normalizeDoseIntent('Maintenance')).toBe('maintenance');
+  });
+
+  it('normalises "acute" unchanged', () => {
+    expect(normalizeDoseIntent('acute')).toBe('acute');
+  });
+
+  it('normalises "exploratory" unchanged', () => {
+    expect(normalizeDoseIntent('exploratory')).toBe('exploratory');
+  });
+
+  it('returns "" for null', () => {
+    expect(normalizeDoseIntent(null)).toBe('');
+  });
+
+  it('returns "" for an unrecognised value', () => {
+    expect(normalizeDoseIntent('unknown_value')).toBe('');
+  });
+});
+
+// ── isLoadBearingIntent (Chunk B) ────────────────────────────────────────────
+
+describe('isLoadBearingIntent', () => {
+  it('returns false for "maintenance" (diagnostic, no load)', () => {
+    expect(isLoadBearingIntent('maintenance')).toBe(false);
+  });
+
+  it('returns false for "restorative" (diagnostic, no load)', () => {
+    expect(isLoadBearingIntent('restorative')).toBe(false);
+  });
+
+  it('returns true for "acute" (full load)', () => {
+    expect(isLoadBearingIntent('acute')).toBe(true);
+  });
+
+  it('returns true for "exploratory" (full load)', () => {
+    expect(isLoadBearingIntent('exploratory')).toBe(true);
+  });
+
+  it('returns true for "" (unset / pre-migration conservative default)', () => {
+    expect(isLoadBearingIntent('')).toBe(true);
+  });
+
+  it('returns true for null (conservative default)', () => {
+    expect(isLoadBearingIntent(null)).toBe(true);
+  });
 });
 
 });

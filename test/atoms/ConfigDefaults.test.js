@@ -18,9 +18,19 @@ describe('ConfigDefaults', () => {
     }
   });
 
-  it('all folders start with the base path', () => {
+  it('all folders start with the base path or a known project path', () => {
+    // Health/personal trackers live under TRACKER_BASE_PATH.
+    // Domain-specific trackers (e.g. financial) may live under their own
+    // project directory — they still follow the 1. Projects/ convention.
+    const ALLOWED_PREFIXES = [
+      TRACKER_BASE_PATH,
+      '1. Projects/Financial Stability Strategy',
+    ];
     for (const cfg of Object.values(ConfigDefaults)) {
-      expect(cfg.folder).toContain(TRACKER_BASE_PATH);
+      const startsWithAllowed = ALLOWED_PREFIXES.some((prefix) =>
+        cfg.folder.startsWith(prefix)
+      );
+      expect(startsWithAllowed).toBe(true);
     }
   });
 

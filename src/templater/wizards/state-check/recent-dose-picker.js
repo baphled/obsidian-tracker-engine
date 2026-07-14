@@ -13,6 +13,8 @@
  * is injected.
  */
 
+import { TAGS } from "../../../constants/tags.js";
+
 /**
  * Returns empty string when value is null or undefined.
  * @param {*} v
@@ -38,7 +40,7 @@ export class RecentDosePicker {
   DOSE_FOLDER = '1. Projects/Personal Development/Trackers/Health/Cannabis/';
 
   /** @readonly */
-  DOSE_TAG = '#type/cannabis-dose-log';
+  DOSE_TAG = TAGS.CANNABIS;
 
   /** @readonly */
   DOSE_NONE = '(none — no linked dose)';
@@ -81,11 +83,11 @@ export class RecentDosePicker {
    * 4. Slice to MAX_DOSES (10)
    * 5. Return [] on any error (never throws)
    *
-   * @returns {Array<{label: string, dayISO: string, doseTime: string, product: string}>}
+   * @returns {Array<{label: string, dayISO: string, doseTime: string, product: string, device: string}>}
    */
   recentDoses() {
     try {
-      /** @type {Array<{iso: string, time: string, product: string}>} */
+      /** @type {Array<{iso: string, time: string, product: string, device: string}>} */
       let rows = [];
 
       if (this._dataviewApi) {
@@ -98,6 +100,8 @@ export class RecentDosePicker {
             iso: iso || '',
             time: p.dose_time ? String(p.dose_time) : '',
             product: p.product ? String(p.product) : '',
+            sessionRole: p.session_role ? String(p.session_role) : '',
+            device: p.device ? String(p.device) : '',
           };
         });
       } else if (this._vault) {
@@ -109,6 +113,8 @@ export class RecentDosePicker {
             iso,
             time: hhmm.length ? `${hhmm[1]}:${hhmm[2]}` : '',
             product: '',
+            sessionRole: '',
+            device: '',
           };
         });
       }
@@ -128,6 +134,7 @@ export class RecentDosePicker {
         dayISO: r.iso,
         doseTime: r.time,
         product: r.product,
+        device: r.device || '',
       }));
     } catch (_err) {
       return [];

@@ -55,6 +55,15 @@ const CRAFT_TEMPS = ['175°C', '195°C', '205°C', '220°C'];
 
 const CRAFTY_TEMPS = ['180°C — basic', '195°C — booster', '210°C — super-boost'];
 
+const DOSE_INTENTS = ['restorative', 'maintenance', 'acute', 'exploratory'];
+
+const DOSE_INTENT_LABELS = [
+  '🟢 Restorative — correcting a deficit',
+  '🔵 Maintenance — scheduled baseline',
+  '🔴 Acute — handling an episode',
+  '🟡 Exploratory — titrating / dialling in',
+];
+
 const PUCK_DEFAULT_G = {
   'PAX Mini': 0.15,
 };
@@ -221,6 +230,22 @@ export class CannabisCascade {
   async pickProduct(suggester) {
     const opts = this.products;
     const value = await suggester(opts, opts, 'Product?');
+    return orBlank(value);
+  }
+
+  /**
+   * Dose intent suggester — classifies the dose's purpose for capacity analysis.
+   * Nullable: returns "" when cancelled/skipped (field unset = pre-migration
+   * conservative default, treated as load-bearing by the capacity read).
+   * @param {Function} suggester — async (items, displayItems, prompt) => value
+   * @returns {Promise<string>}
+   */
+  async pickDoseIntent(suggester) {
+    const value = await suggester(
+      DOSE_INTENTS,
+      DOSE_INTENT_LABELS,
+      'Dose intent? (skip if unsure)',
+    );
     return orBlank(value);
   }
 

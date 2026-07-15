@@ -64,6 +64,16 @@ function formatTimestamp(date) {
 }
 
 /**
+ * Format a Date as `YYYY-MM-DD` (local time).
+ *
+ * @param {Date} date
+ * @returns {string}
+ */
+function formatDate(date) {
+  return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`;
+}
+
+/**
  * Format a Date as ISO `YYYY-MM-DDTHH:mm` (local time, no seconds/timezone).
  *
  * @param {Date} date
@@ -248,11 +258,25 @@ export class EntryWriter {
    * Resolve the filename for a new entry.
    *
    * @param {string} titlePrefix
-   * @param {Date} [now]
+   * @param {string} suffix
    * @returns {string}
    */
-  _filename(titlePrefix, now = new Date()) {
-    return `${titlePrefix} - ${formatTimestamp(now)}.md`;
+  _filename(titlePrefix, suffix) {
+    return `${titlePrefix} - ${suffix}.md`;
+  }
+
+  /**
+   * Resolve the title/alias/filename suffix from template policy.
+   *
+   * @param {Object} template
+   * @param {Date} effectiveNow
+   * @returns {string}
+   * @private
+   */
+  _titleSuffix(template, effectiveNow) {
+    return template.filenameMode === 'date'
+      ? formatDate(effectiveNow)
+      : formatTimestamp(effectiveNow);
   }
 
   /**
@@ -363,10 +387,10 @@ export class EntryWriter {
       ? String(userFields[template.timeField])
       : null;
     const effectiveNow = userTime ? combineDateAndTime(now, userTime) : now;
-    const timestamp = formatTimestamp(effectiveNow);
+    const titleSuffix = this._titleSuffix(template, effectiveNow);
     const isoNow = formatISO(effectiveNow);
     const timeValue = userTime || formatTime(now);
-    const title = `${template.titlePrefix} - ${timestamp}`;
+    const title = `${template.titlePrefix} - ${titleSuffix}`;
 
     // 4. Derive placeholders: from reader schema when available, else template fallback
     const structural = new Set(template.structuralFields);
@@ -395,7 +419,7 @@ export class EntryWriter {
     const content = `---\n${yamlLines}\n---\n${bodyContent}`;
 
     // 8. Write file
-    const filename = this._filename(template.titlePrefix, effectiveNow);
+    const filename = this._filename(template.titlePrefix, titleSuffix);
     const path = folder ? `${folder}/${filename}` : filename;
 
     const file = await this._fs.create(path, content);

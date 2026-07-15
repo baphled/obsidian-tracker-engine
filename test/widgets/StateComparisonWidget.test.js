@@ -3,6 +3,24 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { StateComparisonWidget } from '../../src/widgets/StateComparisonWidget.js';
 import { MockDataviewAdapter } from '../mocks/MockDataviewAdapter.js';
 
+// Dynamic date helpers — the widget builds dayList from new Date() (system clock),
+// so test mock data must use dates within the last 14 days (widget's default window).
+function _localISO(dt) {
+  const y = dt.getFullYear();
+  const m = String(dt.getMonth() + 1).padStart(2, '0');
+  const day = String(dt.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+function _daysAgo(n) {
+  const d = new Date();
+  d.setHours(0, 0, 0, 0);
+  d.setDate(d.getDate() - n);
+  return _localISO(d);
+}
+const _d0 = _daysAgo(0); // today
+const _d1 = _daysAgo(1); // yesterday
+const _d2 = _daysAgo(2); // 2 days ago
+
 /**
  * Build a mock dates object.
  */
@@ -92,41 +110,41 @@ describe('StateComparisonWidget', () => {
       queries.safePagesByTag = (dv, tag) => {
         if (tag === '#type/state-check-log') {
           return [
-            { file: { day: { toISODate: () => '2026-06-20' } }, state: '3 - calm' },
-            { file: { day: { toISODate: () => '2026-06-21' } }, state: '2 - anxious' },
-            { file: { day: { toISODate: () => '2026-06-22' } }, state: '4 - good' },
+            { file: { day: { toISODate: () => _d0 } }, state: '3 - calm' },
+            { file: { day: { toISODate: () => _d1 } }, state: '2 - anxious' },
+            { file: { day: { toISODate: () => _d2 } }, state: '4 - good' },
           ];
         }
         return [];
       };
       derive.inferDailyState = () => new Map([
-        ['2026-06-20', { score: 3, label: 'moderate', signals: ['regulation-low'] }],
-        ['2026-06-21', { score: 2, label: 'low', signals: ['sleep-short'] }],
-        ['2026-06-22', { score: 4, label: 'good', signals: [] }],
+        [_d0, { score: 3, label: 'moderate', signals: ['regulation-low'] }],
+        [_d1, { score: 2, label: 'low', signals: ['sleep-short'] }],
+        [_d2, { score: 4, label: 'good', signals: [] }],
       ]);
 
       await widget.render(dv, container, { days: 14 });
 
       const table = container.querySelector('table');
       expect(table).not.toBeNull();
-      expect(container.textContent).toContain('2026-06-20');
-      expect(container.textContent).toContain('2026-06-21');
-      expect(container.textContent).toContain('2026-06-22');
+      expect(container.textContent).toContain(_d0);
+      expect(container.textContent).toContain(_d1);
+      expect(container.textContent).toContain(_d2);
     });
 
     it('shows agreement summary when both exist', async () => {
       queries.safePagesByTag = (dv, tag) => {
         if (tag === '#type/state-check-log') {
           return [
-            { file: { day: { toISODate: () => '2026-06-20' } }, state: '3 - calm' },
-            { file: { day: { toISODate: () => '2026-06-21' } }, state: '2 - anxious' },
+            { file: { day: { toISODate: () => _d1 } }, state: '3 - calm' },
+            { file: { day: { toISODate: () => _d2 } }, state: '2 - anxious' },
           ];
         }
         return [];
       };
       derive.inferDailyState = () => new Map([
-        ['2026-06-20', { score: 3, label: 'moderate', signals: [] }],
-        ['2026-06-21', { score: 4, label: 'good', signals: [] }],
+        [_d1, { score: 3, label: 'moderate', signals: [] }],
+        [_d2, { score: 4, label: 'good', signals: [] }],
       ]);
 
       await widget.render(dv, container, { days: 14 });
@@ -138,7 +156,7 @@ describe('StateComparisonWidget', () => {
       queries.safePagesByTag = (dv, tag) => {
         if (tag === '#type/state-check-log') {
           return [
-            { file: { day: { toISODate: () => '2026-06-20' } }, state: '3 - calm' },
+            { file: { day: { toISODate: () => _d1 } }, state: '3 - calm' },
           ];
         }
         return [];
@@ -156,13 +174,13 @@ describe('StateComparisonWidget', () => {
       queries.safePagesByTag = (dv, tag) => {
         if (tag === '#type/state-check-log') {
           return [
-            { file: { day: { toISODate: () => '2026-06-20' } }, state: '1 - terrible' },
+            { file: { day: { toISODate: () => _d1 } }, state: '1 - terrible' },
           ];
         }
         return [];
       };
       derive.inferDailyState = () => new Map([
-        ['2026-06-20', { score: 4, label: 'good', signals: [] }],
+        [_d1, { score: 4, label: 'good', signals: [] }],
       ]);
 
       await widget.render(dv, container, { days: 14 });
@@ -176,13 +194,13 @@ describe('StateComparisonWidget', () => {
       queries.safePagesByTag = (dv, tag) => {
         if (tag === '#type/state-check-log') {
           return [
-            { file: { day: { toISODate: () => '2026-06-20' } }, state: '3 - calm' },
+            { file: { day: { toISODate: () => _d1 } }, state: '3 - calm' },
           ];
         }
         return [];
       };
       derive.inferDailyState = () => new Map([
-        ['2026-06-20', { score: 3, label: 'moderate', signals: ['regulation-panic'] }],
+        [_d1, { score: 3, label: 'moderate', signals: ['regulation-panic'] }],
       ]);
 
       await widget.render(dv, container, { days: 14 });
@@ -196,15 +214,15 @@ describe('StateComparisonWidget', () => {
       queries.safePagesByTag = (dv, tag) => {
         if (tag === '#type/state-check-log') {
           return [
-            { file: { day: { toISODate: () => '2026-06-20' } }, state: '2 - anxious' },
-            { file: { day: { toISODate: () => '2026-06-21' } }, state: '2 - anxious' },
+            { file: { day: { toISODate: () => _d1 } }, state: '2 - anxious' },
+            { file: { day: { toISODate: () => _d2 } }, state: '2 - anxious' },
           ];
         }
         return [];
       };
       derive.inferDailyState = () => new Map([
-        ['2026-06-20', { score: 4, label: 'good', signals: ['regulation-panic', 'regulation-overwhelm'] }],
-        ['2026-06-21', { score: 4, label: 'good', signals: ['regulation-panic'] }],
+        [_d1, { score: 4, label: 'good', signals: ['regulation-panic', 'regulation-overwhelm'] }],
+        [_d2, { score: 4, label: 'good', signals: ['regulation-panic'] }],
       ]);
 
       await widget.render(dv, container, { days: 14 });
@@ -216,15 +234,15 @@ describe('StateComparisonWidget', () => {
       queries.safePagesByTag = (dv, tag) => {
         if (tag === '#type/state-check-log') {
           return [
-            { file: { day: { toISODate: () => '2026-06-20' } }, state: '3 - calm' },
-            { file: { day: { toISODate: () => '2026-06-21' } }, state: '4 - good' },
+            { file: { day: { toISODate: () => _d1 } }, state: '3 - calm' },
+            { file: { day: { toISODate: () => _d2 } }, state: '4 - good' },
           ];
         }
         return [];
       };
       derive.inferDailyState = () => new Map([
-        ['2026-06-20', { score: 3, label: 'moderate', signals: [] }],
-        ['2026-06-21', { score: 4, label: 'good', signals: [] }],
+        [_d1, { score: 3, label: 'moderate', signals: [] }],
+        [_d2, { score: 4, label: 'good', signals: [] }],
       ]);
 
       await widget.render(dv, container, { days: 14 });
@@ -237,15 +255,15 @@ describe('StateComparisonWidget', () => {
       queries.safePagesByTag = (dv, tag) => {
         if (tag === '#type/state-check-log') {
           return [
-            { file: { day: { toISODate: () => '2026-06-20' } }, state: '1 - terrible' },
-            { file: { day: { toISODate: () => '2026-06-21' } }, state: '5 - great' },
+            { file: { day: { toISODate: () => _d1 } }, state: '1 - terrible' },
+            { file: { day: { toISODate: () => _d2 } }, state: '5 - great' },
           ];
         }
         return [];
       };
       derive.inferDailyState = () => new Map([
-        ['2026-06-20', { score: 4, label: 'good', signals: [] }],
-        ['2026-06-21', { score: 2, label: 'low', signals: [] }],
+        [_d1, { score: 4, label: 'good', signals: [] }],
+        [_d2, { score: 2, label: 'low', signals: [] }],
       ]);
 
       await widget.render(dv, container, { days: 14 });
@@ -257,13 +275,13 @@ describe('StateComparisonWidget', () => {
       queries.safePagesByTag = (dv, tag) => {
         if (tag === '#type/state-check-log') {
           return [
-            { file: { day: { toISODate: () => '2026-06-20' } }, state: '3 - calm' },
+            { file: { day: { toISODate: () => _d1 } }, state: '3 - calm' },
           ];
         }
         return [];
       };
       derive.inferDailyState = () => new Map([
-        ['2026-06-20', { score: 3, label: 'moderate', signals: [] }],
+        [_d1, { score: 3, label: 'moderate', signals: [] }],
       ]);
 
       await widget.render(dv, container, { days: 14 });
@@ -287,7 +305,7 @@ describe('StateComparisonWidget', () => {
       queries.safePagesByTag = (dv, tag) => {
         if (tag === '#type/state-check-log') {
           return [
-            { file: { day: { toISODate: () => '2026-06-20' } }, state: '3 - calm' },
+            { file: { day: { toISODate: () => _d1 } }, state: '3 - calm' },
           ];
         }
         return [];
@@ -304,13 +322,13 @@ describe('StateComparisonWidget', () => {
       queries.safePagesByTag = (dv, tag) => {
         if (tag === '#type/state-check-log') {
           return [
-            { file: { day: { toISODate: () => '2026-06-20' } }, state: '3 - calm' },
+            { file: { day: { toISODate: () => _d1 } }, state: '3 - calm' },
           ];
         }
         return [];
       };
       derive.inferDailyState = () => new Map([
-        ['2026-06-20', { score: 3, label: 'moderate', signals: [] }],
+        [_d1, { score: 3, label: 'moderate', signals: [] }],
       ]);
 
       // Make container.appendChild throw on table creation

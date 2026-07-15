@@ -23,6 +23,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   debugLogging: false,
   themeMode: 'auto',
   engineLogLevel: 'warn',
+  locale: 'en',
 
   // ─── Trackers ─────────────────────────────────────────────────────────────
   trackerBasePath: 'Tracker',

@@ -75,6 +75,17 @@ export class ExplorerView {
     if (this._adapterFactory) {
       this._adapter = this._adapterFactory(this.containerEl);
     } else {
+      // Production path: construct engine dependencies and load lens builders.
+      // Falls back gracefully when window.TrackerEngine is unavailable (tests).
+      const engine = /** @type {any} */ (window).TrackerEngine;
+      if (engine) {
+        try {
+          this._lensBuilders = await this._buildProductionLensBuilders(engine);
+        } catch (err) {
+          console.error('[ExplorerView] Failed to build production lens builders:', err);
+        }
+      }
+
       const { ExplorerLensAdapter } = await import('./ExplorerLensAdapter.js');
       this._adapter = new ExplorerLensAdapter({
         rootEl: this.containerEl,
@@ -83,6 +94,88 @@ export class ExplorerView {
     }
 
     await this._adapter.mount();
+  }
+
+  /**
+   * Construct shared engine dependencies and return curried lens builder
+   * functions keyed by lens name. Each function receives only a containerEl
+   * (the LensController contract) and forwards to the actual builder with
+   * pre-constructed deps.
+   *
+   * @private
+   * @param {any} engine — window.TrackerEngine namespace
+   * @returns {Promise<Object<string, function(HTMLElement): Promise<void>>>}
+   */
+  async _buildProductionLensBuilders(engine) {
+    const app = /** @type {any} */ (globalThis).app;
+    const dvApi = app && app.plugins && app.plugins.plugins && app.plugins.plugins.dataview
+      ? app.plugins.plugins.dataview.api
+      : null;
+
+    // Core atoms — zero Obsidian dependencies
+    const dvAdapter = dvApi ? new engine.DataviewAdapter(dvApi) : null;
+    const dates = new engine.TrackerDates();
+    const derive = new engine.TrackerDerive();
+    const correlations = new engine.TrackerCorrelations ? new engine.TrackerCorrelations() : null;
+
+    // Adapter-backed components
+    const tq = dvAdapter ? new engine.TrackerQueries({ dvAdapter }) : null;
+    const dailySnapshot = new engine.DailySnapshot({ derive, dates });
+    const insightsWidget = new engine.InsightsWidget({
+      dvAdapter,
+      dates,
+      derive,
+      correlations,
+    });
+    const weeklyReview = new engine.WeeklyReview({
+      queries: tq,
+      dates,
+      derive,
+      correlations,
+    });
+
+    // Obsidian-specific adapters (available in plugin context)
+    let modals = null;
+    let files = null;
+    let notify = { notify: /** @param {string} _msg */ (_msg) => {} };
+    try {
+      const obsAdapter = new engine.ObsidianAdapter();
+      const fsAdapter = new engine.FileSystemAdapter();
+      modals = new engine.TrackerModals({ obsAdapter });
+      files = new engine.TrackerFiles({ fsAdapter });
+      notify = { notify: (/** @type {string} */ msg) => obsAdapter.notice(msg) };
+    } catch (_) {
+      // Adapters not available — Day lens will render without modals/files
+    }
+
+    const viz = engine.TrackerViz || {};
+
+    // Shared deps object consumed by each lens builder
+    const deps = {
+      dvAdapter,
+      dates,
+      derive,
+      correlations,
+      tq,
+      dailySnapshot,
+      insightsWidget,
+      weeklyReview,
+      dv: dvApi,
+      app,
+      viz,
+      modals,
+      files,
+      notify,
+    };
+
+    const { buildReflect, buildHistory, buildDay, buildWeek } = await import('./ExploreLensBuilders.js');
+
+    return {
+      reflect: (/** @type {HTMLElement} */ el) => buildReflect(el, deps),
+      history: (/** @type {HTMLElement} */ el) => buildHistory(el, deps),
+      day: (/** @type {HTMLElement} */ el) => buildDay(el, deps),
+      week: (/** @type {HTMLElement} */ el) => buildWeek(el, deps),
+    };
   }
 
   /**

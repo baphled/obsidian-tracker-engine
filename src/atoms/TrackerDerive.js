@@ -1532,9 +1532,9 @@ export class TrackerDerive {
   //
   // ONE place that maps a chosen product → its habitual route / device / session
   // role, and a device → its habitual temperature pre-select. BOTH capture
-  // surfaces consume these so the creation wizard (templates/🌿 Cannabis Dose
-  // Log.md) and the post-creation editor (scripts/cannabis-dose-log/view.js)
-  // can never drift. Every returned string is the EXACT FileClass valuesList
+  // surfaces consume these so the creation wizard and the post-creation editor
+  // (scripts/cannabis-dose-log/view.js) can never drift. Every returned string
+  // is the EXACT FileClass valuesList
   // option (Class/Cannabis Dose Log.md) — a near-miss would silently fail to
   // match the suggester / Select field, so do NOT paraphrase these.
   //
@@ -1612,8 +1612,8 @@ export class TrackerDerive {
    * the Crafty exposes 3 fixed levels (Basic/Booster/Super-Boost), so `crafty_temp`
    * is a Select like the Craft+ (no longer a free Number). Both consumers front the
    * returned string in a suggester / write it into the matching Select field:
-   *   - templates/🌿 Cannabis Dose Log.md: string → fronted in a suggester via
-   *     withDefaultFirst (PAX / Craft+ / Crafty all the same idiom now).
+   *   - creation wizard: string → fronted in a suggester via withDefaultFirst
+   *     (PAX / Craft+ / Crafty all the same idiom now).
    *   - scripts/cannabis-dose-log/view.js: written straight into the matching
    *     blank temp field (pax_mode / craft_temp / crafty_temp) on a product change.
    * Do NOT paraphrase the string options — a near-miss silently fails to match.

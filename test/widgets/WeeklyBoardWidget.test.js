@@ -317,6 +317,20 @@ describe("WeeklyBoardWidget", () => {
     expect(container.textContent).toContain("Charts plugin not detected");
   });
 
+  it("treats missing optional chart detection as charts unavailable", async () => {
+    const pluginInjectedVizWithoutChartHelper = createMockViz();
+    delete pluginInjectedVizWithoutChartHelper.hasCharts;
+
+    const widget = new WeeklyBoardWidget({
+      weeklyReview: createMockReview(),
+      viz: pluginInjectedVizWithoutChartHelper,
+    });
+
+    await expect(widget.render({}, container, { i18n: testI18n })).resolves.toBeUndefined();
+    expect(container.textContent).toContain("Charts plugin not detected");
+    expect(container.textContent).toContain("Week of");
+  });
+
   it("does not render sections when data is empty", async () => {
     const minimalData = {
       meta: {

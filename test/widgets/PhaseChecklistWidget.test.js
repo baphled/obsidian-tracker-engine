@@ -1,5 +1,5 @@
 // @ts-check
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { PhaseChecklistWidget } from '../../src/widgets/PhaseChecklistWidget.js';
 import { createTestI18n } from '../helpers/i18n.js';
 
@@ -143,6 +143,10 @@ describe('PhaseChecklistWidget', () => {
     i18n = createTestI18n();
   });
 
+  afterEach(() => {
+    delete window.TrackerEngine;
+  });
+
   describe('construction', () => {
     it('throws when constructed without i18n', () => {
       expect(() => new PhaseChecklistWidget({})).toThrow(/i18n/);
@@ -217,6 +221,31 @@ describe('PhaseChecklistWidget', () => {
       expect(buttons.length).toBe(2);
       expect(buttons[0].textContent).toContain('Create');
       expect(buttons[1].textContent).toContain('Create');
+    });
+
+    it('opens Morning Routine through the plugin modal before any template lookup', async () => {
+      const openEntryModal = vi.fn();
+      window.TrackerEngine = { plugin: { openEntryModal } };
+      const obs = makeObsAdapter();
+
+      const widget = new PhaseChecklistWidget({
+        i18n,
+        queries: makeQueries(),
+        dates: makeDates(),
+        modals: makeModals(),
+        obsAdapter: obs,
+        fsAdapter: makeFsAdapter(),
+      });
+      widget.render({}, container, { phaseOverride: 'morning' });
+
+      const buttons = container.querySelectorAll('button');
+      expect(buttons.length).toBe(2);
+      buttons[1].click();
+      await Promise.resolve();
+
+      expect(openEntryModal).toHaveBeenCalledWith({ fileClassName: '🌞 Morning Routine' });
+      expect(obs.vault.getAbstractFileByPath).not.toHaveBeenCalled();
+      expect(obs.templater.create_new_note_from_template).not.toHaveBeenCalled();
     });
 
     it('shows progress text when sleep entry exists', () => {

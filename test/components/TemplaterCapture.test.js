@@ -114,6 +114,7 @@ describe('TemplaterCapture', () => {
     console.warn = originalWarn;
     console.error = originalError;
     if (promptSpy) promptSpy.mockRestore();
+    window["TrackerEngine"] = undefined;
     window["_audhdPrefill"] = undefined;
   });
 
@@ -144,13 +145,45 @@ describe('TemplaterCapture', () => {
 
   it('captureToday creates a note from the template (mobile-safe path)', async () => {
     const adapter = makeAdapter({
-      files: [{ path: 'templates/🌿 Cannabis Dose Log.md', basename: '🌿 Cannabis Dose Log' }],
+      files: [{ path: 'templates/TrackerEngineTemplate.md', basename: 'TrackerEngineTemplate' }],
     });
     const t = new TemplaterCapture({ obsAdapter: adapter, i18n });
-    await t.captureToday('🌿 Cannabis Dose Log');
+    await t.captureToday('TrackerEngineTemplate');
 
     expect(adapter.calls.some((c) => c[0] === 'create_new_note_from_template')).toBe(true);
     expect(adapter.notifications).toEqual([]); // success → no notice
+  });
+
+  it('captureToday prefers the plugin entry modal and skips legacy template lookup when available', async () => {
+    const openEntryModal = vi.fn().mockResolvedValue(undefined);
+    window["TrackerEngine"] = {
+      plugin: { openEntryModal },
+    };
+    const adapter = makeAdapter({ files: [] });
+    const t = new TemplaterCapture({ obsAdapter: adapter, i18n });
+    const findTemplateSpy = vi.spyOn(t, '_findTemplate');
+
+    await t.captureToday('Daily Log');
+
+    expect(openEntryModal).toHaveBeenCalledWith({ fileClassName: 'Daily Log' });
+    expect(findTemplateSpy).not.toHaveBeenCalled();
+    expect(adapter.calls.some((c) => c[0] === 'create_new_note_from_template')).toBe(false);
+    expect(adapter.notifications).toEqual([]);
+  });
+
+  it('captureToday falls back to legacy template lookup when the plugin entry modal is unavailable', async () => {
+    window["TrackerEngine"] = { plugin: {} };
+    const adapter = makeAdapter({
+      files: [{ path: 'templates/Daily Log.md', basename: 'Daily Log' }],
+    });
+    const t = new TemplaterCapture({ obsAdapter: adapter, i18n });
+    const findTemplateSpy = vi.spyOn(t, '_findTemplate');
+
+    await t.captureToday('Daily Log');
+
+    expect(findTemplateSpy).toHaveBeenCalledWith('Daily Log');
+    expect(adapter.calls.some((c) => c[0] === 'create_new_note_from_template')).toBe(true);
+    expect(adapter.notifications).toEqual([]);
   });
 
   it('captureToday notifies when Templater is unavailable', async () => {

@@ -2,7 +2,8 @@
 /**
  * TrackerTypePicker — vanilla-DOM picker for selecting a tracker type.
  *
- * Renders a list of tracker buttons (icon + label) from ConfigDefaults.
+ * Renders a list of tracker buttons (icon + label) from ConfigDefaults,
+ * organised into intuitive categories with visual grouping.
  * When the user clicks one, calls onSelect with the tracker tag.
  *
  * British English throughout.
@@ -35,6 +36,52 @@ const FILECLASS_NAME_OVERRIDES = {
   'type/calorie-tracker': 'Daily Burn Tracker',
   'type/quick-log': 'Quick Regulation Log',
   'self-care/panic': 'Panic Debrief',
+};
+
+/**
+ * Category definitions for intuitive grouping of tracker types.
+ * Derived from folder paths in ConfigDefaults.
+ * @type {Object<string, {label: string, order: number}>}
+ */
+const CATEGORIES = {
+  substances: { label: 'Substances', order: 1 },
+  vitals: { label: 'Health & Vitals', order: 2 },
+  neurodivergent: { label: 'Neurodivergent', order: 3 },
+  observations: { label: 'Observations', order: 4 },
+  routines: { label: 'Routines & Self-Care', order: 5 },
+  regulation: { label: 'Quick Regulation', order: 6 },
+  financial: { label: 'Financial', order: 7 },
+};
+
+/**
+ * Map tracker tags to categories based on their folder paths.
+ * @type {Object<string, string>}
+ */
+const TAG_TO_CATEGORY = {
+  'type/cannabis-dose-log': 'substances',
+  'type/nicotine-log': 'substances',
+  'type/caffeine-log': 'substances',
+  'type/supplement-log': 'substances',
+  'type/alcohol-log': 'substances',
+  'type/prescription-order': 'substances',
+  'type/sleep': 'vitals',
+  'type/hydration-log': 'vitals',
+  'type/exercise-log': 'vitals',
+  'type/food-log': 'vitals',
+  'type/state-check-log': 'vitals',
+  'type/audhd-log': 'neurodivergent',
+  'type/observation-log': 'observations',
+  'type/morning-routine': 'routines',
+  'type/energy-restoration': 'routines',
+  'type/night-routine': 'routines',
+  'type/mental-floss': 'routines',
+  'type/self-care': 'routines',
+  'type/calorie-tracker': 'routines',
+  'type/quick-log': 'regulation',
+  'self-care/panic': 'regulation',
+  'type/financial-action': 'financial',
+  'type/revenue-pipeline': 'financial',
+  'type/financial-review': 'financial',
 };
 
 /**
@@ -74,14 +121,30 @@ export function fileClassNameForTag(tag) {
 }
 
 /**
+ * Normalise a FileClass name for reverse lookup.
+ *
+ * Supports vault names with a leading emoji/icon prefix so callers can pass
+ * either the canonical FileClass name (`Wind-Down Routine`) or the actual
+ * vault-facing display name (`🌙 Wind-Down Routine`).
+ *
+ * @param {string} fileClassName
+ * @returns {string}
+ */
+function normaliseFileClassName(fileClassName) {
+  return String(fileClassName || '').replace(/^[^\p{L}\p{N}]+\s*/u, '').trim();
+}
+
+/**
  * Reverse-lookup: find the tracker tag for a given FileClass name.
  *
  * @param {string} fileClassName — e.g. "Cannabis Dose Log"
  * @returns {string|null} — the matching tag, or null if not found
  */
 export function tagForFileClassName(fileClassName) {
+  const normalised = normaliseFileClassName(fileClassName);
   for (const tag of Object.keys(ConfigDefaults)) {
     if (fileClassNameForTag(tag) === fileClassName) return tag;
+    if (fileClassNameForTag(tag) === normalised) return tag;
   }
   return null;
 }
@@ -90,11 +153,11 @@ export function tagForFileClassName(fileClassName) {
  * Build a sorted list of tracker type descriptors for the picker.
  *
  * Each descriptor contains everything the picker and EntryModal need:
- *   { tag, label, icon, folder, fileClassName }
+ *   { tag, label, icon, folder, fileClassName, category }
  *
- * Sorted alphabetically by label for predictable navigation.
+ * Sorted alphabetically by label within each category, categories ordered by CATEGORIES order.
  *
- * @returns {Array<{tag: string, label: string, icon: string, folder: string, fileClassName: string}>}
+ * @returns {Array<{tag: string, label: string, icon: string, folder: string, fileClassName: string, category: string}>}
  */
 export function buildTrackerTypeList() {
   const entries = Object.entries(ConfigDefaults).map(([tag, config]) => ({
@@ -103,19 +166,58 @@ export function buildTrackerTypeList() {
     icon: config.icon,
     folder: config.folder,
     fileClassName: fileClassNameForTag(tag),
+    category: TAG_TO_CATEGORY[tag] || 'other',
   }));
 
-  return entries.sort((a, b) =>
-    a.label.localeCompare(b.label, 'en', { sensitivity: 'base' }),
-  );
+  // Sort by category order, then by label within category
+  return entries.sort((a, b) => {
+    const catOrderA = CATEGORIES[a.category]?.order ?? 99;
+    const catOrderB = CATEGORIES[b.category]?.order ?? 99;
+    if (catOrderA !== catOrderB) return catOrderA - catOrderB;
+    return a.label.localeCompare(b.label, 'en', { sensitivity: 'base' });
+  });
+}
+
+/**
+ * Build tracker types grouped by category for the picker UI.
+ *
+ * Returns an array of category groups, each containing:
+ *   { category: string, label: string, trackers: Array<trackerDescriptor> }
+ *
+ * Only categories with at least one tracker are included.
+ *
+ * @returns {Array<{category: string, label: string, trackers: Array<{tag: string, label: string, icon: string, folder: string, fileClassName: string, category: string}>}>}
+ */
+export function buildTrackerTypeGroups() {
+  const trackers = buildTrackerTypeList();
+  const groups = new Map();
+
+  for (const tracker of trackers) {
+    const cat = tracker.category;
+    if (!groups.has(cat)) {
+      groups.set(cat, {
+        category: cat,
+        label: CATEGORIES[cat]?.label || cat,
+        trackers: [],
+      });
+    }
+    groups.get(cat).trackers.push(tracker);
+  }
+
+  // Convert to array and sort by category order
+  return Array.from(groups.values()).sort((a, b) => {
+    const orderA = CATEGORIES[a.category]?.order ?? 99;
+    const orderB = CATEGORIES[b.category]?.order ?? 99;
+    return orderA - orderB;
+  });
 }
 
 /**
  * Create a tracker-type picker element.
  *
- * Renders a heading, a grid of tracker buttons (icon + label), and an
- * optional Cancel button. Each tracker button is a native `<button>` for
- * keyboard accessibility, with an aria-label containing icon + label.
+ * Renders a heading, grouped sections of tracker buttons (icon + label),
+ * and an optional Cancel button. Each tracker button is a native `<button>`
+ * for keyboard accessibility, with an aria-label containing icon + label.
  *
  * @param {Object} opts
  * @param {Function} opts.onSelect - callback(tag: string) called when user picks a type
@@ -123,7 +225,7 @@ export function buildTrackerTypeList() {
  * @returns {{ el: HTMLElement, destroy: () => void }}
  */
 export function createTrackerTypePicker({ onSelect, onCancel }) {
-  const trackers = buildTrackerTypeList();
+  const groups = buildTrackerTypeGroups();
   /** @type {Array<() => void>} */
   const cleanups = [];
 
@@ -134,34 +236,48 @@ export function createTrackerTypePicker({ onSelect, onCancel }) {
   heading.textContent = 'Select tracker type';
   el.appendChild(heading);
 
-  const grid = document.createElement('div');
-  grid.className = 'tracker-type-grid';
+  for (const group of groups) {
+    // Category section header
+    const sectionHeader = document.createElement('div');
+    sectionHeader.className = 'tracker-type-section';
+    sectionHeader.setAttribute('data-category', group.category);
 
-  for (const tracker of trackers) {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.dataset.trackerTag = tracker.tag;
-    btn.setAttribute('aria-label', `${tracker.icon} ${tracker.label}`);
+    const sectionLabel = document.createElement('h4');
+    sectionLabel.className = 'tracker-type-section-label';
+    sectionLabel.textContent = group.label;
+    sectionHeader.appendChild(sectionLabel);
 
-    const iconSpan = document.createElement('span');
-    iconSpan.className = 'tracker-type-icon';
-    iconSpan.textContent = tracker.icon;
+    // Tracker grid for this category
+    const grid = document.createElement('div');
+    grid.className = 'tracker-type-grid';
 
-    const labelSpan = document.createElement('span');
-    labelSpan.className = 'tracker-type-label';
-    labelSpan.textContent = tracker.label;
+    for (const tracker of group.trackers) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.dataset.trackerTag = tracker.tag;
+      btn.setAttribute('aria-label', `${tracker.icon} ${tracker.label}`);
 
-    btn.appendChild(iconSpan);
-    btn.appendChild(labelSpan);
+      const iconSpan = document.createElement('span');
+      iconSpan.className = 'tracker-type-icon';
+      iconSpan.textContent = tracker.icon;
 
-    const handler = () => onSelect(tracker.tag);
-    btn.addEventListener('click', handler);
-    cleanups.push(() => btn.removeEventListener('click', handler));
+      const labelSpan = document.createElement('span');
+      labelSpan.className = 'tracker-type-label';
+      labelSpan.textContent = tracker.label;
 
-    grid.appendChild(btn);
+      btn.appendChild(iconSpan);
+      btn.appendChild(labelSpan);
+
+      const handler = () => onSelect(tracker.tag);
+      btn.addEventListener('click', handler);
+      cleanups.push(() => btn.removeEventListener('click', handler));
+
+      grid.appendChild(btn);
+    }
+
+    sectionHeader.appendChild(grid);
+    el.appendChild(sectionHeader);
   }
-
-  el.appendChild(grid);
 
   if (typeof onCancel === 'function') {
     const cancelBtn = document.createElement('button');

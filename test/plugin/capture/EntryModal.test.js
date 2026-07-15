@@ -62,6 +62,30 @@ describe('EntryModal', () => {
     expect(modal._fileClassName).toBeNull();
   });
 
+  it('resolves the configured Evening folder for emoji-prefixed Wind-Down Routine', () => {
+    const modal = new EntryModal(app, {
+      fsAdapter: fs,
+      fileClassReader: reader,
+      fileClassName: '🌙 Wind-Down Routine',
+    });
+
+    expect(modal._resolveFolder()).toBe(
+      '1. Projects/Personal Development/Trackers/Self Care/Evening',
+    );
+  });
+
+  it('seeds initialValues into the reactive store when provided', () => {
+    const modal = new EntryModal(app, {
+      fsAdapter: fs,
+      fileClassReader: reader,
+      fileClassName: 'Observation Log',
+      initialValues: { linked_entry: '[[Source Note]]', context: 'dose' },
+    });
+
+    expect(modal._store.get('linked_entry')).toBe('[[Source Note]]');
+    expect(modal._store.get('context')).toBe('dose');
+  });
+
   it('onOpen builds form fields from the schema (direct mode)', async () => {
     const modal = new EntryModal(app, {
       fsAdapter: fs,

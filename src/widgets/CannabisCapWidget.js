@@ -63,7 +63,13 @@ export class CannabisCapWidget {
    */
   async render(container, mode) {
     mode = mode || "compact";
+    this._hydrateFromRenderContext(mode);
     this._applySettings();
+
+    if (!this._canQueryPages()) {
+      this._renderUnavailable(container);
+      return;
+    }
 
     const today = this._dates.todayISO();
     const monthPrefix = today.slice(0, 7);
@@ -158,5 +164,36 @@ export class CannabisCapWidget {
     const cells = 10;
     const filled = cap > 0 ? Math.min(cells, Math.round((value / cap) * cells)) : 0;
     return "█".repeat(filled) + "░".repeat(cells - filled);
+  }
+
+  /**
+   * Support TrackerDashboard/WidgetPreset construction, where widgets are
+   * instantiated without constructor arguments and receive shared dependencies
+   * through render context instead.
+   * @param {*} mode
+   */
+  _hydrateFromRenderContext(mode) {
+    if (!mode || typeof mode !== "object") return;
+    if (!this._dv && mode.dvAdapter) this._dv = mode.dvAdapter;
+    if (!this._dates && mode.trackerDates) this._dates = mode.trackerDates;
+    if (!this._settings && mode.settingsStore) this._settings = mode.settingsStore;
+  }
+
+  /** @returns {boolean} */
+  _canQueryPages() {
+    return Boolean(
+      this._dv && typeof this._dv.pages === "function"
+      && this._dates && typeof this._dates.todayISO === "function"
+      && typeof this._dates.pageDateISO === "function",
+    );
+  }
+
+  /** @param {HTMLElement} container */
+  _renderUnavailable(container) {
+    console.warn('[CannabisCapWidget] Dataview adapter unavailable; rendering empty cannabis cap state.');
+    const el = document.createElement("div");
+    el.style.cssText = "margin: 6px 0; opacity: 0.65; font-size: 0.85em; font-style: italic;";
+    el.textContent = "⚠ Cannabis unavailable: Dataview adapter unavailable";
+    container.appendChild(el);
   }
 }

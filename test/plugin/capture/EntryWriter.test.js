@@ -194,7 +194,7 @@ describe('EntryWriter', () => {
     expect(written).toContain('modified:');
   });
 
-  it('writes placeholder fields as empty strings for Cannabis', async () => {
+  it('writes no stale placeholder fields for trimmed Cannabis schema', async () => {
     const result = await writer.write({
       fileClassName: 'Cannabis Dose Log',
       folder: 'Tracker/Cannabis',
@@ -202,34 +202,24 @@ describe('EntryWriter', () => {
     });
 
     const written = fs._files[result.path];
-    expect(written).toContain('grind_quality:');
-    expect(written).toContain('pack_density:');
-    expect(written).toContain('chamber_fill_pct:');
-    expect(written).toContain('draws_total:');
+    expect(written).not.toContain('grind_quality:');
+    expect(written).not.toContain('pack_density:');
+    expect(written).not.toContain('chamber_fill_pct:');
+    expect(written).not.toContain('draws_total:');
   });
 
-  it('writes structural fields (session_role etc.) in fixed trailing order', async () => {
+  it('includes current Cannabis fields in the frontmatter when provided', async () => {
     const result = await writer.write({
       fileClassName: 'Cannabis Dose Log',
       folder: 'Tracker/Cannabis',
-      frontmatter: { product: 'Blackberry CBG' },
+      frontmatter: { product: 'Blackberry CBG', device: 'PAX Mini', route: 'flower', temp: '193°C' },
     });
 
     const written = fs._files[result.path];
-    // Structural fields appear before modified
-    const fmEnd = written.indexOf('\n---\n');
-    const fm = written.substring(0, fmEnd);
-    const sessionPos = fm.indexOf('session_role:');
-    const loadIdPos = fm.indexOf('load_id:');
-    const loadOriginPos = fm.indexOf('load_origin:');
-    const stackDirPos = fm.indexOf('stack_direction:');
-    const modifiedPos = fm.indexOf('modified:');
-
-    expect(sessionPos).toBeGreaterThan(0);
-    expect(loadIdPos).toBeGreaterThan(sessionPos);
-    expect(loadOriginPos).toBeGreaterThan(loadIdPos);
-    expect(stackDirPos).toBeGreaterThan(loadOriginPos);
-    expect(modifiedPos).toBeGreaterThan(stackDirPos);
+    expect(written).toContain('product:');
+    expect(written).toContain('device:');
+    expect(written).toContain('route:');
+    expect(written).toContain('temp:');
   });
 
   it('filters internal store keys containing colons', async () => {
@@ -374,6 +364,26 @@ describe('EntryWriter', () => {
 
     const filename = result.path.split('/').pop() || '';
     expect(filename).toContain('0700');
+  });
+
+  it('writes Wind-Down with a date-only filename, title, and alias', async () => {
+    const result = await writer.write({
+      fileClassName: '🌙 Wind-Down Routine',
+      tag: 'type/night-routine',
+      folder: '1. Projects/Personal Development/Trackers/Self Care/Evening',
+      frontmatter: { phone_away: true },
+      now: new Date(2026, 6, 14, 18, 58),
+    });
+
+    expect(result.path).toBe(
+      '1. Projects/Personal Development/Trackers/Self Care/Evening/🌙 Wind-Down Routine - 2026-07-14.md',
+    );
+
+    const written = fs._files[result.path];
+    expect(written).toContain('title: 🌙 Wind-Down Routine - 2026-07-14');
+    expect(written).toContain('aliases:');
+    expect(written).toContain('  - 🌙 Wind-Down Routine - 2026-07-14');
+    expect(written).not.toContain('1858');
   });
 
   it('uses the date from now but time from the user value', async () => {

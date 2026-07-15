@@ -34,6 +34,23 @@ describe('NewEntryButtonWidget', () => {
     expect(btn.textContent).toContain('Add Caffeine');
   });
 
+  it('uses plugin.openEntryModal when tracker-engine plugin is available', async () => {
+    const original = window.TrackerEngine;
+    const openEntryModal = vi.fn();
+    window.TrackerEngine = { plugin: { openEntryModal } };
+
+    widget.render(container, { label: 'Add Caffeine', fileClassName: '☕ Caffeine Log' });
+    const btn = /** @type {HTMLButtonElement | null} */ (container.querySelector('button'));
+    if (!btn) throw new Error('missing button');
+    btn.click();
+    await new Promise((r) => setTimeout(r, 10));
+
+    expect(openEntryModal).toHaveBeenCalledWith({ fileClassName: '☕ Caffeine Log' });
+
+    if (original) window.TrackerEngine = original;
+    else delete window.TrackerEngine;
+  });
+
   it('uses custom icon when provided', () => {
     widget.render(container, { label: 'Water', templatePath: 'templates/water.md', icon: '💧' });
     const btn = /** @type {HTMLButtonElement} */ (container.querySelector('button'));
@@ -77,7 +94,7 @@ describe('NewEntryButtonWidget', () => {
   });
 
   it('calls templater.create_new_note_from_template on click', async () => {
-    widget.render(container, { label: 'Caffeine', templatePath: 'templates/☕ Caffeine Log.md' });
+    widget.render(container, { label: 'Caffeine', templatePath: 'templates/TrackerEngineTemplate.md' });
     const btn = /** @type {HTMLButtonElement | null} */ (container.querySelector('button'));
     if (!btn) throw new Error('missing button');
     btn.click();
@@ -87,7 +104,7 @@ describe('NewEntryButtonWidget', () => {
   });
 
   it('creates notification with label on success', async () => {
-    widget.render(container, { label: 'Caffeine', templatePath: 'templates/caffeine.md' });
+    widget.render(container, { label: 'Caffeine', templatePath: 'templates/TrackerEngineTemplate.md' });
     const btn = /** @type {HTMLButtonElement | null} */ (container.querySelector('button'));
     if (!btn) throw new Error('missing button');
     btn.click();

@@ -580,6 +580,15 @@ export class PhaseChecklistWidget {
 
     btn.addEventListener('click', async () => {
       try {
+        const fileClassName = section.templateName;
+        const plugin = typeof window !== 'undefined'
+          ? /** @type {any} */ (window).TrackerEngine?.plugin
+          : null;
+        if (plugin && typeof plugin.openEntryModal === 'function' && fileClassName) {
+          plugin.openEntryModal({ fileClassName });
+          return;
+        }
+
         const vault = this._obs.vault;
         const templater = this._obs.templater;
         if (!vault || !templater || typeof templater.create_new_note_from_template !== 'function') {

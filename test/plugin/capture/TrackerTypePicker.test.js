@@ -79,13 +79,45 @@ describe('TrackerTypePicker', () => {
       expect(sleep.icon).toBe('💤');
     });
 
-    it('returns entries sorted alphabetically by label', () => {
+    it('returns entries sorted by category order, then alphabetically by label within category', () => {
       const list = buildTrackerTypeList();
       const labels = list.map((e) => e.label);
-      const sorted = [...labels].sort((a, b) =>
-        a.localeCompare(b, 'en', { sensitivity: 'base' }),
-      );
-      expect(labels).toEqual(sorted);
+
+      // Expected order: Substances, Health & Vitals, Neurodivergent, Observations, Routines & Self-Care, Quick Regulation, Financial
+      const expectedOrder = [
+        // Substances
+        'Alcohol',
+        'Caffeine',
+        'Cannabis',
+        'Nicotine',
+        'Prescription Order',
+        'Supplement',
+        // Health & Vitals
+        'Exercise',
+        'Food',
+        'Hydration',
+        'Sleep',
+        'State Check',
+        // Neurodivergent
+        'AuDHD',
+        // Observations
+        'Observation',
+        // Routines & Self-Care
+        'Daily Burn',
+        'Energy Restoration',
+        'Mental Floss',
+        'Morning Routine',
+        'Self-Care',
+        'Wind-Down',
+        // Quick Regulation
+        'Panic Debrief',
+        'Regulation',
+        // Financial
+        'Financial Action',
+        'Revenue Pipeline',
+        'Weekly Review',
+      ];
+      expect(labels).toEqual(expectedOrder);
     });
   });
 

@@ -41,8 +41,7 @@ function observationsBody(title, renderClass) {
     `# ${title}`,
     '',
     '```dataviewjs',
-    `const { ${renderClass} } = await cJS();`,
-    `await ${renderClass}.render(dv);`,
+    'app.plugins.plugins["tracker-engine"].renderView(dv);',
     '```',
     '',
     '## 📝 Observations',
@@ -50,8 +49,7 @@ function observationsBody(title, renderClass) {
     '➕ Capture a free-form observation in the 📓 Observation Log — pre-linked to this entry, queryable and correlatable (no longer trapped in this note).',
     '',
     '```dataviewjs',
-    'const { TrackerWidgets } = await cJS();',
-    "await customJS.TrackerWidgets.renderAddObservationButton(dv, dv.container);",
+    'app.plugins.plugins["tracker-engine"].renderObservationButton(dv, dv.container);',
     '```',
   ].join('\n');
 }
@@ -69,8 +67,7 @@ function detailBody(title, renderClass, detailHeading, detailText) {
     `# ${title}`,
     '',
     '```dataviewjs',
-    `const { ${renderClass} } = await cJS();`,
-    `await ${renderClass}.render(dv);`,
+    'app.plugins.plugins["tracker-engine"].renderView(dv);',
     '```',
     '',
     `## ${detailHeading}`,
@@ -89,20 +86,13 @@ const CANNABIS_TAGS = trackerTags('type/cannabis-dose-log', 'topic/cannabis');
  * Cannabis Dose Log placeholder fields — schema fields that the wizard defers.
  * @type {string[]}
  */
-const CANNABIS_PLACEHOLDERS = [
-  'onset_outcome',
-  'grind_quality', 'pack_density', 'chamber_fill_pct',
-  'target_effect',
-  'peak_onset_min', 'peak_duration_min', 'tail_notes', 'draws_total',
-];
+const CANNABIS_PLACEHOLDERS = [];
 
 /**
  * Cannabis Dose Log structural fields — always present in fixed trailing order.
  * @type {string[]}
  */
-const CANNABIS_STRUCTURAL = [
-  'session_role', 'load_id', 'load_origin', 'stack_direction',
-];
+const CANNABIS_STRUCTURAL = [];
 
 /**
  * Build the Cannabis Dose Log body markdown with "Edit raw" callout.
@@ -114,8 +104,7 @@ function cannabisBody(title) {
     `# ${title}`,
     '',
     '```dataviewjs',
-    'const { CannabisDoseLog } = await cJS();',
-    'await CannabisDoseLog.render(dv);',
+    'app.plugins.plugins["tracker-engine"].renderView(dv);',
     '```',
     '',
     '## 📝 Observations',
@@ -123,8 +112,7 @@ function cannabisBody(title) {
     '➕ Capture a free-form observation in the 📓 Observation Log — pre-linked to this entry, queryable and correlatable (no longer trapped in this note).',
     '',
     '```dataviewjs',
-    'const { TrackerWidgets } = await cJS();',
-    "await customJS.TrackerWidgets.renderAddObservationButton(dv, dv.container);",
+    'app.plugins.plugins["tracker-engine"].renderObservationButton(dv, dv.container);',
     '```',
     '',
     '> [!example]- 🔧 Edit raw (escape hatch — bypass forms)',
@@ -144,8 +132,7 @@ function sleepBody(title) {
     `# ${title}`,
     '',
     '```dataviewjs',
-    'const { SleepLog } = await cJS();',
-    'await SleepLog.render(dv);',
+    'app.plugins.plugins["tracker-engine"].renderView(dv);',
     '```',
     '',
     '## 📝 Observations',
@@ -153,8 +140,7 @@ function sleepBody(title) {
     '➕ Capture a free-form observation in the 📓 Observation Log — pre-linked to this entry, queryable and correlatable (no longer trapped in this note).',
     '',
     '```dataviewjs',
-    'const { TrackerWidgets } = await cJS();',
-    "await customJS.TrackerWidgets.renderAddObservationButton(dv, dv.container);",
+    'app.plugins.plugins["tracker-engine"].renderObservationButton(dv, dv.container);',
     '```',
     '',
     '> [!warning]- 🚨 Safety signals (weekly check, not daily)',
@@ -174,6 +160,7 @@ function sleepBody(title) {
  * @property {string[]} placeholderFields - deferred schema fields to write as empty
  * @property {string[]} structuralFields - fields always present in fixed trailing order
  * @property {string|null} [timeField] - frontmatter time field name. null = no time field
+ * @property {'timestamp'|'date'} [filenameMode] - title/alias/filename date granularity
  * @property {(title: string) => string} body - body markdown generator
  * @property {Array<{name: string, label: string, type: string, options?: string[], range?: Object}>} [fallbackFields] - inline field definitions used when no FileClass exists
  * @property {Object} [formConfig] - declarative form configuration
@@ -197,19 +184,15 @@ const TEMPLATES = {
     fallbackFields: [
       { name: 'product', label: 'Product', type: 'Select', options: [] },
       { name: 'device', label: 'Device', type: 'Select', options: [] },
-      { name: 'route', label: 'Route', type: 'Select', options: ['flower', 'concentrate', 'edible', 'tincture', 'sublingual'] },
-      { name: 'strain', label: 'Strain', type: 'Select', options: ['Indica', 'Sativa', 'Hybrid', 'CBD'] },
-      { name: 'dose_g', label: 'Dose (g)', type: 'Number', range: { min: 0, max: 5, step: 0.05 } },
-      { name: 'dose_mg', label: 'Dose (mg)', type: 'Number', range: { min: 0, max: 1000, step: 5 } },
-      { name: 'onset_outcome', label: 'Onset outcome', type: 'Select', options: ['effective', 'moderate', 'minimal', 'none', 'too_strong'] },
-      { name: 'draws_total', label: 'Total draws', type: 'Number' },
-      { name: 'session_role', label: 'Session role', type: 'Select', options: ['standalone', 'fresh', 'top-up', 're-vape'] },
+      { name: 'route', label: 'Route', type: 'Select', options: ['flower', 'oil'] },
+      { name: 'amount_g', label: 'Amount (g)', type: 'Number', range: { min: 0, max: 5, step: 0.01 } },
+      { name: 'amount_ml', label: 'Amount (ml)', type: 'Number', range: { min: 0, max: 1000, step: 0.1 } },
+      { name: 'temp', label: 'Temperature', type: 'Input' },
     ],
     formConfig: {
-      defaults: {
-        route: 'flower',
-        stack_direction: '',
-      },
+        defaults: {
+          route: 'flower',
+        },
       smartDefaults: (recentDoses) => {
         if (!Array.isArray(recentDoses) || recentDoses.length === 0) return {};
         const last = recentDoses[0];
@@ -223,7 +206,7 @@ const TEMPLATES = {
   'Caffeine Log': {
     titlePrefix: '☕ Caffeine Log',
     tags: trackerTags('type/caffeine-log', 'topic/caffeine'),
-    placeholderFields: ['context'],
+    placeholderFields: [],
     structuralFields: [],
     timeField: 'consumed_time',
     body: (t) => observationsBody(t, 'CaffeineLog'),
@@ -236,7 +219,7 @@ const TEMPLATES = {
   'Nicotine Log': {
     titlePrefix: '🚬 Nicotine Log',
     tags: trackerTags('type/nicotine-log', 'topic/nicotine'),
-    placeholderFields: ['context'],
+    placeholderFields: [],
     structuralFields: [],
     timeField: 'consumed_time',
     body: (t) => observationsBody(t, 'NicotineLog'),
@@ -456,6 +439,7 @@ const TEMPLATES = {
     placeholderFields: [],
     structuralFields: [],
     timeField: null,
+    filenameMode: 'date',
     body: (t) => observationsBody(t, 'WindDownLog'),
     fallbackFields: [
       { name: 'light_tidy', label: 'Light tidy', type: 'Boolean' },

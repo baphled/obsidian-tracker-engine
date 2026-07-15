@@ -146,10 +146,11 @@ describe('TrackerEnginePlugin', () => {
       expect(registrations[0].ctor).toBe(ExplorerView);
     });
 
-    it('skips view registration when no explorerViewCtor provided', async () => {
+    it('always registers a view (falls back to imported ExplorerView when no ctor provided)', async () => {
       const p = new TrackerEnginePlugin(app, { explorerViewCtor: null });
       await p.onload();
-      expect(p._calls.registerView).toHaveLength(0);
+      expect(p._calls.registerView).toHaveLength(1);
+      expect(p._calls.registerView[0].type).toBe('tracker-engine-explorer');
     });
 
     it('adds a settings tab', async () => {
@@ -157,15 +158,15 @@ describe('TrackerEnginePlugin', () => {
       expect(plugin._calls.addSettingTab).toHaveLength(1);
     });
 
-    it('registers 4 commands: new-tracker-entry, open-dashboard, rebuild-cache, create-tracker-type', async () => {
+    it('registers 4 commands: new-tracker-entry, open-tracker-dashboard, rebuild-tracker-cache, create-tracker-type', async () => {
       await plugin.onload();
       const commands = plugin._calls.addCommand;
       expect(commands).toHaveLength(4);
 
       const ids = commands.map((c) => c.id);
       expect(ids).toContain('new-tracker-entry');
-      expect(ids).toContain('open-dashboard');
-      expect(ids).toContain('rebuild-cache');
+      expect(ids).toContain('open-tracker-dashboard');
+      expect(ids).toContain('rebuild-tracker-cache');
       expect(ids).toContain('create-tracker-type');
     });
 
@@ -187,6 +188,12 @@ describe('TrackerEnginePlugin', () => {
       expect(window.TrackerEngine.ConfigDefaults).toBe(Engine.ConfigDefaults);
       expect(window.TrackerEngine.TrackerDates).toBe(Engine.TrackerDates);
       expect(window.TrackerEngine.TrackerDashboard).toBe(Engine.TrackerDashboard);
+    });
+
+    it('sets renderView as a function on plugin instance after onload', async () => {
+      await plugin.onload();
+      expect(plugin.renderView).toBeDefined();
+      expect(typeof plugin.renderView).toBe('function');
     });
 
     it('exposes deriveFns map on window.TrackerEngine', async () => {
@@ -223,6 +230,95 @@ describe('TrackerEnginePlugin', () => {
       // so the deriveFns wrapper must adapt the object call convention
       const result = fn({ volume_ml: 175, abv_pct: 12 });
       expect(result).toBe(2.1);
+    });
+
+    it('sets renderObservationButton as a function on plugin instance after onload', async () => {
+      await plugin.onload();
+      expect(plugin.renderObservationButton).toBeDefined();
+      expect(typeof plugin.renderObservationButton).toBe('function');
+    });
+
+    it('sets openEntryModal as a function on plugin instance after onload', async () => {
+      await plugin.onload();
+      expect(plugin.openEntryModal).toBeDefined();
+      expect(typeof plugin.openEntryModal).toBe('function');
+    });
+
+    it('exposes trackerHelper on plugin after onload', async () => {
+      await plugin.onload();
+      expect(plugin.trackerHelper).toBeDefined();
+      expect(typeof plugin.trackerHelper).toBe('function');
+    });
+
+    it('exposes listTrackers on plugin after onload', async () => {
+      await plugin.onload();
+      expect(plugin.listTrackers).toBeDefined();
+      expect(typeof plugin.listTrackers).toBe('function');
+    });
+
+    it('listTrackers returns array of tracker descriptors', async () => {
+      await plugin.onload();
+      const trackers = plugin.listTrackers();
+      expect(Array.isArray(trackers)).toBe(true);
+      expect(trackers.length).toBeGreaterThan(0);
+      const first = trackers[0];
+      expect(first).toHaveProperty('tag');
+      expect(first).toHaveProperty('label');
+      expect(first).toHaveProperty('icon');
+      expect(first).toHaveProperty('folder');
+      expect(first).toHaveProperty('fileClassName');
+    });
+
+    it('exposes createEntry and openEntryTemplate on plugin after onload', async () => {
+      await plugin.onload();
+      expect(plugin.createEntry).toBeDefined();
+      expect(typeof plugin.createEntry).toBe('function');
+      expect(plugin.openEntryTemplate).toBeDefined();
+      expect(typeof plugin.openEntryTemplate).toBe('function');
+    });
+
+    it('createEntry returns null when suggester is cancelled', async () => {
+      await plugin.onload();
+      const tp = {
+        system: { suggester: vi.fn(() => null), prompt: vi.fn() },
+        date: { now: vi.fn(() => '2026-01-01 1200') },
+        file: { exists: vi.fn(() => false), rename: vi.fn(), move: vi.fn(), folder: vi.fn(() => '') },
+      };
+      const result = await plugin.createEntry(tp);
+      expect(result).toBeNull();
+    });
+
+    it('trackerHelper returns descriptor API with fields, range, type, tag, manifest', async () => {
+      await plugin.onload();
+      const h = plugin.trackerHelper('Test Log');
+      const result = h;
+      expect(result.options).toBeDefined();
+      expect(result.fields).toBeDefined();
+      expect(result.range).toBeDefined();
+      expect(result.type).toBeDefined();
+      expect(result.tag).toBeDefined();
+      expect(result.manifest).toBeDefined();
+      expect(result.derive).toBeDefined();
+      // fields() should return an array (empty if FileClass not found, but callable)
+      expect(Array.isArray(h.fields())).toBe(true);
+      // tag() should return null for non-existent FileClass
+      expect(h.tag()).toBeNull();
+      // manifest() should return {} for non-existent FileClass
+      expect(h.manifest()).toEqual({});
+      // derive should be a TrackerDerive instance
+      expect(result.derive).toBeInstanceOf(Engine.TrackerDerive);
+    });
+
+    it('renderView catches errors and shows graceful error in dv.container', async () => {
+      await plugin.onload();
+      const container = document.createElement('div');
+      // Deliberately break the dv by making current() throw
+      const dv = {
+        current: () => { throw new Error('BOOM'); },
+        container,
+      };
+      await plugin.renderView(dv);
+      expect(container.textContent).toContain('Could not render');
     });
   });
 
@@ -285,6 +381,7 @@ describe('TrackerEnginePlugin', () => {
         recentDaysCount: 7,
         entryMode: 'modal',
         defaultLens: 'reflect',
+        locale: 'en',
       });
     });
 
@@ -295,6 +392,137 @@ describe('TrackerEnginePlugin', () => {
       expect(plugin._settings.trackerBasePath).toBe('Custom/Tracker');
       expect(plugin._settings.debugLogging).toBe(false);
       expect(plugin._settings.themeMode).toBe('auto');
+    });
+  });
+
+  // ─── getDashboardWidget ────────────────────────────────────────────
+
+  describe('getDashboardWidget', () => {
+    it('returns null when Dataview API is unavailable (graceful degradation)', async () => {
+      await plugin.onload();
+      const w = plugin.getDashboardWidget('today-board');
+      expect(w).toBeNull();
+    });
+
+    it('returns a renderable widget when Dataview is available', async () => {
+      // Set up a mock Dataview API on the app
+      const mockDvApi = {
+        pages: vi.fn(() => []),
+        current: vi.fn(() => ({ field: [] })),
+        container: document.createElement('div'),
+      };
+      plugin.app.plugins = {
+        plugins: {
+          dataview: { api: mockDvApi },
+        },
+      };
+
+      await plugin.onload();
+      const w = plugin.getDashboardWidget('today-board');
+      expect(w).not.toBeNull();
+      expect(typeof w.render).toBe('function');
+    });
+
+    it('wires Dataview into today-board cannabis rendering', async () => {
+      const mockDvApi = {
+        pages: vi.fn(() => []),
+        current: vi.fn(() => ({ field: [] })),
+        container: document.createElement('div'),
+      };
+      plugin.app.plugins = {
+        plugins: {
+          dataview: { api: mockDvApi },
+        },
+      };
+      const container = document.createElement('div');
+
+      await plugin.onload();
+      const w = plugin.getDashboardWidget('today-board');
+      await w.render(mockDvApi, container);
+
+      expect(container.textContent).toContain('Cannabis treatment');
+      expect(container.textContent).not.toContain('Cannabis unavailable');
+      expect(mockDvApi.pages).toHaveBeenCalledWith('#type/cannabis-dose-log');
+    });
+
+    it('returns null for an unknown widget name', async () => {
+      plugin.app.plugins = {
+        plugins: {
+          dataview: { api: { pages: vi.fn(() => []) } },
+        },
+      };
+      await plugin.onload();
+      const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const w = plugin.getDashboardWidget('nonexistent-widget');
+      expect(w).toBeNull();
+      expect(warnSpy).toHaveBeenCalledWith(
+        expect.stringContaining('Unknown dashboard widget'),
+      );
+      warnSpy.mockRestore();
+    });
+
+    it('caches dashboard deps after first call', async () => {
+      plugin.app.plugins = {
+        plugins: {
+          dataview: { api: { pages: vi.fn(() => []) } },
+        },
+      };
+      await plugin.onload();
+      expect(plugin._dashboardDeps).toBeUndefined();
+      plugin.getDashboardWidget('forecast');
+      expect(plugin._dashboardDeps).not.toBeNull();
+      const deps = plugin._dashboardDeps;
+      plugin.getDashboardWidget('inventory');
+      expect(plugin._dashboardDeps).toBe(deps);
+    });
+
+    it('returns a forecast widget with render method', async () => {
+      plugin.app.plugins = {
+        plugins: {
+          dataview: { api: { pages: vi.fn(() => []) } },
+        },
+      };
+      await plugin.onload();
+      const w = plugin.getDashboardWidget('forecast');
+      expect(w).not.toBeNull();
+      expect(typeof w.render).toBe('function');
+    });
+
+    it('returns an inventory widget with render method', async () => {
+      plugin.app.plugins = {
+        plugins: {
+          dataview: { api: { pages: vi.fn(() => []) } },
+        },
+      };
+      await plugin.onload();
+      const w = plugin.getDashboardWidget('inventory');
+      expect(w).not.toBeNull();
+      expect(typeof w.render).toBe('function');
+    });
+
+    it('returns a quick-capture widget with render method', async () => {
+      plugin.app.plugins = {
+        plugins: {
+          dataview: { api: { pages: vi.fn(() => []) } },
+        },
+      };
+      await plugin.onload();
+      const w = plugin.getDashboardWidget('quick-capture');
+      expect(w).not.toBeNull();
+      expect(typeof w.render).toBe('function');
+    });
+
+    it('wires weekly-board with a TrackerViz instance', async () => {
+      plugin.app.plugins = {
+        plugins: {
+          dataview: { api: { pages: vi.fn(() => []) } },
+        },
+      };
+      await plugin.onload();
+      const w = plugin.getDashboardWidget('weekly-board');
+      expect(w).not.toBeNull();
+      expect(typeof w.render).toBe('function');
+      expect(typeof w._viz.hasCharts).toBe('function');
     });
   });
 
@@ -311,6 +539,7 @@ describe('TrackerEnginePlugin', () => {
         recentDaysCount: 7,
         entryMode: 'modal',
         defaultLens: 'reflect',
+        locale: 'en',
       });
     });
   });

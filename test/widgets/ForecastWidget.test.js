@@ -162,6 +162,18 @@ describe('ForecastWidget', () => {
       expect(container.textContent).toMatch(/[Nn]eed/);
     });
 
+    it('uses constructor-injected i18n for need-more-nights without render i18n', async () => {
+      derive.dateMapNumber = () => new Map([
+        ['2026-06-22', 7.0],
+      ]);
+      const constructorInjectedWidget = new ForecastWidget({ derive, queries, dates, i18n });
+
+      await constructorInjectedWidget.render(dv, container);
+
+      expect(container.textContent).toContain('Sleep trend: need 3 more night(s)');
+      expect(container.textContent).not.toContain('forecast.need_more_nights');
+    });
+
     it('shows energy trend when both windows have enough readings', async () => {
       const map = new Map([
         ['2026-06-20', 6.0],

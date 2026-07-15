@@ -174,25 +174,75 @@ export class TrackerView {
   // ─── Completion affordance ─────────────────────────────────────────────
 
   /**
-   * Render the "complete this entry" status bar.
+   * Render the "complete this entry" button for interactive field completion.
    * @param {HTMLElement} root
    * @param {string} fileClassName
    * @param {Object} page
    */
   _renderCompletion(root, fileClassName, page) {
-    if (!this._reader || !this._schema) return;
+    if (!this._reader || !this._schema || !this._modals) return;
     const tag = this._reader.tagFor(fileClassName);
     if (!tag) return;
     const required = this._schema.requiredFor(`type/${tag.replace(/^type\//, "")}`);
     if (!required || !required.length) return;
 
     const missing = required.filter((k) => !this._schema.isAnswered(page[k]));
-    const bar = document.createElement("div");
-    bar.style.cssText = "margin-top: 10px; font-size: 0.85em; opacity: 0.8;";
-    bar.textContent = missing.length
-      ? `Complete this entry \u2014 still needed: ${missing.join(", ")}`
-      : "Entry complete \u2713";
-    root.appendChild(bar);
+    const wrap = document.createElement("div");
+    wrap.style.margin = "10px 0";
+
+    if (missing.length === 0) {
+      wrap.textContent = "Entry complete \u2713";
+      wrap.style.color = "var(--color-green)";
+      wrap.style.opacity = "0.8";
+      root.appendChild(wrap);
+      return;
+    }
+
+    const filePath = (page && page.file && page.file.path) || "";
+    const fields = this._reader.fields(fileClassName);
+    const askFns = missing.map((fn) => {
+      const fld = fields[fn];
+      const lbl = fld ? (fld.tooltip || fld.name) : fn;
+      const tp = fld ? fld.type : "Input";
+      switch (tp) {
+        case "Number": { const r = this._reader.range(fileClassName, fn); return { key: fn, label: lbl, ask: () => this._modals.askNumber(`${lbl}?`, r) }; }
+        case "Boolean": return { key: fn, label: lbl, ask: () => this._modals.pickYesNo(`${lbl}?`) };
+        case "Select": { const o = this._reader.options(fileClassName, fn); return { key: fn, label: lbl, ask: () => o.length ? this._modals.pickFrom(o, `${lbl}?`) : this._modals.askText(`${lbl}?`) }; }
+        case "Multi": { const o = this._reader.options(fileClassName, fn); return { key: fn, label: lbl, ask: () => o.length ? this._modals.askMulti(o, `${lbl}?`) : this._modals.askText(`${lbl}?`) }; }
+        default: return { key: fn, label: lbl, ask: () => this._modals.askText(`${lbl}?`) };
+      }
+    });
+
+    const btn = document.createElement("button");
+    btn.textContent = `Complete this entry (${missing.length} field${missing.length === 1 ? "" : "s"} remaining)`;
+    btn.style.cssText = "padding: 8px 16px; background: var(--color-green, #4a8a3a); color: white; border: none; border-radius: 4px; cursor: pointer; font-size: 0.9em;";
+
+    btn.addEventListener("click", async () => {
+      try {
+        const answers = {};
+        for (const r of askFns) {
+          const v = await r.ask();
+          if (v === null || v === undefined) return;
+          answers[r.key] = v;
+        }
+        if (this._capturedTable && this._capturedTable._fs) {
+          await this._capturedTable._fs.processFrontMatter({ path: filePath }, (fm) => {
+            for (const [k, v] of Object.entries(answers)) fm[k] = v;
+          });
+        }
+      } catch (err) {
+        console.error("[TrackerView] completion failed:", err);
+      }
+    });
+
+    wrap.appendChild(btn);
+
+    const hint = document.createElement("div");
+    hint.style.cssText = "font-size: 0.85em; opacity: 0.7; margin-top: 6px;";
+    hint.textContent = `Missing: ${askFns.map((r) => r.label).join(", ")}`;
+    wrap.appendChild(hint);
+
+    root.appendChild(wrap);
   }
 
   // ─── Honest-fail notice ────────────────────────────────────────────────

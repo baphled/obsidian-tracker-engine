@@ -78,7 +78,7 @@ export class CapturedTableComponent {
       const tdLabel = document.createElement("td");
       const labelText = r.icon ? `${r.icon} ${r.label}` : r.label;
       tdLabel.textContent = labelText;
-      tdLabel.style.cssText = "padding: 6px 10px 6px 0; white-space: nowrap; opacity: 0.85;";
+      tdLabel.style.cssText = "width: 1px; padding: 6px 10px 6px 0; white-space: nowrap; opacity: 0.85;";
 
       const tdValue = document.createElement("td");
       if (r.displayEl instanceof Node) {

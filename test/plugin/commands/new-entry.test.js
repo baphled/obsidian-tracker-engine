@@ -25,10 +25,11 @@ function createMockNotice() {
 /**
  * Helper: build a mock plugin with standard app shape.
  * @param {Object} [overrides] — merge into app shape
- * @returns {{ plugin: any, addCommand: ReturnType<typeof vi.fn> }}
+ * @returns {{ plugin: any, addCommand: ReturnType<typeof vi.fn>, openEntryModal: ReturnType<typeof vi.fn> }}
  */
 function createMockPlugin(overrides = {}) {
   const addCommand = vi.fn();
+  const openEntryModal = vi.fn();
   const plugin = {
     app: {
       plugins: {
@@ -43,8 +44,9 @@ function createMockPlugin(overrides = {}) {
       ...overrides,
     },
     addCommand,
+    openEntryModal,
   };
-  return { plugin, addCommand };
+  return { plugin, addCommand, openEntryModal };
 }
 
 /** Mock EntryModal that records open() calls. */
@@ -169,18 +171,17 @@ describe('registerNewEntryCommand', () => {
 
   // ── Modal mode (default) ──────────────────────────────────────────────────
 
-  it('opens EntryModal when entryMode is modal (default)', async () => {
+  it('delegates to plugin.openEntryModal when entryMode is modal (default)', async () => {
     const original = window.TrackerEngine;
     window.TrackerEngine = {
       ConfigDefaults: { 'type/cannabis-dose-log': {} },
     };
 
-    const { EntryModal: MockModal, opened } = createMockEntryModal();
     mock.plugin.settings = { entryMode: 'modal' };
 
     registerNewEntryCommand(mock.plugin, {
       Notice: notice.Notice,
-      EntryModal: MockModal,
+      EntryModal: vi.fn(),
       fsAdapter: {},
       fileClassReader: { fields: () => ({}), options: () => [], range: () => ({}), type: () => null },
     });
@@ -189,72 +190,12 @@ describe('registerNewEntryCommand', () => {
     await cmd.callback();
 
     expect(notice.instances.length).toBe(0);
-    expect(opened.length).toBeGreaterThan(0);
-
-    // M4: modal should NOT receive a hardcoded fileClassName so the picker shows
-    const modalOpts = opened.find((o) => o.opts)?.opts;
-    expect(modalOpts?.fileClassName).toBeFalsy();
-
-    if (original) window.TrackerEngine = original;
-    else delete window.TrackerEngine;
-  });
-
-  // ── Lens mode (deferred) ──────────────────────────────────────────────────
-
-  it('passes recentDoses to EntryModal when RecentDosePicker is available', async () => {
-    const original = window.TrackerEngine;
-    const mockDoses = [
-      { label: 'Test Dose', dayISO: '2026-06-01', doseTime: '10:00', product: 'Test', sessionRole: 'fresh' },
-    ];
-    window.TrackerEngine = {
-      ConfigDefaults: { 'type/cannabis-dose-log': {} },
-      RecentDosePicker: class {
-        constructor(opts) { this._opts = opts; }
-        recentDoses() { return mockDoses; }
-      },
-    };
-
-    const { EntryModal: MockModal, opened } = createMockEntryModal();
-    mock.plugin.settings = { entryMode: 'modal' };
-
-    registerNewEntryCommand(mock.plugin, {
-      Notice: notice.Notice,
-      EntryModal: MockModal,
+    expect(mock.openEntryModal).toHaveBeenCalledOnce();
+    expect(mock.openEntryModal).toHaveBeenCalledWith({
+      EntryModalCtor: expect.any(Function),
       fsAdapter: {},
-      fileClassReader: { fields: () => ({}), options: () => [], range: () => ({}), type: () => null },
+      fileClassReader: expect.any(Object),
     });
-
-    const cmd = mock.addCommand.mock.calls[0][0];
-    await cmd.callback();
-
-    const modalOpts = opened.find((o) => o.opts)?.opts;
-    expect(modalOpts?.recentDoses).toEqual(mockDoses);
-
-    if (original) window.TrackerEngine = original;
-    else delete window.TrackerEngine;
-  });
-
-  it('passes null recentDoses when RecentDosePicker is not available', async () => {
-    const original = window.TrackerEngine;
-    window.TrackerEngine = {
-      ConfigDefaults: { 'type/cannabis-dose-log': {} },
-    };
-
-    const { EntryModal: MockModal, opened } = createMockEntryModal();
-    mock.plugin.settings = { entryMode: 'modal' };
-
-    registerNewEntryCommand(mock.plugin, {
-      Notice: notice.Notice,
-      EntryModal: MockModal,
-      fsAdapter: {},
-      fileClassReader: { fields: () => ({}), options: () => [], range: () => ({}), type: () => null },
-    });
-
-    const cmd = mock.addCommand.mock.calls[0][0];
-    await cmd.callback();
-
-    const modalOpts = opened.find((o) => o.opts)?.opts;
-    expect(modalOpts?.recentDoses).toBeNull();
 
     if (original) window.TrackerEngine = original;
     else delete window.TrackerEngine;
@@ -279,39 +220,33 @@ describe('registerNewEntryCommand', () => {
     else delete window.TrackerEngine;
   });
 
-  // ── Happy path ────────────────────────────────────────────────────────────
+  // ── Happy path / unavailable launcher ─────────────────────────────────────
 
-  it('callback resolves without throwing when fully wired with modal', async () => {
+  it('callback resolves without throwing when fully wired with modal launcher', async () => {
     const original = window.TrackerEngine;
     window.TrackerEngine = {
       ConfigDefaults: { 'type/sleep': { folder: 'Tracker/Sleep', label: 'Sleep' } },
     };
 
-    const { EntryModal: MockModal, opened } = createMockEntryModal();
     mock.plugin.settings = { entryMode: 'modal' };
 
-    registerNewEntryCommand(mock.plugin, {
-      Notice: notice.Notice,
-      EntryModal: MockModal,
-      fsAdapter: {},
-      fileClassReader: { fields: () => ({}), options: () => [], range: () => ({}), type: () => null },
-    });
-
+    registerNewEntryCommand(mock.plugin, { Notice: notice.Notice });
     const cmd = mock.addCommand.mock.calls[0][0];
     await expect(cmd.callback()).resolves.not.toThrow();
-    expect(opened.length).toBeGreaterThan(0);
+    expect(mock.openEntryModal).toHaveBeenCalledOnce();
 
     if (original) window.TrackerEngine = original;
     else delete window.TrackerEngine;
   });
 
-  it('shows Notice when EntryModal is unavailable on engine', async () => {
+  it('shows Notice when modal launcher is unavailable', async () => {
     const original = window.TrackerEngine;
     window.TrackerEngine = {
       ConfigDefaults: { 'type/sleep': {} },
     };
 
     mock.plugin.settings = { entryMode: 'modal' };
+    delete mock.plugin.openEntryModal;
 
     registerNewEntryCommand(mock.plugin, { Notice: notice.Notice });
     const cmd = mock.addCommand.mock.calls[0][0];

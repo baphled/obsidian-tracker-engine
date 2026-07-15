@@ -19,22 +19,14 @@ describe('NoteTemplates', () => {
       ]);
     });
 
-    it('includes the deferred placeholder fields', () => {
+    it('has no deferred placeholder fields for trimmed Cannabis schema', () => {
       const tpl = getTemplate('Cannabis Dose Log', 'type/cannabis-dose-log');
-      expect(tpl.placeholderFields).toContain('grind_quality');
-      expect(tpl.placeholderFields).toContain('pack_density');
-      expect(tpl.placeholderFields).toContain('peak_onset_min');
-      expect(tpl.placeholderFields).toContain('draws_total');
+      expect(tpl.placeholderFields).toEqual([]);
     });
 
-    it('includes the structural fields in fixed order', () => {
+    it('has no structural fields for trimmed Cannabis schema', () => {
       const tpl = getTemplate('Cannabis Dose Log', 'type/cannabis-dose-log');
-      expect(tpl.structuralFields).toEqual([
-        'session_role',
-        'load_id',
-        'load_origin',
-        'stack_direction',
-      ]);
+      expect(tpl.structuralFields).toEqual([]);
     });
 
     it('body contains the H1 title heading', () => {
@@ -43,11 +35,10 @@ describe('NoteTemplates', () => {
       expect(body).toContain('# 🌿 Cannabis Dose Log - 2026-06-19 1427');
     });
 
-    it('body contains the CannabisDoseLog dataviewjs render block', () => {
+    it('body contains the plugin dataviewjs render block', () => {
       const tpl = getTemplate('Cannabis Dose Log');
       const body = tpl.body('Test Title');
-      expect(body).toContain('const { CannabisDoseLog } = await cJS();');
-      expect(body).toContain('await CannabisDoseLog.render(dv);');
+      expect(body).toContain('app.plugins.plugins["tracker-engine"].renderView(dv);');
     });
 
     it('body contains the Observations section heading', () => {
@@ -56,13 +47,10 @@ describe('NoteTemplates', () => {
       expect(body).toContain('## 📝 Observations');
     });
 
-    it('body contains the TrackerWidgets observation button block', () => {
+    it('body contains the plugin observation button block', () => {
       const tpl = getTemplate('Cannabis Dose Log');
       const body = tpl.body('Test Title');
-      expect(body).toContain('const { TrackerWidgets } = await cJS();');
-      expect(body).toContain(
-        'await customJS.TrackerWidgets.renderAddObservationButton(dv, dv.container);',
-      );
+      expect(body).toContain('app.plugins.plugins["tracker-engine"].renderObservationButton(dv, dv.container);');
     });
 
     it('body contains the edit-raw callout with exact syntax', () => {
@@ -143,14 +131,14 @@ describe('NoteTemplates', () => {
       const tpl = getTemplate('Caffeine Log', 'type/caffeine-log');
       expect(tpl.timeField).toBe('consumed_time');
       expect(tpl.tags).toContain('type/caffeine-log');
-      expect(tpl.placeholderFields).toEqual(['context']);
+      expect(tpl.placeholderFields).toEqual([]);
     });
 
     it('returns correct timeField for Nicotine (consumed_time)', () => {
       const tpl = getTemplate('Nicotine Log', 'type/nicotine-log');
       expect(tpl.timeField).toBe('consumed_time');
       expect(tpl.tags).toContain('type/nicotine-log');
-      expect(tpl.placeholderFields).toEqual(['context']);
+      expect(tpl.placeholderFields).toEqual([]);
     });
 
     it('returns correct timeField for Supplement (consumed_time)', () => {
@@ -233,9 +221,8 @@ describe('NoteTemplates', () => {
       expect(tpl.tags).toContain('type/state-check-log');
       expect(tpl.tags).toContain('topic/state-check');
       expect(tpl.placeholderFields).toEqual(['mood', 'focus']);
-      // Body uses observationsBody with StateCheckLog render class
       const body = tpl.body('Test');
-      expect(body).toContain('StateCheckLog');
+      expect(body).toContain('app.plugins.plugins["tracker-engine"].renderView(dv);');
       expect(body).toContain('## 📝 Observations');
     });
 
@@ -245,6 +232,12 @@ describe('NoteTemplates', () => {
       expect(tpl.tags).toContain('type/morning-routine');
       expect(tpl.fallbackFields.length).toBe(13);
       expect(tpl.fallbackFields[0].name).toBe('wake_no_phone');
+    });
+
+    it('exposes a date-only filename policy for Wind-Down Routine', () => {
+      const tpl = getTemplate('🌙 Wind-Down Routine', 'type/night-routine');
+      expect(tpl.timeField).toBeNull();
+      expect(tpl.filenameMode).toBe('date');
     });
 
     it('returns null timeField for Energy Restoration', () => {

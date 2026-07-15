@@ -72,7 +72,7 @@ export class FileClassReader {
 
   /**
    * Resolve a fileClassName to a TFile, trying exact path first then
-   * emoji-prefixed path (e.g., "Class/🍷 Alcohol Log.md").
+   * emoji-prefixed path (e.g., "Class/Alcohol Log.md").
    *
    * Caches the resolved file per fileClassName so subsequent lookups are fast.
    * @param {string} fileClassName — e.g. "Alcohol Log" (no emoji prefix)
@@ -91,10 +91,25 @@ export class FileClassReader {
       return f;
     }
 
-    // Try emoji-prefixed path (e.g., "Class/🍷 Alcohol Log.md")
-    const emoji = emojiByBaseName()[fileClassName];
+    // Strip leading emoji characters to get the base name.
+    // This normalises names like "🌿 Cannabis Dose Log" → "Cannabis Dose Log"
+    // so the emojiByBaseName() lookup (which maps base names → emoji) works.
+    const baseName = fileClassName.replace(/^[\u{1F300}-\u{1FAFF}\u{1F600}-\u{1F9FF}\u{2600}-\u{27BF}\u{2300}-\u{23FF}\u{2B50}\u{FE00}-\u{FE0F}]\s*/u, '').trim();
+
+    // Try emoji-prefixed path using base name (e.g., "Class/Alcohol Log.md")
+    const emoji = emojiByBaseName()[baseName];
     if (emoji) {
-      f = this._fs ? this._fs.getAbstractFileByPath(`Class/${emoji} ${fileClassName}.md`) : null;
+      f = this._fs ? this._fs.getAbstractFileByPath(`Class/${emoji} ${baseName}.md`) : null;
+      if (f) {
+        this._fileCache[fileClassName] = f;
+        return f;
+      }
+    }
+
+    // Try the base name directly as a third fallback if it differs from
+    // the original fileClassName (handles files without emoji prefix)
+    if (baseName !== fileClassName) {
+      f = this._fs ? this._fs.getAbstractFileByPath(`Class/${baseName}.md`) : null;
       if (f) {
         this._fileCache[fileClassName] = f;
         return f;
@@ -189,7 +204,11 @@ export class FileClassReader {
    */
   fieldsOrder(fileClassName) {
     const fm = this._frontmatter(fileClassName);
-    return (fm && Array.isArray(fm.fieldsOrder)) ? fm.fieldsOrder : [];
+    if (!fm || !Array.isArray(fm.fieldsOrder)) return [];
+    // Metadata Menu stores fieldsOrder REVERSED relative to the intended
+    // top-to-bottom display order. Reverse it here so every consumer
+    // (TrackerView, TrackerRows, etc.) gets the correct order naturally.
+    return [...fm.fieldsOrder].reverse();
   }
 
   /**

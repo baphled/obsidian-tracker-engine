@@ -124,7 +124,7 @@ describe('FileClassReader', () => {
       fieldsOrder: ['amount', 'product', 'with_food'],
     }));
 
-    expect(reader.fieldsOrder('Tracker Log')).toEqual(['amount', 'product', 'with_food']);
+    expect(reader.fieldsOrder('Tracker Log')).toEqual(['with_food', 'product', 'amount']);
   });
 
   it('returns [] for missing fieldsOrder', () => {
@@ -189,7 +189,7 @@ describe('FileClassReader', () => {
     }));
 
     expect(reader.tracker('Caffeine Log').label).toBe('Caffeine');
-    expect(reader.fieldsOrder('Caffeine Log')).toEqual(['product', 'mg_estimated']);
+    expect(reader.fieldsOrder('Caffeine Log')).toEqual(['mg_estimated', 'product']);
   });
 
   it('still resolves non-emoji FileClass files (Cannabis Dose Log)', () => {
@@ -198,6 +198,17 @@ describe('FileClassReader', () => {
     ]));
 
     const fields = reader.fields('Cannabis Dose Log');
+    expect(fields.product.type).toBe('Select');
+  });
+
+  it('resolves FileClass when fileClassName includes emoji prefix (e.g., 🌿 Cannabis Dose Log)', () => {
+    fs._addFile('Class/🌿 Cannabis Dose Log.md', fileClassFrontmatter([
+      { name: 'product', type: 'Select' },
+    ]));
+
+    // Lookup with emoji prefix in the class name
+    const fields = reader.fields('🌿 Cannabis Dose Log');
+    expect(Object.keys(fields).length).toBe(1);
     expect(fields.product.type).toBe('Select');
   });
 

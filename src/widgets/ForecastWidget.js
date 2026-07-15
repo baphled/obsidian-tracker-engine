@@ -37,7 +37,8 @@ export class ForecastWidget {
   async render(dv, container, opts) {
     const ctx = opts || {};
     // Null-safe i18n: fall back to identity (returns the key) when i18n not injected.
-    const t = ctx.i18n ? ctx.i18n.t.bind(ctx.i18n) : (k) => k;
+    const i18n = ctx.i18n || this._i18n;
+    const t = i18n ? i18n.t.bind(i18n) : (k) => k;
     const tderive = this._derive;
     const tq = this._queries;
     const td = this._dates;

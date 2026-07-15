@@ -29,6 +29,25 @@ export class TrackerFieldRenderer {
     opts = opts || {};
     /** @type {Object} */
     this._reader = opts.fileClassReader;
+
+    /**
+     * Lucide icon name → emoji mapping.
+     * Matching the old vault's TrackerRows.LUCIDE_EMOJI map exactly.
+     * @type {Object<string, string>}
+     */
+    this.LUCIDE_EMOJI = {
+      clock: "⏰", cigarette: "🚬", hash: "🔢", tag: "🎯",
+      coffee: "☕", scale: "⚖️", wine: "🍷", utensils: "🍽",
+      droplet: "💧", zap: "⚡", activity: "🏃", "trending-up": "📈",
+      flame: "🔥", link: "🔗", "link-2": "🔗", ruler: "📏",
+      pill: "💊", "git-branch": "🔀", split: "➗", gauge: "📊",
+      sparkles: "✨", wrench: "🔧", brain: "🧠", cross: "❌",
+      check: "✅", globe: "🌍", moon: "🌙", thermometer: "🌡️",
+      leaf: "🌿", "wand-sparkles": "🪄", scissors: "✂️",
+      package: "📦", percent: "💯", target: "🎯", timer: "⏱️",
+      pencil: "✏️", layers: "📚", "git-compare": "🔄",
+      palette: "🎨", "file-text": "📄",
+    };
   }
 
   /**
@@ -38,7 +57,7 @@ export class TrackerFieldRenderer {
    * @param {Object} pageData — flat key/value map (e.g. from dv.current())
    * @param {Object} modals — TrackerModals instance (for edit closures)
    * @param {string} fileClassName — FileClass name for options/range lookups
-   * @returns {{ label: string, display: string, edit?: Function }}
+   * @returns {{ icon: string, label: string, display: string, edit?: Function }}
    */
   rowFor(field, pageData, modals, fileClassName) {
     const name = field && field.name;
@@ -63,10 +82,10 @@ export class TrackerFieldRenderer {
    * @param {string} name
    * @param {string} label
    * @param {*} value
-   * @returns {{ label: string, display: string }}
+   * @returns {{ icon: string, label: string, display: string }}
    */
   _inputRow(field, name, label, value) {
-    return { label, display: this._fmtText(value) };
+    return { icon: this._iconFor(field), label, display: this._fmtText(value) };
   }
 
   /**
@@ -74,10 +93,10 @@ export class TrackerFieldRenderer {
    * @param {string} name
    * @param {string} label
    * @param {*} value
-   * @returns {{ label: string, display: string }}
+   * @returns {{ icon: string, label: string, display: string }}
    */
   _fileRow(field, name, label, value) {
-    return { label, display: this._fmtFile(value) };
+    return { icon: this._iconFor(field), label, display: this._fmtFile(value) };
   }
 
   /**
@@ -87,12 +106,13 @@ export class TrackerFieldRenderer {
    * @param {*} value
    * @param {Object} modals
    * @param {string} fileClassName
-   * @returns {{ label: string, display: string, edit?: Function }}
+   * @returns {{ icon: string, label: string, display: string, edit?: Function }}
    */
   _selectRow(field, name, label, value, modals, fileClassName) {
     const options = this._optionsFor(fileClassName, name);
-    if (!options.length) return { label, display: this._fmtText(value) };
+    if (!options.length) return { icon: this._iconFor(field), label, display: this._fmtText(value) };
     return {
+      icon: this._iconFor(field),
       label,
       display: this._fmtText(value),
       edit: async () => {
@@ -109,12 +129,13 @@ export class TrackerFieldRenderer {
    * @param {*} value
    * @param {Object} modals
    * @param {string} fileClassName
-   * @returns {{ label: string, display: string, edit?: Function }}
+   * @returns {{ icon: string, label: string, display: string, edit?: Function }}
    */
   _multiRow(field, name, label, value, modals, fileClassName) {
     const options = this._optionsFor(fileClassName, name);
-    if (!options.length) return { label, display: this._fmtMulti(value) };
+    if (!options.length) return { icon: this._iconFor(field), label, display: this._fmtMulti(value) };
     return {
+      icon: this._iconFor(field),
       label,
       display: this._fmtMulti(value),
       edit: async () => {
@@ -133,11 +154,12 @@ export class TrackerFieldRenderer {
    * @param {*} value
    * @param {Object} modals
    * @param {string} fileClassName
-   * @returns {{ label: string, display: string, edit?: Function }}
+   * @returns {{ icon: string, label: string, display: string, edit?: Function }}
    */
   _numberRow(field, name, label, value, modals, fileClassName) {
     const range = this._rangeFor(fileClassName, name);
     return {
+      icon: this._iconFor(field),
       label,
       display: this._fmtNum(value),
       edit: async () => {
@@ -153,10 +175,11 @@ export class TrackerFieldRenderer {
    * @param {string} label
    * @param {*} value
    * @param {Object} modals
-   * @returns {{ label: string, display: string, edit?: Function }}
+   * @returns {{ icon: string, label: string, display: string, edit?: Function }}
    */
   _booleanRow(field, name, label, value, modals) {
     return {
+      icon: this._iconFor(field),
       label,
       display: this._fmtBool(value),
       edit: async () => {
@@ -167,6 +190,15 @@ export class TrackerFieldRenderer {
   }
 
   // ─── Label / icon ──────────────────────────────────────────────────────
+
+  /**
+   * Resolve Lucide icon name → emoji.
+   * @param {Object} field
+   * @returns {string}
+   */
+  _iconFor(field) {
+    return (field && field.icon && this.LUCIDE_EMOJI[field.icon]) || "";
+  }
 
   /**
    * @param {Object} field

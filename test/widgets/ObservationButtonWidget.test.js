@@ -1,5 +1,5 @@
 // @ts-check
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { ObservationButtonWidget } from '../../src/widgets/ObservationButtonWidget.js';
 import { MockObsidianAdapter } from '../mocks/MockObsidianAdapter.js';
 import { MockDataviewAdapter } from '../mocks/MockDataviewAdapter.js';
@@ -65,6 +65,26 @@ describe('ObservationButtonWidget', () => {
     await new Promise((r) => setTimeout(r, 10));
 
     expect((/** @type {any} */ (window))._observationSource).toBe('[[Test Note]]');
+  });
+
+  it('uses plugin.openEntryModal when tracker-engine plugin is available', async () => {
+    const original = window.TrackerEngine;
+    const openEntryModal = vi.fn();
+    window.TrackerEngine = { plugin: { openEntryModal } };
+
+    widget.render(container, { currentNote: { file: { name: 'Test Note' } } });
+    const btn = container.querySelector('button');
+    if (!(btn instanceof HTMLButtonElement)) throw new Error('missing button');
+    btn.click();
+    await new Promise((r) => setTimeout(r, 10));
+
+    expect(openEntryModal).toHaveBeenCalledWith({
+      fileClassName: 'Observation Log',
+      initialValues: { linked_entry: '[[Test Note]]' },
+    });
+
+    if (original) window.TrackerEngine = original;
+    else delete window.TrackerEngine;
   });
 
   it('sets _observationSource to null when no currentNote', async () => {

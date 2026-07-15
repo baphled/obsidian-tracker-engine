@@ -207,7 +207,8 @@ export class TodayBoardWidget {
     const sectionFail = (name, err) => {
       console.error(`[today:${name}]`, err);
       const div = document.createElement("div");
-      div.textContent = `⚠ ${name} unavailable`;
+      const msg = (err && err.message) ? err.message : String(err);
+      div.textContent = `⚠ ${name} unavailable: ${msg}`;
       div.style.cssText = "margin: 6px 0; opacity: 0.6; font-size: 0.85em; font-style: italic;";
       root.appendChild(div);
     };

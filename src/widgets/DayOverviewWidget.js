@@ -25,6 +25,7 @@ export class DayOverviewWidget {
     * @param {Object} deps.files     - TrackerFiles-like (createDatedEntry)
     * @param {Object} deps.derive    - TrackerDerive-like (ACTION_LOG_SPECS)
     * @param {{ notify: (msg: string) => void }} [deps.notify] - Notice-like
+   * @param {Object} [deps.i18n] - LocalisationAdapter instance
    */
   constructor(deps) {
     /** @private */ this._queries = deps.queries;
@@ -33,6 +34,7 @@ export class DayOverviewWidget {
     /** @private */ this._files = deps.files;
     /** @private */ this._derive = deps.derive;
     /** @private */ this._notify = deps.notify || { notify: () => {} };
+    /** @private */ this._i18n = deps.i18n || null;
   }
 
   /**
@@ -44,8 +46,9 @@ export class DayOverviewWidget {
    */
   async render(dv, container, dateISO, opts = {}) {
     opts = opts || {};
-    // Null-safe i18n: fall back to identity (returns the key) when i18n not injected.
-    const t = opts.i18n ? opts.i18n.t.bind(opts.i18n) : (k) => k;
+    // Null-safe i18n: prefer opts-level, fall back to constructor-injected, then identity.
+    const i18n = opts.i18n || this._i18n;
+    const t = i18n && typeof i18n.t === 'function' ? i18n.t.bind(i18n) : (k) => k;
     const app = globalThis.app;
     const tq = this._queries;
     const td = this._dates;
@@ -86,16 +89,16 @@ export class DayOverviewWidget {
     // ═══ 0. Add a log for this day ════════════════════════════════════════
     try {
       const LOGGABLE = [
-        { label: t('day_overview.tracker_names.cannabis'), templatePath: "templates/🌿 Cannabis Dose Log.md" },
-        { label: t('day_overview.tracker_names.nicotine'), templatePath: "templates/🚬 Nicotine Log.md" },
-        { label: t('day_overview.tracker_names.caffeine'), templatePath: "templates/☕ Caffeine Log.md" },
-        { label: t('day_overview.tracker_names.alcohol'),  templatePath: "templates/🍷 Alcohol Log.md" },
-        { label: t('day_overview.tracker_names.food'),     templatePath: "templates/🍞 Food Log.md" },
-        { label: t('day_overview.tracker_names.hydration'), templatePath: "templates/💧 Hydration Log.md" },
-        { label: t('day_overview.tracker_names.exercise'), templatePath: "templates/💪 Exercise Log.md" },
-        { label: t('day_overview.tracker_names.state_check'), templatePath: "templates/📊 State Check.md" },
+        { label: t('day_overview.tracker_names.cannabis'), fileClassName: 'Cannabis Dose Log' },
+        { label: t('day_overview.tracker_names.nicotine'), fileClassName: 'Nicotine Log' },
+        { label: t('day_overview.tracker_names.caffeine'), fileClassName: 'Caffeine Log' },
+        { label: t('day_overview.tracker_names.alcohol'),  fileClassName: 'Alcohol Log' },
+        { label: t('day_overview.tracker_names.food'),     fileClassName: 'Food Log' },
+        { label: t('day_overview.tracker_names.hydration'), fileClassName: 'Hydration Log' },
+        { label: t('day_overview.tracker_names.exercise'), fileClassName: 'Exercise Log' },
+        { label: t('day_overview.tracker_names.state_check'), fileClassName: 'State Check' },
       ];
-      const byLabel = new Map(LOGGABLE.map((lg) => [lg.label, lg.templatePath]));
+      const byLabel = new Map(LOGGABLE.map((lg) => [lg.label, lg.fileClassName]));
 
       const addBtn = document.createElement("button");
       addBtn.textContent = t('day_overview.add_log_button');
@@ -117,12 +120,17 @@ export class DayOverviewWidget {
             t('day_overview.add_log_prompt', { date: dateISO }),
           );
           if (!choice) return;
-          const templatePath = byLabel.get(choice);
-          if (!templatePath) {
+          const fileClassName = byLabel.get(choice);
+          if (!fileClassName) {
             notify.notify(t('day_overview.no_template', { choice }));
             return;
           }
-          await tf.createDatedEntry(templatePath, dateISO);
+          const plugin = /** @type {any} */ (globalThis).TrackerEngine?.plugin;
+          if (plugin && typeof plugin.openEntryModal === 'function') {
+            plugin.openEntryModal({ fileClassName });
+          } else {
+            notify.notify(t('day_overview.plugin_unavailable'));
+          }
         } catch (err) {
           notify.notify(t('day_overview.add_failed', { error: err && err.message ? err.message : err }));
         }

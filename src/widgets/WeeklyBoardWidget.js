@@ -19,10 +19,12 @@ export class WeeklyBoardWidget {
    * @param {Object} deps
    * @param {Object} deps.weeklyReview — WeeklyReview-like (static buildData)
    * @param {Object} deps.viz          — TrackerViz-like (static methods)
+   * @param {Object} [deps.i18n] — LocalisationAdapter instance
    */
   constructor(deps) {
     /** @private */ this._review = deps.weeklyReview;
     /** @private */ this._viz = deps.viz;
+    /** @private */ this._i18n = deps.i18n || null;
   }
 
   // Make a DOM element a mobile-safe click-through to a given day's Day lens.
@@ -39,8 +41,9 @@ export class WeeklyBoardWidget {
 
   async render(dv, container, opts) {
     opts = opts || {};
-    // Null-safe i18n: fall back to identity (returns the key) when i18n not injected.
-    const t = opts.i18n ? opts.i18n.t.bind(opts.i18n) : (k) => k;
+    // Null-safe i18n: prefer opts-level, fall back to constructor-injected, then identity.
+    const i18n = opts.i18n || this._i18n;
+    const t = i18n && typeof i18n.t === 'function' ? i18n.t.bind(i18n) : (k) => k;
     this._t = t;
 
     // ── Click-through callback.
@@ -66,7 +69,9 @@ export class WeeklyBoardWidget {
     }
 
     const meta = data.meta;
-    const chartsOK = this._viz.hasCharts();
+    const chartsOK = (this._viz && typeof this._viz.hasCharts === "function")
+      ? this._viz.hasCharts()
+      : false;
 
     const todayIdx = (meta.isCurrentWeek && Array.isArray(meta.days))
       ? meta.days.indexOf(meta.realTodayISO)

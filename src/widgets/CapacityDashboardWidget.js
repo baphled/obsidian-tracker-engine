@@ -22,6 +22,7 @@ export class CapacityDashboardWidget {
    * @param {Object} deps
    * @param {Object} deps.capacity — TrackerCapacity-like (has read, history, forecast, recoveryPath)
    * @param {Object} deps.dates    — TrackerDates-like (has todayISO, weekStartISO, daysAgoISO)
+   * @param {Object} [deps.i18n] — LocalisationAdapter instance
    */
   constructor(deps) {
     if (!deps || !deps.capacity || !deps.dates) {
@@ -30,10 +31,13 @@ export class CapacityDashboardWidget {
 
     /** @private */ this._capacity = deps.capacity;
     /** @private */ this._dates = deps.dates;
+    /** @private */ this._i18n = deps.i18n || null;
   }
 
   async render(dv, container, opts = {}) {
-    const t = opts.i18n.t.bind(opts.i18n);
+    // Null-safe i18n: prefer opts-level, fall back to constructor-injected, then identity.
+    const i18n = opts.i18n || this._i18n;
+    const t = i18n && typeof i18n.t === 'function' ? i18n.t.bind(i18n) : (k) => k;
     const cap = this._capacity;
     const td = this._dates;
     const root = container || dv.container;

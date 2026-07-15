@@ -84,20 +84,23 @@ describe('ComposableView', () => {
   // ─── Fallback: no fileClass ─────────────────────────────────────────
 
   describe('renderView with page having no fileClass', () => {
-    it('renders without overrides when page has no fileClass', async () => {
+    it('does not delegate or warn when Dataview has not exposed fileClass yet', async () => {
       const page = { someField: 'value' };
       const dv = { current: vi.fn(() => page) };
+      const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
       await view.renderView(dv, container);
 
       expect(mockReader.tracker).not.toHaveBeenCalled();
       expect(mockResolver.resolve).not.toHaveBeenCalled();
-      expect(mockViewFactory).toHaveBeenCalledOnce();
-      expect(mockTrackerView.render).toHaveBeenCalledWith(container, {
-        fileClass: undefined,
-        page,
-        overrides: {},
-      });
+      expect(mockViewFactory).not.toHaveBeenCalled();
+      expect(mockTrackerView.render).not.toHaveBeenCalled();
+      expect(warnSpy).not.toHaveBeenCalledWith(
+        '[TrackerView]',
+        'TrackerView: no fileClass supplied.',
+      );
+
+      warnSpy.mockRestore();
     });
 
     it('renders without overrides when fileClass is empty string', async () => {

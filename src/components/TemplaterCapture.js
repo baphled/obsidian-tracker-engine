@@ -49,6 +49,14 @@ export class TemplaterCapture {
    * @returns {Promise<void>}
    */
   async captureToday(templateName) {
+    const openEntryModal = typeof window !== "undefined"
+      ? window["TrackerEngine"]?.plugin?.openEntryModal
+      : null;
+    if (typeof openEntryModal === 'function') {
+      await openEntryModal({ fileClassName: templateName });
+      return;
+    }
+
     const templater = this._obs.templater;
     if (!templater) {
       this._obs.notify(this._i18n.t('templater_capture.templater_unavailable'));

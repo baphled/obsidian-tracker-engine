@@ -37,6 +37,8 @@ export class ComposableView {
     const page = dv.current();
     const fileClassName = page ? page.fileClass : undefined;
 
+    if (page && fileClassName === undefined) return;
+
     const overrides = await this._resolveOverrides(fileClassName);
     const trackerView = this._viewFactory();
 

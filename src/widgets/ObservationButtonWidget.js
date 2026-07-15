@@ -3,7 +3,7 @@
  * ObservationButtonWidget — "➕ Add observation" affordance for any tracker entry.
  *
  * Extracted from TrackerWidgets.renderAddObservationButton().
- * Creates a 📓 Observation Log entry pre-linked to the current note.
+ * Opens a 📓 Observation Log entry modal pre-linked to the current note.
  *
  * Usage:
  *   import { ObservationButtonWidget } from '../widgets/ObservationButtonWidget.js';
@@ -34,7 +34,7 @@ export class ObservationButtonWidget {
    * @param {HTMLElement} container - DOM element
    * @param {Object} [opts]
    * @param {Object} [opts.currentNote] - current Dataview page (for pre-linking)
-   * @param {string} [opts.templatePath] - template path override
+ * @param {string} [opts.templatePath] - legacy template path override
    * @param {string} [opts.label] - button label override
    * @param {string} [opts.icon] - button icon override
    * @param {string} [opts.color] - CSS colour override
@@ -64,6 +64,19 @@ export class ObservationButtonWidget {
 
     btn.addEventListener("click", async () => {
       try {
+        const plugin = /** @type {any} */ (window).TrackerEngine?.plugin;
+        const current = o.currentNote || (this._dv ? this._dv.current() : null);
+        const name = current && current.file ? current.file.name : null;
+        const linkedEntry = name ? `[[${name}]]` : '';
+        if (plugin && typeof plugin.openEntryModal === 'function') {
+          plugin.openEntryModal({
+            fileClassName: 'Observation Log',
+            initialValues: { linked_entry: linkedEntry },
+          });
+          this._obs.notify(t('widget.observation.templater_modal_opened'));
+          return;
+        }
+
         const vault = this._obs.vault;
         if (!vault) {
           this._obs.notify(t('widget.observation.vault_unavailable'));
@@ -78,10 +91,8 @@ export class ObservationButtonWidget {
 
         // Stash the originating note's wikilink for the template to pick up.
         try {
-          const current = o.currentNote || (this._dv ? this._dv.current() : null);
-          const name = current && current.file ? current.file.name : null;
           const win = /** @type {any} */ (window);
-          win._observationSource = name ? `[[${name}]]` : null;
+          win._observationSource = linkedEntry || null;
         } catch (e) {
           const win = /** @type {any} */ (window);
           win._observationSource = null;

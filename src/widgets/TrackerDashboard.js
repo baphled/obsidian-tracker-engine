@@ -63,6 +63,8 @@ export class TrackerDashboard {
     this._fs = opts.fsAdapter;
     /** @type {Object|undefined} */
     this._obs = opts.obsAdapter;
+    /** @type {Object|undefined} */
+    this._dv = opts.dvAdapter;
     /** @type {LocalisationAdapter} */
     this._i18n = opts.i18n;
   }
@@ -117,6 +119,7 @@ export class TrackerDashboard {
       settingsStore: this._setStore || null,
       fsAdapter: this._fs || null,
       obsAdapter: this._obs || null,
+      dvAdapter: this._dv || null,
       i18n: this._i18n || null,
     };
   }

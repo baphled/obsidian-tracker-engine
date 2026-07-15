@@ -16,17 +16,19 @@ import { TIMEOUTS } from "../constants/timeouts.js";
 
 export class ToLogCompleteWidget {
   /**
-    * @param {Object} deps
-    * @param {Object} deps.queries - TrackerQueries-like (has safePagesByTag(dv, tag))
-    * @param {Object} deps.dates - TrackerDates-like (has pageDateISO(page))
-    * @param {Object} deps.widgetLoader - WidgetLoader-like (has load(name))
-    * @param {Object} [deps.app] - optional app-like (has workspace.openLinkText)
+     * @param {Object} deps
+     * @param {Object} deps.queries - TrackerQueries-like (has safePagesByTag(dv, tag))
+     * @param {Object} deps.dates - TrackerDates-like (has pageDateISO(page))
+     * @param {Object} deps.widgetLoader - WidgetLoader-like (has load(name))
+     * @param {Object} [deps.app] - optional app-like (has workspace.openLinkText)
+     * @param {Object} [deps.i18n] - LocalisationAdapter instance
    */
   constructor(deps) {
     /** @private */ this._queries = deps.queries;
     /** @private */ this._dates = deps.dates;
     /** @private */ this._widgetLoader = deps.widgetLoader;
     /** @private */ this._app = deps.app || (typeof globalThis !== "undefined" ? globalThis.app : null);
+    /** @private */ this._i18n = deps.i18n || null;
   }
 
   /**
@@ -38,7 +40,8 @@ export class ToLogCompleteWidget {
    */
   async render(dv, container, opts = {}) {
     opts = opts || {};
-    const t = opts.i18n.t.bind(opts.i18n);
+    const i18n = opts.i18n || this._i18n;
+    const t = i18n && typeof i18n.t === 'function' ? i18n.t.bind(i18n) : (k) => k;
     const tq = this._queries;
     const td = this._dates;
 

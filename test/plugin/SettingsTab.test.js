@@ -168,8 +168,8 @@ describe('SettingsTab', () => {
       const { tab } = createTab();
       tab.display();
 
-      // themeMode, engineLogLevel, entryMode, defaultLens
-      expect(addDropdownSpy).toHaveBeenCalledTimes(4);
+      // themeMode, engineLogLevel, locale, entryMode, defaultLens
+      expect(addDropdownSpy).toHaveBeenCalledTimes(5);
       addDropdownSpy.mockRestore();
     });
 
@@ -213,8 +213,8 @@ describe('SettingsTab', () => {
       const { tab } = createTab();
       tab.display();
 
-      // Fourth dropdown is defaultLens
-      const dropdownCb = addDropdownSpy.mock.calls[3][0];
+      // Fifth dropdown is defaultLens (after locale)
+      const dropdownCb = addDropdownSpy.mock.calls[4][0];
       const mockDropdown = createMockDropdown();
       dropdownCb(mockDropdown);
 
@@ -231,8 +231,8 @@ describe('SettingsTab', () => {
       const { tab } = createTab();
       tab.display();
 
-      // Third dropdown is entryMode
-      const dropdownCb = addDropdownSpy.mock.calls[2][0];
+      // Fourth dropdown is entryMode (after locale)
+      const dropdownCb = addDropdownSpy.mock.calls[3][0];
       const mockDropdown = createMockDropdown();
       dropdownCb(mockDropdown);
 

@@ -45,6 +45,7 @@ export const EngineInit = {
    * @param {Object} [opts]
    * @param {string} [opts.configPath]  --  vault path for config notes (default: "_config/trackers/")
    * @param {string} [opts.settingsPath]  --  vault path for settings note (default: "_config/tracker-settings.md")
+   * @param {string} [opts.locale]  --  locale code for i18n (default: "en")
    * @param {Object} [opts.overrides]  --  optional config overrides for TrackerSchema
    * @returns {Promise<{
    *   i18n: Object,
@@ -68,7 +69,8 @@ export const EngineInit = {
     const fsAdapter = new FileSystemAdapter();
     const dvAdapter = new DataviewAdapter(dv);
     // i18n singleton — shared by all adapters that need localised messages.
-    const i18n = new LocalisationAdapter({ locale: 'en' });
+    const locale = (opts && opts.locale) || 'en';
+    const i18n = new LocalisationAdapter({ locale });
     await i18n.init();
 
     const obsAdapter = new ObsidianAdapter({ i18n });
@@ -136,6 +138,7 @@ export const EngineInit = {
       settingsStore,
       fsAdapter,
       obsAdapter,
+      dvAdapter,
       i18n,
     });
 

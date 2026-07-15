@@ -2,7 +2,7 @@
 /**
  * CannabisCascade — wizard cascade logic for the Cannabis Dose Log template.
  *
- * Extracted from `templates/🌿 Cannabis Dose Log.md`. Encapsulates product
+ * Extracted from the original per-tracker template. Encapsulates product
  * → device/route/role/temp smart-default delegation and the prompt cascade
  * so templates call class methods instead of inline script.
  *

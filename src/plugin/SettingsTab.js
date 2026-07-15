@@ -49,6 +49,13 @@ export const SETTING_META = Object.freeze({
     type: 'dropdown',
     options: { debug: 'Debug', info: 'Info', warn: 'Warn', error: 'Error' },
   },
+  locale: {
+    section: 'General',
+    name: 'Locale',
+    desc: 'UI language for dashboard messages and notifications. Add new locale JSON files to src/i18n/locales/',
+    type: 'dropdown',
+    options: { en: 'English' },
+  },
 
   // ─── Trackers ─────────────────────────────────────────────────────────────
   trackerBasePath: {

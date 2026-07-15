@@ -69,7 +69,7 @@ export class EntryModal extends Modal {
     this._i18n = opts.i18n || null;
 
     /** @private @type {Object} */
-    this._store = opts.store || createStore();
+    this._store = opts.store || createStore(opts.initialValues || {});
 
     /** @private @type {string|undefined} */
     this._folder = opts.folder;

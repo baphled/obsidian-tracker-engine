@@ -1,5 +1,5 @@
 // @ts-check
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { CannabisCapWidget } from '../../src/widgets/CannabisCapWidget.js';
 import { TrackerDates } from '../../src/atoms/TrackerDates.js';
 import { MockDataviewAdapter } from '../mocks/MockDataviewAdapter.js';
@@ -65,6 +65,19 @@ describe('CannabisCapWidget', () => {
   });
 
   describe('render — compact mode', () => {
+    it('renders a safe unavailable state when Dataview is not wired', async () => {
+      const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const unwiredWidget = new CannabisCapWidget({ dates });
+
+      await expect(unwiredWidget.render(container, 'compact')).resolves.toBeUndefined();
+
+      expect(container.textContent).toContain('Cannabis unavailable');
+      expect(warnSpy).toHaveBeenCalledWith(
+        '[CannabisCapWidget] Dataview adapter unavailable; rendering empty cannabis cap state.',
+      );
+      warnSpy.mockRestore();
+    });
+
     it('renders a pre element with consumption data', async () => {
       dv._setPageResult('#type/cannabis-dose-log', [
         dosePage({ route: 'flower', amount_g: 1.0 }),

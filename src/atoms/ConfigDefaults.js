@@ -27,9 +27,9 @@ export const ConfigDefaults = {
     folder: "1. Projects/Personal Development/Trackers/Health/Cannabis",
     label: "Cannabis",
     icon: "🌿",
-    // State decoupled (2.4): state_after removed from required — state lives
-    // solely in the 📊 State Check. onset_outcome is the action's own outcome.
-    required: ["onset_outcome"],
+    // State decoupled (2.4): state lives solely in the 📊 State Check.
+    // No frontmatter fields are required — the log captures the action only.
+    required: [],
   },
   "type/nicotine-log": {
     folder: "1. Projects/Personal Development/Trackers/Health/Nicotine",

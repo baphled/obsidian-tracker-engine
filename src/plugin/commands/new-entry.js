@@ -61,45 +61,15 @@ export function registerNewEntryCommand(plugin, deps = {}) {
         return;
       }
 
-      const ModalClass = EntryModalCtor || engine.EntryModal;
-      if (!ModalClass) {
-        new Notice('Tracker Engine: Entry modal unavailable');
+      if (typeof plugin.openEntryModal === 'function') {
+        plugin.openEntryModal({
+          EntryModalCtor,
+          fsAdapter: deps.fsAdapter,
+          fileClassReader: deps.fileClassReader,
+        });
         return;
       }
-
-      const fsAdapter = deps.fsAdapter || (engine.FileSystemAdapter ? new engine.FileSystemAdapter() : null);
-      const fileClassReader = deps.fileClassReader || (engine.FileClassReader ? new engine.FileClassReader({ fsAdapter }) : null);
-
-      // Populate recent cannabis doses for the load-origin / top-up pickers.
-      // Uses RecentDosePicker to query Dataview for dose entries with their
-      // session_role so the LoadOriginPickerField can filter to fresh doses.
-      let recentDoses = null;
-      if (engine.RecentDosePicker) {
-        try {
-          const picker = new engine.RecentDosePicker({ dataviewApi: dvApi, vault: app.vault });
-          recentDoses = picker.recentDoses();
-        } catch (_err) {
-          recentDoses = null;
-        }
-      }
-
-      // Build RecentEntriesQuery for smart defaults (Supplement, Food, etc.)
-      let recentEntries = null;
-      if (engine.RecentEntriesQuery) {
-        try {
-          recentEntries = new engine.RecentEntriesQuery({ dataviewApi: dvApi, vault: app.vault });
-        } catch (_err) {
-          recentEntries = null;
-        }
-      }
-
-      const modal = new ModalClass(app, {
-        fsAdapter,
-        fileClassReader,
-        recentDoses,
-        recentEntries,
-      });
-      modal.open();
+      new Notice('Tracker Engine: Entry modal unavailable');
     },
   });
 }

@@ -1,5 +1,6 @@
 // @ts-check
 import { ConfigDefaults } from '../atoms/ConfigDefaults.js';
+
 /**
  * FileClassReader — single source of truth for field options and ranges.
  *
@@ -15,25 +16,26 @@ import { ConfigDefaults } from '../atoms/ConfigDefaults.js';
  *
  * Usage:
  *   import { FileClassReader } from '../components/FileClassReader.js';
- *   const reader = new FileClassReader({ fsAdapter });
+ *   const reader = new FileClassReader({ fsAdapter, trackerConfigs });
  *   const opts = reader.options("Cannabis Dose Log", "product");
  *
  * @module
  */
 
-/**
- * Lazy lookup: fileClassName (without emoji) → emoji prefix.
- * Built from ConfigDefaults by deriving the base name from each tag.
- * @type {Object<string, string>|null}
- */
+/** @type {Object<string, string>|null} */
 let _emojiByBaseName = null;
 
+/** @type {Object<string, string>|null} */
+let _customEmojiMap = null;
+
 /**
- * Build (or return cached) emoji prefix map from ConfigDefaults.
+ * Build (or return cached) emoji prefix map from trackerConfigs or ConfigDefaults.
  * @returns {Object<string, string>}
  */
-function emojiByBaseName() {
+function emojiByBaseName(trackerConfigs = {}) {
+  if (_customEmojiMap) return _customEmojiMap;
   if (_emojiByBaseName) return _emojiByBaseName;
+  
   _emojiByBaseName = {};
   // Must mirror FILECLASS_NAME_OVERRIDES in TrackerTypePicker.js
   const nameOverrides = {
@@ -46,7 +48,10 @@ function emojiByBaseName() {
     'type/quick-log': 'Quick Regulation Log',
     'self-care/panic': 'Panic Debrief',
   };
-  for (const [tag, config] of Object.entries(ConfigDefaults)) {
+  
+  // Build from ConfigDefaults first
+  const configs = { ...ConfigDefaults };
+  for (const [tag, config] of Object.entries(configs)) {
     if (!config.icon) continue;
     const base = nameOverrides[tag] || tag.replace(/^(type\/)|(self-care\/)/, '').split('-').map((segment) => {
       if (segment.toLowerCase() === 'audhd') return 'AuDHD';
@@ -54,16 +59,58 @@ function emojiByBaseName() {
     }).join(' ');
     _emojiByBaseName[base] = config.icon;
   }
+  
+  // Also add from trackerConfigs (user-defined) - override any defaults
+  for (const [tag, config] of Object.entries(trackerConfigs)) {
+    if (!config.icon) continue;
+    const base = nameOverrides[tag] || tag.replace(/^(type\/)|(self-care\/)/, '').split('-').map((segment) => {
+      if (segment.toLowerCase() === 'audhd') return 'AuDHD';
+      return segment.charAt(0).toUpperCase() + segment.slice(1);
+    }).join(' ');
+    _emojiByBaseName[base] = config.icon;
+  }
+  
   return _emojiByBaseName;
 }
 
+/**
+ * Set a custom emoji map (for testing or when trackerConfigs not available).
+ * @param {Object<string, string>} emojiMap
+ */
+export function setCustomEmojiMap(emojiMap) {
+  _customEmojiMap = emojiMap;
+  _emojiByBaseName = null;
+}
+
+/**
+ * Clear the emoji map cache.
+ */
+export function clearEmojiCache() {
+  _emojiByBaseName = null;
+}
+
+/** @type {Object<string, string>} */
+const nameOverrides = {
+  'type/prescription-order': 'Prescription Order Log',
+  'type/state-check-log': 'State Check',
+  'type/sleep': 'Daily Sleep Tracker',
+  'type/night-routine': 'Wind-Down Routine',
+  'type/self-care': 'Self-Care Tracker',
+  'type/calorie-tracker': 'Daily Burn Tracker',
+  'type/quick-log': 'Quick Regulation Log',
+  'self-care/panic': 'Panic Debrief',
+};
+
 export class FileClassReader {
   /**
-   * @param {{ fsAdapter?: Object }} [opts]
+   * @param {{ fsAdapter?: Object, trackerConfigs?: Object }} [opts]
    */
   constructor(opts = {}) {
+    opts = opts || {};
     /** @type {Object} */
     this._fs = opts.fsAdapter;
+    /** @type {Object} */
+    this._trackerConfigs = opts.trackerConfigs || {};
     /** @type {Object<string, Object>} */
     this._cache = {};
     /** @type {Object<string, Object|null>} */
@@ -97,7 +144,7 @@ export class FileClassReader {
     const baseName = fileClassName.replace(/^[\u{1F300}-\u{1FAFF}\u{1F600}-\u{1F9FF}\u{2600}-\u{27BF}\u{2300}-\u{23FF}\u{2B50}\u{FE00}-\u{FE0F}]\s*/u, '').trim();
 
     // Try emoji-prefixed path using base name (e.g., "Class/Alcohol Log.md")
-    const emoji = emojiByBaseName()[baseName];
+    const emoji = emojiByBaseName(this._trackerConfigs)[baseName];
     if (emoji) {
       f = this._fs ? this._fs.getAbstractFileByPath(`Class/${emoji} ${baseName}.md`) : null;
       if (f) {

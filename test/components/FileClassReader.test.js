@@ -1,6 +1,6 @@
 // @ts-check
 import { describe, it, expect, beforeEach } from 'vitest';
-import { FileClassReader } from '../../src/components/FileClassReader.js';
+import { FileClassReader, clearEmojiCache } from '../../src/components/FileClassReader.js';
 import { MockFileSystemAdapter } from '../mocks/MockFileSystemAdapter.js';
 
 /**
@@ -17,9 +17,18 @@ describe('FileClassReader', () => {
   /** @type {MockFileSystemAdapter} */
   let fs;
 
+  // Mock tracker configs for emoji resolution
+  const mockTrackerConfigs = {
+    'type/alcohol-log': { label: 'Alcohol', icon: '🍷', folder: 'Trackers/Alcohol', required: ['units'], active: true, template: '' },
+    'type/caffeine-log': { label: 'Caffeine', icon: '☕', folder: 'Trackers/Caffeine', required: ['mg_estimated'], active: true, template: '' },
+    'type/cannabis-dose-log': { label: 'Cannabis', icon: '🌿', folder: 'Trackers/Cannabis', required: [], active: true, template: '' },
+  };
+
   beforeEach(() => {
     fs = new MockFileSystemAdapter();
-    reader = new FileClassReader({ fsAdapter: fs });
+    reader = new FileClassReader({ fsAdapter: fs, trackerConfigs: mockTrackerConfigs });
+    // Clear emoji cache to ensure fresh emoji map for each test
+    clearEmojiCache();
   });
 
   it('returns {} for non-existent FileClass', () => {
@@ -92,13 +101,23 @@ describe('FileClassReader', () => {
 
   it('returns tracker manifest block', () => {
     fs._addFile('Class/Tracker Log.md', fileClassFrontmatter([], {
-      tracker: { label: 'My Tracker', icon: '📊', folder: 'Logs/' },
+      tracker: {
+        label: 'My Tracker',
+        icon: '📊',
+        folder: 'Logs/',
+        derivedFields: [
+          { target: 'hours_total', sources: ['start_time', 'end_time'], method: 'timeDifference' },
+        ],
+      },
     }));
 
     const t = reader.tracker('Tracker Log');
     expect(t.label).toBe('My Tracker');
     expect(t.icon).toBe('📊');
     expect(t.folder).toBe('Logs/');
+    expect(t.derivedFields).toEqual([
+      { target: 'hours_total', sources: ['start_time', 'end_time'], method: 'timeDifference' },
+    ]);
   });
 
   it('returns {} for missing tracker block', () => {

@@ -4,6 +4,7 @@
 
 ### Changed
 
+- Fixed the captured-table number input modal crash: the runtime stack trace showed `NumberInputModal.onOpen` dereferencing `this._i18n.t(...)`, but `this` was the modal instance rather than `TrackerModals`. In `src/components/TrackerModals.js`, `askNumber()` now safely captures the outer `i18n`, falls back to `Cancel`, `Save`, and `Enter a number` when i18n is absent, and preserves translated behaviour when i18n is present. Added regression coverage in `test/components/TrackerModals.test.js` and verified the fix with `npm test` and `npm run build:plugin` before deployment to `/home/baphled/vaults/Personal/.obsidian/plugins/tracker-engine/`.
 - EntryWriter now serialises canonical frontmatter with `tags:` as a YAML block list, keeps metadata ordering stable, and filters internal store keys (including coloned keys) out of frontmatter.
 - `CascadeDefaults` now cascades `session_role`, including `session_role:options`, defaulting to `standalone` except for ABV re-vape flows, and clears dose amounts for `top-up` and `re-vape` roles.
 - `CaptureForm.svelte` now makes route visibility depend on `session_role`, hiding amount fields for `top-up`/`re-vape` and toggling `load_id`/`load_origin` visibility for those roles.
@@ -13,6 +14,7 @@
 
 ### Verified
 
+- Captured-table number input modal crash fix passed `npm test` and `npm run build:plugin` before deployment to `/home/baphled/vaults/Personal/.obsidian/plugins/tracker-engine/`.
 - 1606 tests passing across 94 files.
 - Build produces all four outputs: ESM, CJS, IIFE, and plugin `main.js`.
 

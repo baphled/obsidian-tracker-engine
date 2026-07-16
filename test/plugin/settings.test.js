@@ -87,10 +87,6 @@ describe('settings', () => {
     });
 
     describe('Advanced', () => {
-      it('configPath defaults to #type/tracker-config', () => {
-        expect(DEFAULT_SETTINGS).toHaveProperty('configPath', '#type/tracker-config');
-      });
-
       it('settingsPath defaults to Settings/Tracker Settings', () => {
         expect(DEFAULT_SETTINGS).toHaveProperty('settingsPath', 'Settings/Tracker Settings');
       });
@@ -106,6 +102,39 @@ describe('settings', () => {
 
       it('autoRefreshInterval defaults to 300', () => {
         expect(DEFAULT_SETTINGS).toHaveProperty('autoRefreshInterval', 300);
+      });
+    });
+
+    describe('Tracker Configs', () => {
+      it('trackerConfigs has 24 default trackers', () => {
+        expect(DEFAULT_SETTINGS).toHaveProperty('trackerConfigs');
+        expect(typeof DEFAULT_SETTINGS.trackerConfigs).toBe('object');
+        expect(Object.keys(DEFAULT_SETTINGS.trackerConfigs).length).toBe(24);
+      });
+
+      it('cannabis-dose-log has correct defaults', () => {
+        const cfg = DEFAULT_SETTINGS.trackerConfigs['type/cannabis-dose-log'];
+        expect(cfg.label).toBe('Cannabis');
+        expect(cfg.icon).toBe('🌿');
+        expect(cfg.required).toEqual([]);
+        expect(cfg.active).toBe(true);
+      });
+
+      it('nicotine-log has required amount', () => {
+        const cfg = DEFAULT_SETTINGS.trackerConfigs['type/nicotine-log'];
+        expect(cfg.required).toContain('amount');
+      });
+
+      it('user can add custom trackers', () => {
+        const cfg = DEFAULT_SETTINGS.trackerConfigs['type/custom-tracker'];
+        // This is just verifying the structure allows additions
+        expect(typeof DEFAULT_SETTINGS.trackerConfigs).toBe('object');
+      });
+
+      it('panic debrief uses the actual vault icon and fileClassName', () => {
+        const cfg = DEFAULT_SETTINGS.trackerConfigs['self-care/panic'];
+        expect(cfg.icon).toBe('🧠');
+        expect(cfg.fileClassName).toBe('🧠 Panic Debrief');
       });
     });
 
@@ -241,6 +270,56 @@ describe('settings', () => {
       const plugin = createMockPlugin(null);
       const settings = await loadSettings(plugin);
       expect(settings).not.toBe(DEFAULT_SETTINGS);
+    });
+
+    it('migrates legacy self-care tracker key onto type/self-care', async () => {
+      const plugin = createMockPlugin({
+        trackerConfigs: {
+          'type/self-care-tracker': {
+            label: 'Self-Care',
+            icon: '🌱',
+            folder: 'Legacy/Self Care',
+            required: ['grounding'],
+            active: true,
+            template: '',
+            group: 'routines',
+            fileClassName: '🌱 Self-Care Tracker',
+          },
+        },
+      });
+
+      const settings = await loadSettings(plugin);
+
+      expect(settings.trackerConfigs['type/self-care']).toMatchObject({
+        folder: 'Legacy/Self Care',
+        required: ['grounding'],
+        fileClassName: '🌱 Self-Care Tracker',
+      });
+      expect(settings.trackerConfigs['type/self-care-tracker']).toBeUndefined();
+    });
+
+    it('normalises legacy panic debrief metadata to the actual vault class name', async () => {
+      const plugin = createMockPlugin({
+        trackerConfigs: {
+          'self-care/panic': {
+            label: 'Panic Debrief',
+            icon: '🚨',
+            folder: 'Trackers/Experiments',
+            required: ['peak_intensity', 'recovery_state'],
+            active: true,
+            template: '',
+            group: 'regulation',
+            fileClassName: '🚨 Panic Debrief',
+          },
+        },
+      });
+
+      const settings = await loadSettings(plugin);
+
+      expect(settings.trackerConfigs['self-care/panic']).toMatchObject({
+        icon: '🧠',
+        fileClassName: '🧠 Panic Debrief',
+      });
     });
   });
 

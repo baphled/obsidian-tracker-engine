@@ -3,8 +3,6 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { TrackerSchema } from '../../src/atoms/TrackerSchema.js';
 import { ConfigDefaults } from '../../src/atoms/ConfigDefaults.js';
 import { ConfigStore } from '../../src/components/ConfigStore.js';
-import { MockFileSystemAdapter } from '../mocks/MockFileSystemAdapter.js';
-import { MockDataviewAdapter } from '../mocks/MockDataviewAdapter.js';
 
 describe('TrackerSchema', () => {
   let schema;
@@ -13,22 +11,22 @@ describe('TrackerSchema', () => {
     schema = new TrackerSchema();
   });
 
-  it('returns config map for all trackers', () => {
+  it('returns config map for all trackers (empty when no overrides and no ConfigStore)', () => {
     const cfg = schema.config();
     expect(cfg).toBeDefined();
-    expect(Object.keys(cfg).length).toBeGreaterThan(5);
-    expect(cfg['type/caffeine-log']).toBeDefined();
-    expect(cfg['type/caffeine-log'].label).toBe('Caffeine');
+    // With empty ConfigDefaults and no ConfigStore, config is empty
+    expect(Object.keys(cfg).length).toBe(0);
   });
 
-  it('lists all tags', () => {
+  it('lists all tags (empty when no ConfigStore)', () => {
     const tags = schema.tags();
-    expect(tags).toContain('type/caffeine-log');
-    expect(tags).toContain('type/nicotine-log');
+    expect(Array.isArray(tags)).toBe(true);
+    // With empty ConfigDefaults and no ConfigStore, tags is empty
+    expect(tags.length).toBe(0);
   });
 
-  it('returns required fields for a known tag', () => {
-    expect(schema.requiredFor('type/caffeine-log')).toEqual(['mg_estimated']);
+  it('returns required fields for a known tag (empty when no ConfigDefaults)', () => {
+    expect(schema.requiredFor('type/caffeine-log')).toEqual([]);
   });
 
   it('returns empty array for unknown tag', () => {
@@ -45,21 +43,22 @@ describe('TrackerSchema', () => {
     expect(schema.isAnswered(undefined)).toBe(false);
   });
 
-  it('returns missing required fields for a page', () => {
+  it('returns missing required fields for a page (empty when no required)', () => {
     const page = { mg_estimated: null, product: 'Coffee' };
     const missing = schema.missingFor('type/caffeine-log', page);
-    expect(missing).toEqual(['mg_estimated']);
+    expect(missing).toEqual([]);
   });
 
-  it('returns empty missing when page has all required', () => {
+  it('returns empty missing when page has all required (none by default)', () => {
     const page = { mg_estimated: 100 };
     const missing = schema.missingFor('type/caffeine-log', page);
     expect(missing).toEqual([]);
   });
 
-  it('checks isComplete correctly', () => {
+  it('checks isComplete correctly (true when no required fields)', () => {
     const incomplete = { mg_estimated: null };
-    expect(schema.isComplete('type/caffeine-log', incomplete)).toBe(false);
+    // With no required fields, everything is complete
+    expect(schema.isComplete('type/caffeine-log', incomplete)).toBe(true);
 
     const complete = { mg_estimated: 100 };
     expect(schema.isComplete('type/caffeine-log', complete)).toBe(true);
@@ -70,41 +69,45 @@ describe('TrackerSchema', () => {
       overrides: { 'type/caffeine-log': { label: 'Custom Caffeine' } }
     });
     expect(overridden.config()['type/caffeine-log'].label).toBe('Custom Caffeine');
-    // Other fields should remain from ConfigDefaults
-    expect(overridden.config()['type/caffeine-log'].icon).toBe('☕');
+    // Other fields should remain from overrides (none in this case)
   });
 });
 
 describe('TrackerSchema with ConfigStore', () => {
-  let fs;
-  let dv;
   let configStore;
   let schema;
+  const trackerConfigs = {
+    'type/caffeine-log': {
+      label: 'ConfigStore Caffeine',
+      icon: '⚡',
+      folder: 'Trackers/Caffeine',
+      required: ['mg_estimated', 'custom_field'],
+      active: true,
+      template: '',
+    },
+    'type/sleep': {
+      label: 'ConfigStore Sleep',
+      icon: '😴',
+      folder: 'Trackers/Sleep',
+      required: [],
+      active: true,
+      template: '',
+    },
+    'type/nicotine-log': {
+      label: 'Nicotine',
+      icon: '🚬',
+      folder: 'Trackers/Nicotine',
+      required: ['amount'],
+      active: true,
+      template: '',
+    },
+  };
 
   beforeEach(async () => {
-    fs = new MockFileSystemAdapter();
-    dv = new MockDataviewAdapter();
-    configStore = new ConfigStore({ fsAdapter: fs, dvAdapter: dv, defaults: ConfigDefaults });
-    // Seed a config note that overrides caffeine-log
-    dv._setPageResult("#type/tracker-config", [
-      {
-        tracker: "type/caffeine-log",
-        label: "ConfigStore Caffeine",
-        icon: "⚡",
-        required: ["mg_estimated", "custom_field"],
-        file: { path: "_config/trackers/caffeine.md", name: "caffeine.md" },
-        type: ["tracker-config"],
-        tags: ["type/tracker-config"],
-      },
-      {
-        tracker: "type/sleep",
-        icon: "😴",
-        required: [],
-        file: { path: "_config/trackers/sleep.md", name: "sleep.md" },
-        type: ["tracker-config"],
-        tags: ["type/tracker-config"],
-      },
-    ]);
+    configStore = new ConfigStore({
+      trackerConfigs,
+      defaults: ConfigDefaults,
+    });
     await configStore.init();
     schema = new TrackerSchema({ configStore });
   });
@@ -119,7 +122,7 @@ describe('TrackerSchema with ConfigStore', () => {
     const tags = schema.tags();
     expect(tags).toContain('type/caffeine-log');
     expect(tags).toContain('type/sleep');
-    // Caffeine-log has a config note; nicotine-log still has ConfigDefaults
+    // nicotine-log also has a settings entry
     expect(tags).toContain('type/nicotine-log');
   });
 
@@ -135,20 +138,21 @@ describe('TrackerSchema with ConfigStore', () => {
     expect(schema.isComplete('type/caffeine-log', incomplete)).toBe(false);
   });
 
-  it('falls back to ConfigDefaults when ConfigStore has no entry', () => {
-    // nicotine-log has no config note, so it uses ConfigDefaults
-    expect(schema.requiredFor('type/nicotine-log')).toEqual(ConfigDefaults['type/nicotine-log'].required);
+  it('falls back to ConfigDefaults (empty) when ConfigStore has no entry', () => {
+    // unknown-tag has no settings entry, ConfigDefaults is empty, so required is empty
+    expect(schema.requiredFor('type/unknown-tag')).toEqual([]);
   });
 
   it('isComplete works with tag that has no required fields', () => {
-    // sleep was overridden with required: [] in the config note
+    // sleep was overridden with required: [] in the settings config
     expect(schema.isComplete('type/sleep', {})).toBe(true);
   });
 
   it('falls back to original behavior when ConfigStore is not initialized', () => {
-    const uninitStore = new ConfigStore({ fsAdapter: fs, dvAdapter: dv, defaults: ConfigDefaults });
+    const uninitStore = new ConfigStore({ trackerConfigs: {}, defaults: ConfigDefaults });
     const uninitSchema = new TrackerSchema({ configStore: uninitStore });
     // Before init, ConfigStore is not initialized, so TrackerSchema falls back
-    expect(uninitSchema.config()['type/caffeine-log'].label).toBe(ConfigDefaults['type/caffeine-log'].label);
+    // Since ConfigDefaults is empty, config is empty
+    expect(uninitSchema.config()['type/caffeine-log']).toBeUndefined();
   });
 });

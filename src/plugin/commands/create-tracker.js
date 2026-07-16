@@ -146,6 +146,26 @@ async function _runCreateTrackerWizard(plugin) {
 
         await vault.create(path, content);
         new Notice(`Created tracker type: ${fullName}`);
+
+        // Generate tag from name (e.g., "Caffeine" -> "type/caffeine-log")
+        const tag = `type/${name.toLowerCase().replace(/\s+/g, '-')}-log`;
+        
+        // Add to plugin settings trackerConfigs
+        if (!plugin._settings.trackerConfigs) {
+          plugin._settings.trackerConfigs = {};
+        }
+        plugin._settings.trackerConfigs[tag] = {
+          label: name,
+          icon: emoji || '📋',
+          folder: folder || `Tracker/${name}`,
+          required: fields.filter(f => f !== 'notes'), // all except notes are required by default
+          active: true,
+          template: ''
+        };
+        
+        // Persist settings
+        await plugin.saveSettings(plugin._settings);
+        
         resolve(path);
       } catch (err) {
         new Notice(`Failed to create tracker type: ${err.message}`);

@@ -106,24 +106,26 @@ describe('SettingsTab', () => {
   // ─── Display — structure ───────────────────────────────────────────────────
 
   describe('display — structure', () => {
-    it('renders 7 section headings as <h3> elements', () => {
+    it('renders 9 section headings as <h3> elements', () => {
       const { tab } = createTab();
       tab.display();
 
       const containerEl = tab.containerEl;
       if (!containerEl) throw new Error('containerEl missing');
       const headings = containerEl.querySelectorAll('h3');
-      expect(headings).toHaveLength(7);
+      expect(headings).toHaveLength(9);
       expect(headings[0].textContent).toBe('General');
       expect(headings[1].textContent).toBe('Trackers');
       expect(headings[2].textContent).toBe('Capacity Thresholds');
       expect(headings[3].textContent).toBe('Snapshot Thresholds');
       expect(headings[4].textContent).toBe('Weekly Thresholds');
-      expect(headings[5].textContent).toBe('Dashboard');
-      expect(headings[6].textContent).toBe('Advanced');
+      expect(headings[5].textContent).toBe('Tracker Configs');
+      expect(headings[6].textContent).toBe('Tracker Groups');
+      expect(headings[7].textContent).toBe('Dashboard');
+      expect(headings[8].textContent).toBe('Advanced');
     });
 
-    it('creates a Setting for each DEFAULT_SETTINGS key (excluding widgetConfigs)', () => {
+    it('creates a Setting for each DEFAULT_SETTINGS key (excluding widgetConfigs and trackerConfigs)', () => {
       const setNameSpy = vi.spyOn(Setting.prototype, 'setName');
       const { tab } = createTab();
       tab.display();
@@ -469,15 +471,6 @@ describe('SettingsTab', () => {
     });
 
     describe('Advanced', () => {
-      it('configPath', () => {
-        expect(SETTING_META.configPath).toMatchObject({
-          section: 'Advanced',
-          name: 'Config Path',
-          desc: 'Query path for tracker config notes (e.g. #type/tracker-config)',
-          type: 'text',
-        });
-      });
-
       it('settingsPath', () => {
         expect(SETTING_META.settingsPath).toMatchObject({
           section: 'Advanced',

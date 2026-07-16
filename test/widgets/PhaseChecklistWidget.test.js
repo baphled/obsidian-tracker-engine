@@ -53,6 +53,12 @@ function makeModals() {
   };
 }
 
+function makeFileClassReader(manifest = {}) {
+  return {
+    tracker: vi.fn(() => manifest),
+  };
+}
+
 /**
  * @returns {Object}
  */
@@ -78,6 +84,8 @@ function makeObsAdapter() {
 function makeFsAdapter(files = {}) {
   const store = { ...files };
   return {
+    /** Exposed for test assertions on stored file content. */
+    _store: store,
     processFrontMatter: vi.fn(async (file, mutator) => {
       const path = /** @type {any} */ (file).path || '';
       let content = store[path] || '---\nkey: value\n---\n';
@@ -323,6 +331,55 @@ describe('PhaseChecklistWidget', () => {
       // Should show values
       expect(container.textContent).toContain('7.5');
       expect(container.textContent).toContain('restful');
+    });
+
+    it('derives hours_slept when editing bedtime via section-derivedFields', async () => {
+      const sleepPage = makePage('tracker/sleep/2026-06-20.md', '2026-06-20', {
+        hours_slept: 7.5,
+        bedtime: '23:00',
+        wake_time: '07:30',
+        trouble_falling_asleep: true,
+        vivid_dreams: false,
+      });
+      const queries = makeQueries({ 'type/sleep': [sleepPage] });
+      const dates = makeDates({ pageDateISO: vi.fn(() => '2026-06-20') });
+      const modals = makeModals();
+      // Simulate user editing bedtime to a different value
+      modals.askText = vi.fn(() => Promise.resolve('22:30'));
+      const fs = makeFsAdapter({
+        'tracker/sleep/2026-06-20.md':
+          '---\nbedtime: 23:00\nwake_time: 07:30\nhours_slept: 7.5\ntrouble_falling_asleep: true\nvivid_dreams: false\n---\n',
+      });
+      const fileClassReader = makeFileClassReader({
+        derivedFields: [
+          { target: 'hours_slept', sources: ['bedtime', 'wake_time'], method: 'timeDifference' },
+        ],
+      });
+
+      const widget = new PhaseChecklistWidget({ i18n, queries, dates, modals, fsAdapter: fs, fileClassReader });
+      widget.render({}, container, { phaseOverride: 'morning' });
+
+      // Find the bedtime row — it is rendered as a non-Boolean field
+      // so the label <span> contains "Bedtime"
+      const allSpans = container.querySelectorAll('span');
+      const bedtimeSpan = Array.from(allSpans).find((s) => s.textContent === 'Bedtime');
+      expect(bedtimeSpan).not.toBeNull();
+
+      // Click the parent row (the click listener is on the row div)
+      const row = bedtimeSpan.parentElement;
+      row.click();
+      await new Promise((resolve) => setTimeout(resolve, 50));
+
+      // processFrontMatter must have been called
+      expect(fs.processFrontMatter).toHaveBeenCalled();
+      expect(fileClassReader.tracker).toHaveBeenCalledWith('💤 Daily Sleep Tracker');
+
+      // The stored file must contain the derived hours_slept (22:30 → 07:30 = 9.0h)
+      const content = fs._store['tracker/sleep/2026-06-20.md'];
+      expect(content).toContain('hours_slept');
+      expect(content).toContain('9');
+      // And bedtime must show the new value
+      expect(content).toContain('22:30');
     });
 
     it('shows yesterday date for night-before sections', () => {

@@ -23,10 +23,11 @@ export class TodayBoardWidget {
    * @param {Object} deps.dates    - TrackerDates-like
    * @param {Object} deps.derive   - TrackerDerive-like
    * @param {Object} deps.cannabisCapWidget - CannabisCapWidget instance
-   * @param {Object} [deps.modals] - TrackerModals-like (for PhaseChecklistWidget)
-   * @param {Object} [deps.obsAdapter] - ObsidianAdapter instance (for PhaseChecklistWidget)
-   * @param {Object} [deps.fsAdapter] - FileSystemAdapter instance (for PhaseChecklistWidget)
-   * @param {Object} [deps.i18n] - LocalisationAdapter instance (for PhaseChecklistWidget)
+ * @param {Object} [deps.modals] - TrackerModals-like (for PhaseChecklistWidget)
+ * @param {Object} [deps.obsAdapter] - ObsidianAdapter instance (for PhaseChecklistWidget)
+ * @param {Object} [deps.fsAdapter] - FileSystemAdapter instance (for PhaseChecklistWidget)
+ * @param {Object} [deps.i18n] - LocalisationAdapter instance (for PhaseChecklistWidget)
+ * @param {Object} [deps.fileClassReader] - FileClassReader instance (for PhaseChecklistWidget)
    */
   constructor(deps) {
     /** @private */ this._queries = deps.queries;
@@ -47,6 +48,7 @@ export class TodayBoardWidget {
           modals: deps.modals || null,
           obsAdapter: deps.obsAdapter || null,
           fsAdapter: deps.fsAdapter || null,
+          fileClassReader: deps.fileClassReader || null,
         })
       : null;
   }

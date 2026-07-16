@@ -39,6 +39,7 @@
 
 import { TAGS } from '../constants/tags.js';
 import { THRESHOLDS } from '../constants/thresholds.js';
+import { buildDerivedFieldUpdate } from '../plugin/capture/timeUtils.js';
 
 /** @typedef {import("../i18n/index.js").LocalisationAdapter} LocalisationAdapter */
 
@@ -68,10 +69,11 @@ export class PhaseChecklistWidget {
  * @param {Object} [opts.modals] - TrackerModals-like (pickYesNo, askNumber, pickFrom)
  * @param {Object} [opts.obsAdapter] - ObsidianAdapter instance (optional; for notifications + Templater)
  * @param {Object} [opts.fsAdapter] - FileSystemAdapter instance (optional; for frontmatter writes)
- * @param {LocalisationAdapter} [opts.i18n] - LocalisationAdapter instance
+  * @param {LocalisationAdapter} [opts.i18n] - LocalisationAdapter instance
+  * @param {Object} [opts.fileClassReader] - FileClassReader instance for tracker manifest lookups
    */
   constructor(opts = {}) {
-    const { queries, dates, modals, obsAdapter, fsAdapter, i18n } = opts;
+    const { queries, dates, modals, obsAdapter, fsAdapter, i18n, fileClassReader } = opts;
 
     if (!i18n || typeof i18n.t !== 'function') {
       throw new Error('PhaseChecklistWidget requires an i18n LocalisationAdapter instance');
@@ -85,6 +87,7 @@ export class PhaseChecklistWidget {
     /** @private */ this._obs = obsAdapter || null;
     /** @private */ this._fs = fsAdapter || null;
     /** @private */ this._i18n = i18n;
+    /** @private */ this._fileClassReader = fileClassReader || null;
   }
 
   // ─── Phase mapping ──────────────────────────────────────────────────────
@@ -407,7 +410,7 @@ export class PhaseChecklistWidget {
       if (field.type === 'Boolean') {
         this._renderBooleanField(row, entry, field, filePath, t);
       } else {
-        this._renderNonBooleanField(row, entry, field, filePath, t);
+        this._renderNonBooleanField(row, entry, field, filePath, t, section.templateName);
       }
 
       grid.appendChild(row);
@@ -472,7 +475,7 @@ export class PhaseChecklistWidget {
    * @param {string|null} filePath
    * @param {Function} t
    */
-  _renderNonBooleanField(row, entry, field, filePath, t) {
+  _renderNonBooleanField(row, entry, field, filePath, t, fileClassName) {
     const value = entry[field.name];
     const display = this._fmtValue(value, field);
 
@@ -496,16 +499,20 @@ export class PhaseChecklistWidget {
     row.addEventListener('click', async () => {
       const update = await this._openModalForField(field, value);
       if (!update) return;
+
+      const trackerManifest = this._fileClassReader?.tracker?.(fileClassName) || {};
+      const frontmatterUpdate = buildDerivedFieldUpdate(entry, update, trackerManifest.derivedFields);
+
       try {
         const ok = await this._fs.processFrontMatter({ path: filePath }, (fm) => {
-          for (const [k, v] of Object.entries(update)) fm[k] = v;
+          for (const [k, v] of Object.entries(frontmatterUpdate)) fm[k] = v;
         });
         if (!ok) {
           console.warn('[PhaseChecklistWidget] field update returned false for', field.name);
           return;
         }
         // Update the display value in-place only on success
-        const newVal = Object.values(update)[0];
+        const newVal = frontmatterUpdate[field.name];
         valEl.textContent = this._fmtValue(newVal, field);
         if (this._obs && typeof this._obs.notify === 'function') {
           this._obs.notify(t('widget.phase_checklist.updated', { field: field.label }));

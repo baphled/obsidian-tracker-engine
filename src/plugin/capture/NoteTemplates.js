@@ -504,14 +504,15 @@ const TEMPLATES = {
 
 /**
  * Get the note template for a tracker type.
- * Falls back to a generic template built from ConfigDefaults when the
+ * Falls back to a generic template built from trackerConfigs when the
  * fileClassName is not in the registry.
  *
  * @param {string} fileClassName - e.g. "Cannabis Dose Log"
  * @param {string} [tag] - tracker tag (e.g. "type/cannabis-dose-log" or with leading hash)
+ * @param {Object<string, {label:string, icon:string, folder:string, required:string[], active:boolean, template:string}>} [trackerConfigs] — optional tracker configs from plugin settings
  * @returns {NoteTemplate}
  */
-export function getTemplate(fileClassName, tag) {
+export function getTemplate(fileClassName, tag, trackerConfigs) {
   // 1. Exact match in the registry
   const exact = TEMPLATES[fileClassName];
   if (exact) return exact;
@@ -522,9 +523,9 @@ export function getTemplate(fileClassName, tag) {
   const alias = TEMPLATES[stripped] || TEMPLATES[fileClassName.replace(/^[🧩🍞💪🍷☕📦🚬📓💊💧🌿💤🌞🌙]+\s*/, '')];
   if (alias) return alias;
 
-  // 3. Fallback: generic template from ConfigDefaults
+  // 3. Fallback: generic template from trackerConfigs
   return {
-    titlePrefix: genericTitlePrefix(fileClassName, tag),
+    titlePrefix: genericTitlePrefix(fileClassName, tag, trackerConfigs),
     tags: genericTags(tag),
     placeholderFields: [],
     structuralFields: [],
@@ -544,14 +545,16 @@ function normaliseTag(tag) {
 }
 
 /**
- * Derive a title prefix for a generic tracker from ConfigDefaults.
+ * Derive a title prefix for a generic tracker from trackerConfigs.
  * @param {string} fileClassName
  * @param {string} [tag]
+ * @param {Object<string, {label:string, icon:string, folder:string, required:string[], active:boolean, template:string}>} [trackerConfigs] — optional tracker configs from plugin settings
  * @returns {string}
  */
-function genericTitlePrefix(fileClassName, tag) {
+function genericTitlePrefix(fileClassName, tag, trackerConfigs) {
   const t = normaliseTag(tag);
-  const cfg = t ? ConfigDefaults[t] : null;
+  const configs = trackerConfigs || ConfigDefaults;
+  const cfg = t ? configs[t] : null;
   if (cfg) return `${cfg.icon} ${cfg.label}`;
   return fileClassName;
 }

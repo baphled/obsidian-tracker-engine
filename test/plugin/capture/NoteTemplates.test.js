@@ -2,7 +2,18 @@
 import { describe, it, expect } from 'vitest';
 import { getTemplate } from '../../../src/plugin/capture/NoteTemplates.js';
 
-describe('NoteTemplates', () => {
+/**
+ * Mock tracker configs for testing.
+ * This replaces the old hardcoded ConfigDefaults.
+ */
+const MOCK_TRACKER_CONFIGS = {
+  'type/cannabis-dose-log': { label: 'Cannabis', icon: '🌿', folder: 'Trackers/Cannabis', required: [], active: true, template: '' },
+  'type/nicotine-log': { label: 'Nicotine', icon: '🚬', folder: 'Trackers/Nicotine', required: ['amount'], active: true, template: '' },
+  'type/caffeine-log': { label: 'Caffeine', icon: '☕', folder: 'Trackers/Caffeine', required: ['mg_estimated'], active: true, template: '' },
+  'type/sleep': { label: 'Sleep', icon: '💤', folder: 'Trackers/Sleep', required: ['restedness'], active: true, template: '' },
+  'type/audhd-log': { label: 'AuDHD', icon: '🧩', folder: 'Trackers/AuDHD', required: ['domain', 'valence'], active: true, template: '' },
+  'type/financial-action': { label: 'Financial Action', icon: '💼', folder: 'Trackers/Financial', required: ['action_id', 'stream', 'phase', 'status'], active: true, template: '' },
+};
   describe('getTemplate — Cannabis Dose Log', () => {
     it('returns the cannabis template for "Cannabis Dose Log"', () => {
       const tpl = getTemplate('Cannabis Dose Log', 'type/cannabis-dose-log');
@@ -74,19 +85,19 @@ describe('NoteTemplates', () => {
 
   describe('getTemplate — generic trackers', () => {
     it('returns a generic template for unknown fileClass names', () => {
-      const tpl = getTemplate('Sleep', 'type/sleep');
+      const tpl = getTemplate('Sleep', 'type/sleep', MOCK_TRACKER_CONFIGS);
       expect(tpl.titlePrefix).toBe('💤 Sleep');
       expect(tpl.placeholderFields).toEqual([]);
       expect(tpl.structuralFields).toEqual([]);
     });
 
     it('derives tags from the tracker tag plus type/tracker', () => {
-      const tpl = getTemplate('Sleep', 'type/sleep');
+      const tpl = getTemplate('Sleep', 'type/sleep', MOCK_TRACKER_CONFIGS);
       expect(tpl.tags).toEqual(['type/sleep', 'type/tracker']);
     });
 
     it('strips leading hash from the tag before building tags array', () => {
-      const tpl = getTemplate('Caffeine Log', '#type/caffeine-log');
+      const tpl = getTemplate('Caffeine Log', '#type/caffeine-log', MOCK_TRACKER_CONFIGS);
       expect(tpl.tags).toEqual([
         'type/caffeine-log',
         'type/tracker',
@@ -101,7 +112,7 @@ describe('NoteTemplates', () => {
     });
 
     it('generic body uses the plugin composable renderer', () => {
-      const tpl = getTemplate('Sleep', 'type/sleep');
+      const tpl = getTemplate('Sleep', 'type/sleep', MOCK_TRACKER_CONFIGS);
       const body = tpl.body('💤 Sleep - 2026-06-19 1427');
       expect(body).toContain('# 💤 Sleep - 2026-06-19 1427');
       expect(body).toContain("app.plugins.plugins['tracker-engine']");
@@ -114,10 +125,10 @@ describe('NoteTemplates', () => {
     });
 
     it('produces correct prefix for each known tracker type', () => {
-      expect(getTemplate('Nicotine Log', 'type/nicotine-log').titlePrefix).toBe('🚬 Nicotine Log');
-      expect(getTemplate('Caffeine Log', 'type/caffeine-log').titlePrefix).toBe('☕ Caffeine Log');
-      expect(getTemplate('Sleep', 'type/sleep').titlePrefix).toBe('💤 Sleep');
-      expect(getTemplate('AuDHD Log', 'type/audhd-log').titlePrefix).toBe('🧩 AuDHD Log');
+      expect(getTemplate('Nicotine Log', 'type/nicotine-log', MOCK_TRACKER_CONFIGS).titlePrefix).toBe('🚬 Nicotine Log');
+      expect(getTemplate('Caffeine Log', 'type/caffeine-log', MOCK_TRACKER_CONFIGS).titlePrefix).toBe('☕ Caffeine Log');
+      expect(getTemplate('Sleep', 'type/sleep', MOCK_TRACKER_CONFIGS).titlePrefix).toBe('💤 Sleep');
+      expect(getTemplate('AuDHD Log', 'type/audhd-log', MOCK_TRACKER_CONFIGS).titlePrefix).toBe('🧩 AuDHD Log');
     });
   });
 
@@ -260,4 +271,3 @@ describe('NoteTemplates', () => {
       expect(tpl.timeField).toBe('consumed_time');
     });
   });
-});

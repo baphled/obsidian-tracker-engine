@@ -26,6 +26,9 @@ import { SettingsTab } from './SettingsTab.js';
 import { registerOpenDashboardCommand } from './commands/open-dashboard.js';
 import { registerRebuildCacheCommand } from './commands/rebuild-cache.js';
 import { registerCreateTrackerCommand } from './commands/create-tracker.js';
+import { DEFAULT_SETTINGS, loadSettings, saveSettings } from './settings.js';
+import { FileSystemAdapter } from '../adapters/FileSystemAdapter.js';
+import { FileClassReader } from '../components/FileClassReader.js';
 
 /**
  * Locale messages map for i18n injection.
@@ -34,23 +37,6 @@ import { registerCreateTrackerCommand } from './commands/create-tracker.js';
  * translation files to src/i18n/locales/.
  */
 const LOCALE_MESSAGES = { en };
-
-/**
- * Default settings merged with any saved data.
- * Also available as `TrackerEnginePlugin.DEFAULT_SETTINGS` (static) for
- * external access without importing the constant separately.
- * @type {{ debugLogging: boolean, themeMode: string, trackerBasePath: string, fileClassPath: string, recentDaysCount: number, defaultLens: string }}
- */
-const DEFAULT_SETTINGS = Object.freeze({
-  debugLogging: false,
-  themeMode: 'auto',
-  trackerBasePath: 'Tracker',
-  fileClassPath: 'Class',
-  recentDaysCount: 7,
-  entryMode: 'modal',
-  defaultLens: 'reflect',
-  locale: 'en',
-});
 
 /**
  * A minimal PluginManifest fallback for test environments where Obsidian
@@ -93,7 +79,7 @@ const TEST_MANIFEST = Object.freeze({
 export default class TrackerEnginePlugin extends Plugin {
   /**
    * Static reference to default settings for external access.
-   * @type {typeof DEFAULT_SETTINGS}
+   * @type {typeof import('./settings.js').DEFAULT_SETTINGS}
    */
   static DEFAULT_SETTINGS = DEFAULT_SETTINGS;
 
@@ -165,12 +151,16 @@ export default class TrackerEnginePlugin extends Plugin {
     this._settings = await this._loadSettings();
 
     const ExplorerViewCtor = this._explorerViewCtor || ExplorerView;
-    this.registerView('tracker-engine-explorer', ExplorerViewCtor);
+    this.registerView('tracker-engine-explorer', (leaf) => new ExplorerViewCtor(leaf));
 
     this._registerCommands();
 
+    // Create FileClassReader for SettingsTab (needed for required-field options)
+    const fsAdapter = new FileSystemAdapter();
+    const fileClassReader = new FileClassReader({ fsAdapter, trackerConfigs: this._settings?.trackerConfigs || DEFAULT_SETTINGS.trackerConfigs });
+
     const SettingsTabCtor = this._settingsTabCtor || function (app, plugin) {
-      return new SettingsTab(app, plugin, { Setting, PluginSettingTab });
+      return new SettingsTab(app, plugin, { Setting, PluginSettingTab, fileClassReader, trackerGroups: this._settings?.trackerGroups || DEFAULT_SETTINGS.trackerGroups });
     };
     this.addSettingTab(new SettingsTabCtor(this.app, this));
 
@@ -199,7 +189,7 @@ export default class TrackerEnginePlugin extends Plugin {
       const { ComposableView } = await import('./ComposableView.js');
       const { OverridePatternResolver } = await import('./OverridePatternResolver.js');
       const fsAdapter = new FileSystemAdapter();
-      const fileClassReader = new FileClassReader({ fsAdapter });
+      const fileClassReader = new FileClassReader({ fsAdapter, trackerConfigs: this._settings?.trackerConfigs || DEFAULT_SETTINGS.trackerConfigs });
       const patternResolver = new OverridePatternResolver({
         pickerRegistry: this.pickerRegistry,
         deriveFns: this._buildDeriveFns ? this._buildDeriveFns() : {},
@@ -273,7 +263,7 @@ export default class TrackerEnginePlugin extends Plugin {
       }
 
       const fsAdapter = opts.fsAdapter || (engine.FileSystemAdapter ? new engine.FileSystemAdapter() : null);
-      const fileClassReader = opts.fileClassReader || (engine.FileClassReader ? new engine.FileClassReader({ fsAdapter }) : null);
+      const fileClassReader = opts.fileClassReader || (engine.FileClassReader ? new engine.FileClassReader({ fsAdapter, trackerConfigs: this._settings?.trackerConfigs || DEFAULT_SETTINGS.trackerConfigs }) : null);
 
       let recentDoses = Object.prototype.hasOwnProperty.call(opts, 'recentDoses') ? opts.recentDoses : null;
       if (recentDoses === null && engine.RecentDosePicker && dvApi) {
@@ -302,6 +292,8 @@ export default class TrackerEnginePlugin extends Plugin {
         recentEntries,
         folder: opts.folder,
         initialValues: opts.initialValues,
+        trackerConfigs: this._settings?.trackerConfigs || {},
+        trackerGroups: this._settings?.trackerGroups || DEFAULT_SETTINGS.trackerGroups,
       });
       modal.open();
       return modal;
@@ -354,7 +346,7 @@ export default class TrackerEnginePlugin extends Plugin {
     this.trackerHelper = function (fileClassName) {
       const { FileSystemAdapter, FileClassReader, TrackerDerive } = Engine;
       const fsAdapter = new FileSystemAdapter();
-      const reader = new FileClassReader({ fsAdapter });
+      const reader = new FileClassReader({ fsAdapter, trackerConfigs: this._settings?.trackerConfigs || DEFAULT_SETTINGS.trackerConfigs });
       const derive = new TrackerDerive();
 
       return {
@@ -438,13 +430,15 @@ export default class TrackerEnginePlugin extends Plugin {
     };
 
     /**
-     * List all available tracker types from ConfigDefaults.
+     * List all available tracker types from plugin settings (trackerConfigs).
      * Used by the unified TrackerEngineTemplate to build a tracker picker.
+     * Falls back to ConfigDefaults for any trackers not in settings.
      *
      * @returns {Array<{ tag: string, label: string, icon: string, folder: string, fileClassName: string }>}
      */
     this.listTrackers = function () {
       const { ConfigDefaults } = Engine;
+      const trackerConfigs = this._settings?.trackerConfigs || {};
       const nameOverrides = {
         'type/prescription-order': 'Prescription Order Log',
         'type/state-check-log': 'State Check',
@@ -456,7 +450,9 @@ export default class TrackerEnginePlugin extends Plugin {
         'self-care/panic': 'Panic Debrief',
       };
       const result = [];
-      for (const [tag, config] of Object.entries(ConfigDefaults)) {
+      
+      // First add trackers from plugin settings (trackerConfigs)
+      for (const [tag, config] of Object.entries(trackerConfigs)) {
         if (!config.icon || !config.folder) continue;
         const base = nameOverrides[tag] || tag.replace(/^(type\/)|(self-care\/)/, '').split('-').map((segment) => {
           if (segment.toLowerCase() === 'audhd') return 'AuDHD';
@@ -470,6 +466,24 @@ export default class TrackerEnginePlugin extends Plugin {
           fileClassName: `${config.icon} ${base}`,
         });
       }
+      
+      // Then add built-in trackers from ConfigDefaults that aren't already in settings
+      for (const [tag, config] of Object.entries(ConfigDefaults)) {
+        if (!config.icon || !config.folder) continue;
+        if (trackerConfigs[tag]) continue; // Already added from settings
+        const base = nameOverrides[tag] || tag.replace(/^(type\/)|(self-care\/)/, '').split('-').map((segment) => {
+          if (segment.toLowerCase() === 'audhd') return 'AuDHD';
+          return segment.charAt(0).toUpperCase() + segment.slice(1);
+        }).join(' ');
+        result.push({
+          tag,
+          label: config.label,
+          icon: config.icon,
+          folder: config.folder,
+          fileClassName: `${config.icon} ${base}`,
+        });
+      }
+      
       return result;
     };
 
@@ -683,13 +697,22 @@ await this._exposeGlobal();
   }
 
   /**
-   * Load and merge settings from saved data over defaults.
+   * Persist settings via settings.js saveSettings (which calls saveData).
+   * Called by SettingsTab when user changes settings.
+   * @param {Object<string, any>} settings
+   * @returns {Promise<void>}
+   */
+  async saveSettings(settings) {
+    await saveSettings(this, settings);
+  }
+
+  /**
+   * Load and merge settings from saved data over defaults using settings.js.
    * @returns {Promise<Object>}
    * @private
    */
   async _loadSettings() {
-    const saved = await this.loadData();
-    return { ...DEFAULT_SETTINGS, ...(saved || {}) };
+    return loadSettings(this);
   }
 
   /**
@@ -767,7 +790,7 @@ await this._exposeGlobal();
     const {
       dates, derive, queries, modals, files,
       correlations, viz, weeklyReview, capacity, format,
-      fsAdapter, obsAdapter, i18n, dvAdapter, schema,
+      fsAdapter, obsAdapter, i18n, dvAdapter, schema, fileClassReader,
     } = d;
 
     switch (name) {
@@ -781,6 +804,7 @@ await this._exposeGlobal();
           modals,
           obsAdapter,
           fsAdapter,
+          fileClassReader,
           i18n,
         });
       }
@@ -871,6 +895,10 @@ await this._exposeGlobal();
     const dvAdapter = new Engine.DataviewAdapter(dvApi);
     const fsAdapter = new Engine.FileSystemAdapter();
     const obsAdapter = new Engine.ObsidianAdapter({ i18n });
+    const fileClassReader = new Engine.FileClassReader({
+      fsAdapter,
+      trackerConfigs: this._settings?.trackerConfigs || DEFAULT_SETTINGS.trackerConfigs,
+    });
 
     const dates = new Engine.TrackerDates();
     const derive = new Engine.TrackerDerive();
@@ -898,6 +926,7 @@ await this._exposeGlobal();
       dvAdapter,
       i18n,
       schema,
+      fileClassReader,
     };
   }
 

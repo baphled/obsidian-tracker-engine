@@ -6,8 +6,8 @@
  * Call once at vault startup (inside a dataviewjs block or loader):
  *
  *   const engine = await EngineInit.init(dv, {
- *     configPath: "_config/trackers/",
  *     settingsPath: "_config/tracker-settings.md",
+ *     trackerConfigs: plugin.settings.trackerConfigs, // from plugin settings
  *   });
  *   const { todayISO } = engine.dates;
  *   await engine.dashboard.render(container, {
@@ -43,8 +43,8 @@ export const EngineInit = {
    * Initialise the engine with all wired-up components.
    * @param {Object} dv  --  Dataview API object (from dataviewjs context)
    * @param {Object} [opts]
-   * @param {string} [opts.configPath]  --  vault path for config notes (default: "_config/trackers/")
    * @param {string} [opts.settingsPath]  --  vault path for settings note (default: "_config/tracker-settings.md")
+   * @param {Object<string, {label:string, icon:string, folder:string, required:string[], active:boolean, template:string}>} [opts.trackerConfigs]  --  per-tracker UI config from plugin settings
    * @param {string} [opts.locale]  --  locale code for i18n (default: "en")
    * @param {Object} [opts.overrides]  --  optional config overrides for TrackerSchema
    * @returns {Promise<{
@@ -82,12 +82,9 @@ export const EngineInit = {
     });
     await settingsStore.init();
 
-    // 3. Initialise the config store (discovers and merges tracker config notes).
+    // 3. Initialise the config store (reads trackerConfigs from plugin settings).
     const configStore = new ConfigStore({
-      fsAdapter,
-      dvAdapter,
-      settingsStore,
-      configPath: opts.configPath || '_config/trackers/',
+      trackerConfigs: opts.trackerConfigs || {},
     });
     await configStore.init();
 

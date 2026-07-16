@@ -136,14 +136,21 @@ describe('TrackerEnginePlugin', () => {
       expect(plugin.pickerRegistry).toBeInstanceOf(PickerRegistry);
     });
 
-    it('registers ExplorerView with correct view type', async () => {
+    it('registers ExplorerView with a creator callback that instantiates the view for a leaf', async () => {
       const { ExplorerView } = createMockExplorerView();
       const p = new TrackerEnginePlugin(app, { explorerViewCtor: ExplorerView });
       await p.onload();
       const registrations = p._calls.registerView;
+      const leaf = { id: 'leaf-1' };
+
       expect(registrations).toHaveLength(1);
       expect(registrations[0].type).toBe('tracker-engine-explorer');
-      expect(registrations[0].ctor).toBe(ExplorerView);
+
+      const view = registrations[0].ctor(leaf);
+
+      expect(typeof registrations[0].ctor).toBe('function');
+      expect(view).toBeInstanceOf(ExplorerView);
+      expect(view.leaf).toBe(leaf);
     });
 
     it('always registers a view (falls back to imported ExplorerView when no ctor provided)', async () => {
@@ -257,6 +264,14 @@ describe('TrackerEnginePlugin', () => {
     });
 
     it('listTrackers returns array of tracker descriptors', async () => {
+      // Provide tracker configs in saved data before onload
+      plugin._hasSaved = true;
+      plugin._savedData = {
+        trackerConfigs: {
+          'type/cannabis-dose-log': { label: 'Cannabis', icon: '🌿', folder: 'Trackers/Cannabis', required: [], active: true, template: '' },
+          'type/sleep': { label: 'Sleep', icon: '💤', folder: 'Trackers/Sleep', required: ['restedness'], active: true, template: '' },
+        },
+      };
       await plugin.onload();
       const trackers = plugin.listTrackers();
       expect(Array.isArray(trackers)).toBe(true);
@@ -373,16 +388,18 @@ describe('TrackerEnginePlugin', () => {
     it('returns defaults when no saved data', async () => {
       await plugin.onload();
       const settings = plugin._settings;
-      expect(settings).toEqual({
-        debugLogging: false,
-        themeMode: 'auto',
-        trackerBasePath: 'Tracker',
-        fileClassPath: 'Class',
-        recentDaysCount: 7,
-        entryMode: 'modal',
-        defaultLens: 'reflect',
-        locale: 'en',
-      });
+      expect(settings).toEqual(
+        expect.objectContaining({
+          debugLogging: false,
+          themeMode: 'auto',
+          trackerBasePath: 'Tracker',
+          fileClassPath: 'Class',
+          recentDaysCount: 7,
+          entryMode: 'modal',
+          defaultLens: 'reflect',
+          locale: 'en',
+        })
+      );
     });
 
     it('merges partial saved data over defaults', async () => {
@@ -531,16 +548,52 @@ describe('TrackerEnginePlugin', () => {
   describe('DEFAULT_SETTINGS', () => {
     it('contains all expected keys with correct defaults', () => {
       const defaults = TrackerEnginePlugin.DEFAULT_SETTINGS;
-      expect(defaults).toEqual({
-        debugLogging: false,
-        themeMode: 'auto',
-        trackerBasePath: 'Tracker',
-        fileClassPath: 'Class',
-        recentDaysCount: 7,
-        entryMode: 'modal',
-        defaultLens: 'reflect',
-        locale: 'en',
-      });
+      expect(defaults).toEqual(
+        expect.objectContaining({
+          debugLogging: false,
+          themeMode: 'auto',
+          engineLogLevel: 'warn',
+          locale: 'en',
+          trackerBasePath: 'Tracker',
+          fileClassPath: 'Class',
+          recentDaysCount: 7,
+          cannabisCapGrams: 28,
+          entryMode: 'modal',
+          defaultLens: 'reflect',
+          showCompletionBadge: true,
+          insightsLookbackDays: 30,
+          mobileCompactMode: false,
+          capacity_shortSleepH: 6.5,
+          capacity_heavyCannabis: 18,
+          capacity_heavyNicotine: 12,
+          capacity_energyDip: 2,
+          capacity_historyDays: 28,
+          snapshot_tdee: 2650,
+          snapshot_sleepThreshold: 7,
+          snapshot_hydrationMl: 2000,
+          weeklyReview_predWindowDays: 7,
+          weeklyReview_predMinN: 2,
+          weeklyReview_minEnergyDays: 1,
+          weeklyReview_minSleepNights: 1,
+          settingsPath: 'Settings/Tracker Settings',
+          widgetConfigs: {},
+          enableAutoRefresh: true,
+          autoRefreshInterval: 300,
+          trackerConfigs: expect.any(Object),
+        })
+      );
+    });
+
+    it('trackerConfigs has 24 built-in trackers', () => {
+      const defaults = TrackerEnginePlugin.DEFAULT_SETTINGS;
+      expect(defaults.trackerConfigs).toBeDefined();
+      expect(Object.keys(defaults.trackerConfigs).length).toBe(24);
+    });
+
+    it('trackerGroups has 8 built-in groups', () => {
+      const defaults = TrackerEnginePlugin.DEFAULT_SETTINGS;
+      expect(defaults.trackerGroups).toBeDefined();
+      expect(defaults.trackerGroups.length).toBe(8);
     });
   });
 });

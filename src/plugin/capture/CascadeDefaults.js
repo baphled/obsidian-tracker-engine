@@ -26,8 +26,8 @@ export function attachCannabisDefaults(store, cascade) {
   const c = cascade || new CannabisCascade();
   const unsubs = [];
 
-  // 1. Product → Device options + Route auto-fill + session_role auto-fill
-  unsubs.push(store.subscribe('product', (product) => {
+  /** @param {string} product */
+  const handleProduct = (product) => {
     if (!product) return;
 
     const deviceDefault = c.productDevice(product);
@@ -52,10 +52,10 @@ export function attachCannabisDefaults(store, cascade) {
       store.set('session_role', 'standalone');
       store.set('session_role:visible', true);
     }
-  }));
+  };
 
-  // 2. Device → Temp options + temp auto-fill + puck sync
-  unsubs.push(store.subscribe('device', (device) => {
+  /** @param {string} device */
+  const handleDevice = (device) => {
     if (!device) return;
 
     store.set('temp:options', tempOptionsFor(device, c));
@@ -68,24 +68,46 @@ export function attachCannabisDefaults(store, cascade) {
     store.set('temp:visible', device !== 'sublingual');
 
     syncPuckDefault(store, c);
-  }));
+  };
 
-  // 3. Route → Draws visibility + puck sync
-  unsubs.push(store.subscribe('route', (route) => {
-    store.set('draws:visible', route === 'flower');
+  /** @param {string} route */
+  const handleRoute = (route) => {
+    store.set('draws_total:visible', route === 'flower');
 
     syncPuckDefault(store, c);
-  }));
+  };
 
-  // 4. Session role → amount defaults for top-up/re-vape
-  unsubs.push(store.subscribe('session_role', (role) => {
+  /** @param {string} role */
+  const handleSessionRole = (role) => {
     const isReuse = role === 'top-up' || role === 're-vape';
     if (isReuse) {
       store.set('amount_g', 0);
       store.set('amount_ml', 0);
       store.set('draws_total', '');
     }
-  }));
+  };
+
+  // 1. Product → Device options + Route auto-fill + session_role auto-fill
+  unsubs.push(store.subscribe('product', handleProduct));
+
+  // 2. Device → Temp options + temp auto-fill + puck sync
+  unsubs.push(store.subscribe('device', handleDevice));
+
+  // 3. Route → Draws visibility + puck sync
+  unsubs.push(store.subscribe('route', handleRoute));
+
+  // 4. Session role → amount defaults for top-up/re-vape
+  unsubs.push(store.subscribe('session_role', handleSessionRole));
+
+  // Seed the cascade from any values that existed before attachment.
+  handleProduct(store.get('product'));
+  handleDevice(store.get('device'));
+  if (store.get('route') !== undefined && store.get('route') !== '') {
+    handleRoute(store.get('route'));
+  }
+  if (store.get('session_role') !== undefined && store.get('session_role') !== '') {
+    handleSessionRole(store.get('session_role'));
+  }
 
   return () => unsubs.forEach((fn) => fn());
 }

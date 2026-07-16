@@ -24,6 +24,17 @@ import LoadOriginPickerField from '../../../src/plugin/capture/fields/LoadOrigin
 import { createStore } from '../../../src/plugin/capture/reactive.js';
 
 /**
+ * Mock tracker configs for testing.
+ * @type {Object<string, {label:string, icon:string, folder:string, required:string[], active:boolean, template:string}>}
+ */
+const MOCK_TRACKER_CONFIGS = {
+  'type/cannabis-dose-log': { label: 'Cannabis', icon: '🌿', folder: 'Trackers/Cannabis', required: [], active: true, template: '' },
+  'type/sleep': { label: 'Sleep', icon: '💤', folder: 'Trackers/Sleep', required: ['restedness'], active: true, template: '' },
+  'type/nicotine-log': { label: 'Nicotine', icon: '🚬', folder: 'Trackers/Nicotine', required: ['amount'], active: true, template: '' },
+  'type/caffeine-log': { label: 'Caffeine', icon: '☕', folder: 'Trackers/Caffeine', required: ['mg_estimated'], active: true, template: '' },
+};
+
+/**
  * A Cannabis-like mock reader including device-specific temperature fields
  * and route-specific amount/draws fields so the CaptureForm visibility
  * logic has fields to show/hide.
@@ -55,6 +66,51 @@ function createCannabisReader() {
     },
     range: (_fc, field) => (field.startsWith('amount') ? { min: 0, max: 100, step: 0.1 } : {}),
     type: (_fc, field) => fields[field]?.type || null,
+    tagFor: () => '#type/cannabis-dose-log',
+    tracker: () => ({}),
+  };
+}
+
+/**
+ * A partial Cannabis schema that omits time and route-specific amount fields.
+ * This mirrors the user-reported mismatch path where template fields must be
+ * injected even when FileClassReader returns only a subset of cannabis fields.
+ * @returns {Object}
+ */
+function createPartialCannabisReader() {
+  const fields = {
+    product: { name: 'product', type: 'Select' },
+    device: { name: 'device', type: 'Select' },
+    route: { name: 'route', type: 'Select' },
+    note: { name: 'note', type: 'Input' },
+  };
+  return {
+    fields: () => fields,
+    options: (_fc, field) => {
+      if (field === 'product') return ['SOMAÍ T10:C10'];
+      if (field === 'device') return ['PAX Mini', 'S&B Craft+'];
+      if (field === 'route') return ['flower', 'oil'];
+      return [];
+    },
+    range: (_fc, field) => (field.startsWith('amount') ? { min: 0, max: 100, step: 0.1 } : {}),
+    type: (_fc, field) => fields[field]?.type || null,
+    tagFor: () => '#type/cannabis-dose-log',
+    tracker: () => ({}),
+  };
+}
+
+/**
+ * A broken Cannabis schema lookup that returns no fields object at all.
+ * This mirrors the regression path where descriptor generation must fall back
+ * safely instead of aborting the form render before the submit buttons.
+ * @returns {Object}
+ */
+function createMissingCannabisFieldsReader() {
+  return {
+    fields: () => undefined,
+    options: () => [],
+    range: () => ({}),
+    type: () => null,
     tagFor: () => '#type/cannabis-dose-log',
     tracker: () => ({}),
   };
@@ -128,13 +184,13 @@ function mount(Component, props) {
 
 describe('TrackerTypePicker.svelte', () => {
   it('renders one button per tracker type with the tracker tag', () => {
-    const { target } = mount(TrackerTypePicker, {});
+    const { target } = mount(TrackerTypePicker, { trackerConfigs: MOCK_TRACKER_CONFIGS });
     const buttons = target.querySelectorAll('button[data-tracker-tag]');
-    expect(buttons.length).toBe(24);
+    expect(buttons.length).toBe(Object.keys(MOCK_TRACKER_CONFIGS).length);
   });
 
   it('dispatches select with the tracker tag on click', () => {
-    const { target, instance } = mount(TrackerTypePicker, {});
+    const { target, instance } = mount(TrackerTypePicker, { trackerConfigs: MOCK_TRACKER_CONFIGS });
     /** @type {string|null} */
     let selected = null;
     instance.$on('select', (e) => { selected = e.detail; });
@@ -144,7 +200,7 @@ describe('TrackerTypePicker.svelte', () => {
   });
 
   it('renders a Cancel button that dispatches cancel', () => {
-    const { target, instance } = mount(TrackerTypePicker, {});
+    const { target, instance } = mount(TrackerTypePicker, { trackerConfigs: MOCK_TRACKER_CONFIGS });
     let cancelled = false;
     instance.$on('cancel', () => { cancelled = true; });
 
@@ -285,6 +341,27 @@ describe('typed field components', () => {
     store.set('route', 'oil');
     await tick();
     expect(target.querySelector('select').value).toBe('oil');
+  });
+
+  it('routes device-specific temperature controls through the canonical temp store key', async () => {
+    const { target } = mount(SelectField, {
+      descriptor: { name: 'craft_temp', label: 'Craft temp', type: 'Select', options: [] },
+      store,
+    });
+
+    store.set('temp:options', ['175°C', '180°C']);
+    store.set('temp', '175°C');
+    await tick();
+
+    const select = target.querySelector('select');
+    const opts = Array.from(target.querySelectorAll('option')).map((o) => o.value);
+    expect(opts).toEqual(['175°C', '180°C']);
+    expect(select.value).toBe('175°C');
+
+    select.value = '180°C';
+    select.dispatchEvent(new Event('change'));
+    expect(store.get('temp')).toBe('180°C');
+    expect(store.get('craft_temp')).toBeUndefined();
   });
 });
 
@@ -528,6 +605,51 @@ describe('CaptureForm.svelte visibility logic', () => {
       .find((b) => b.type === 'button');
     cancelBtn.click();
     expect(cancelled).toBe(true);
+  });
+
+  it('injects missing cannabis amount, temp, and dose_time descriptors from the template fallback', async () => {
+    const partialStore = createStore();
+    const partial = mount(CaptureForm, {
+      store: partialStore,
+      fileClassReader: createPartialCannabisReader(),
+      fileClassName: 'Cannabis Dose Log',
+      tag: '#type/cannabis-dose-log',
+    });
+
+    partialStore.set('route', 'flower');
+    await tick();
+
+    expect(partial.target.querySelector('[data-field-name="amount_g"]')).not.toBeNull();
+    expect(partial.target.querySelector('[data-field-name="amount_ml"]')).not.toBeNull();
+    expect(partial.target.querySelector('[data-field-name="temp"]')).not.toBeNull();
+    expect(partial.target.querySelector('[data-field-name="dose_time"] input[type="time"]')).not.toBeNull();
+
+    partialStore.set('route', 'oil');
+    await tick();
+    expect(partial.target.querySelector('[data-field-name="amount_ml"]').hidden).toBe(false);
+    expect(partial.target.querySelector('[data-field-name="amount_g"]').hidden).toBe(true);
+
+    partial.instance.$destroy();
+  });
+
+  it('still renders cannabis fallback fields and submit buttons when the schema fields object is missing', async () => {
+    const fallbackStore = createStore();
+    const fallback = mount(CaptureForm, {
+      store: fallbackStore,
+      fileClassReader: createMissingCannabisFieldsReader(),
+      fileClassName: 'Cannabis Dose Log',
+      tag: '#type/cannabis-dose-log',
+    });
+
+    fallbackStore.set('route', 'oil');
+    await tick();
+
+    expect(fallback.target.querySelector('[data-field-name="amount_ml"]')).not.toBeNull();
+    expect(fallback.target.querySelector('[data-field-name="dose_time"] input[type="time"]')).not.toBeNull();
+    expect(fallback.target.querySelector('.tracker-modal-buttons button[type="submit"]')).not.toBeNull();
+    expect(fallback.target.querySelector('.tracker-modal-buttons button[type="button"]')).not.toBeNull();
+
+    fallback.instance.$destroy();
   });
 });
 
@@ -839,16 +961,24 @@ describe('CaptureForm.svelte formConfig system', () => {
 describe('CaptureModal.svelte two-phase controller', () => {
   let store;
   let reader;
+  let trackerConfigs;
 
   beforeEach(() => {
     store = createStore();
     reader = createCannabisReader();
+    // Mock trackerConfigs for picker
+    trackerConfigs = {
+      'type/cannabis-dose-log': { label: 'Cannabis', icon: '🌿', folder: 'Trackers/Cannabis', required: [], active: true, template: '' },
+      'type/sleep': { label: 'Sleep', icon: '💤', folder: 'Trackers/Sleep', required: ['restedness'], active: true, template: '' },
+      'type/nicotine-log': { label: 'Nicotine', icon: '🚬', folder: 'Trackers/Nicotine', required: ['amount'], active: true, template: '' },
+      'type/caffeine-log': { label: 'Caffeine', icon: '☕', folder: 'Trackers/Caffeine', required: ['mg_estimated'], active: true, template: '' },
+    };
   });
 
   it('starts in picker mode (no form) when no fileClassName is passed', () => {
-    const { target } = mount(CaptureModal, { store, fileClassReader: reader });
+    const { target } = mount(CaptureModal, { store, fileClassReader: reader, trackerConfigs });
     expect(target.querySelector('form')).toBeNull();
-    expect(target.querySelectorAll('button[data-tracker-tag]').length).toBe(24);
+    expect(target.querySelectorAll('button[data-tracker-tag]').length).toBe(4);
   });
 
   it('starts in form mode when a fileClassName is passed', () => {
@@ -856,13 +986,14 @@ describe('CaptureModal.svelte two-phase controller', () => {
       store,
       fileClassReader: reader,
       fileClassName: 'Cannabis Dose Log',
+      trackerConfigs,
     });
     expect(target.querySelector('form')).not.toBeNull();
     expect(target.querySelectorAll('button[data-tracker-tag]').length).toBe(0);
   });
 
   it('transitions picker→form on select and emits { tag, fileClassName }', () => {
-    const { target, instance } = mount(CaptureModal, { store, fileClassReader: reader });
+    const { target, instance } = mount(CaptureModal, { store, fileClassReader: reader, trackerConfigs });
     /** @type {any} */
     let detail = null;
     instance.$on('select', (e) => { detail = e.detail; });
@@ -878,6 +1009,7 @@ describe('CaptureModal.svelte two-phase controller', () => {
       store,
       fileClassReader: reader,
       fileClassName: 'Cannabis Dose Log',
+      trackerConfigs,
     });
     let submitted = false;
     let cancelled = false;
@@ -892,7 +1024,7 @@ describe('CaptureModal.svelte two-phase controller', () => {
   });
 
   it('re-dispatches cancel from the picker phase', () => {
-    const { target, instance } = mount(CaptureModal, { store, fileClassReader: reader });
+    const { target, instance } = mount(CaptureModal, { store, fileClassReader: reader, trackerConfigs });
     let cancelled = false;
     instance.$on('cancel', () => { cancelled = true; });
 

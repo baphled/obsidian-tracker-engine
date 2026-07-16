@@ -145,6 +145,18 @@ describe('attachCannabisDefaults', () => {
     expect(store.get('temp:visible')).toBe(true);
   });
 
+  it('hydrates existing product and device values when attached after the store is seeded', () => {
+    store = createStore({ product: 'Blackberry CBG', device: 'PAX Mini' });
+
+    attachCannabisDefaults(store, cascade);
+
+    expect(store.get('route')).toBe('flower');
+    expect(store.get('route:visible')).toBe(false);
+    expect(store.get('device:options')).toEqual(cascade.devices);
+    expect(store.get('temp:options')).toEqual(cascade.paxModes);
+    expect(store.get('temp:visible')).toBe(true);
+  });
+
   // ── Route → Draws visibility + puck default ─────────────────────────────
 
   it('shows draws field for flower route', () => {
@@ -152,7 +164,7 @@ describe('attachCannabisDefaults', () => {
 
     store.set('route', 'flower');
 
-    expect(store.get('draws:visible')).toBe(true);
+    expect(store.get('draws_total:visible')).toBe(true);
   });
 
   it('hides draws field for oil route', () => {
@@ -160,7 +172,15 @@ describe('attachCannabisDefaults', () => {
 
     store.set('route', 'oil');
 
-    expect(store.get('draws:visible')).toBe(false);
+    expect(store.get('draws_total:visible')).toBe(false);
+  });
+
+  it('hydrates existing route visibility when attached after route is already set', () => {
+    store = createStore({ route: 'flower' });
+
+    attachCannabisDefaults(store, cascade);
+
+    expect(store.get('draws_total:visible')).toBe(true);
   });
 
   it('updates puck default when route, product, and device are all set (flower + Blackberry CBG + PAX)', () => {
@@ -224,7 +244,7 @@ describe('attachCannabisDefaults', () => {
     detach();
 
     store.set('route', 'flower');
-    expect(store.get('draws:visible')).toBeUndefined();
+    expect(store.get('draws_total:visible')).toBeUndefined();
   });
 
   // ── Empty / blank values are ignored ─────────────────────────────────────

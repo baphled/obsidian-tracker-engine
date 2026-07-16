@@ -19,7 +19,7 @@
   British English throughout.
 -->
 <script>
-  import { createEventDispatcher, onDestroy } from 'svelte';
+  import { createEventDispatcher, onDestroy, onMount } from 'svelte';
   import Field from './fields/Field.svelte';
   import RecentDosePickerField from './fields/RecentDosePickerField.svelte';
   import LoadOriginPickerField from './fields/LoadOriginPickerField.svelte';
@@ -40,16 +40,8 @@
   export let recentDoses = null;
   /** @type {Object|null} */
   export let recentEntries = null;
-
-  /** Whether this form is for the Cannabis tracker (controls Cannabis-specific fields). */
-  const isCannabis = fileClassName === 'Cannabis Dose Log';
-
-  /** @type {any} */
-  const template = getTemplate(fileClassName);
-  /** @type {any} */
-  const formConfig = template?.formConfig || null;
-
-  const dispatch = createEventDispatcher();
+  /** @type {Object<string, {label:string, icon:string, folder:string, required:string[], active:boolean, template:string}>} */
+  export let trackerConfigs = {};
 
   /**
    * Device model → its dedicated temperature field name.
@@ -65,38 +57,18 @@
   /** All device-specific temperature field names (hidden by default). */
   const ALL_TEMP_FIELDS = Object.values(DEVICE_TEMP_FIELD);
 
-  const descriptors = buildDescriptors(fileClassReader, fileClassName);
+  // Reactive: recompute when fileClassName or fileClassReader changes
+  $: isCannabis = fileClassName === 'Cannabis Dose Log';
+  $: descriptors = buildDescriptors(fileClassReader, fileClassName);
+  $: formConfig = getTemplate(fileClassName, tag, trackerConfigs)?.formConfig || null;
 
-  applyDeviceVisibility(store.get('device'));
-  applyRouteVisibility(store.get('route'));
-  applyRoleVisibility(store.get('session_role'));
+  const dispatch = createEventDispatcher();
 
-  // Wire subscriptions before applying formConfig defaults so that default
-  // values for visibility-driving fields (e.g. route) trigger the correct
-  // visibility re-evaluation.
-  const unsubDevice = store.subscribe('device', applyDeviceVisibility);
-  const unsubRoute = store.subscribe('route', applyRouteVisibility);
-  const unsubRole = store.subscribe('session_role', applyRoleVisibility);
-  onDestroy(unsubDevice);
-  onDestroy(unsubRoute);
-  onDestroy(unsubRole);
-
-  // Apply formConfig defaults, smart defaults, and visibility rules
-  applyFormConfig();
-
-  // Subscribe to fields that drive visibility, so visibility updates reactively
   /** @type {Array<() => void>} */
-  const formConfigUnsubs = [];
-  if (formConfig?.visibility) {
-    const drivers = new Set();
-    for (const rule of Object.values(formConfig.visibility)) {
-      if (rule && rule.when) drivers.add(rule.when);
-    }
-    for (const driverField of drivers) {
-      formConfigUnsubs.push(store.subscribe(driverField, () => evaluateVisibility()));
-    }
-  }
-  for (const u of formConfigUnsubs) onDestroy(u);
+  const unsubs = [];
+
+  // Compute formConfig synchronously for initial application (before first render)
+  const initialFormConfig = getTemplate(fileClassName, tag, trackerConfigs)?.formConfig || null;
 
   /**
    * Show only the temperature field matching the active device; hide all
@@ -140,21 +112,22 @@
   /**
    * Apply formConfig: static defaults, smart defaults from recentDoses,
    * and initial visibility evaluation. Called once on mount.
+   * @param {Object|null} config - formConfig to apply
    */
-  function applyFormConfig() {
-    if (!formConfig) return;
+  function applyFormConfig(config) {
+    if (!config) return;
     // Static defaults
-    if (formConfig.defaults) {
-      for (const [key, value] of Object.entries(formConfig.defaults)) {
+    if (config.defaults) {
+      for (const [key, value] of Object.entries(config.defaults)) {
         if (store.get(key) === undefined || store.get(key) === '') {
           store.set(key, value);
         }
       }
     }
     // Smart defaults from recentDoses
-    if (typeof formConfig.smartDefaults === 'function') {
+    if (typeof config.smartDefaults === 'function') {
       try {
-        const smart = formConfig.smartDefaults(recentDoses, recentEntries) || {};
+        const smart = config.smartDefaults(recentDoses, recentEntries) || {};
         for (const [key, value] of Object.entries(smart)) {
           if (store.get(key) === undefined || store.get(key) === '') {
             store.set(key, value);
@@ -165,22 +138,146 @@
       }
     }
     // Initial visibility
-    evaluateVisibility();
+    evaluateVisibility(config);
   }
 
   /**
    * Evaluate all formConfig.visibility rules and set `<field>:visible`
    * flags in the store. Each rule: show field only when the `when` field's
    * value equals the specified `equals` value.
+   * @param {Object|null} config - formConfig to evaluate
    */
-  function evaluateVisibility() {
-    if (!formConfig?.visibility) return;
-    for (const [fieldName, rule] of Object.entries(formConfig.visibility)) {
+  function evaluateVisibility(config) {
+    if (!config?.visibility) return;
+    for (const [fieldName, rule] of Object.entries(config.visibility)) {
       if (!rule || !rule.when) continue;
       const driverValue = store.get(rule.when);
       const visible = driverValue === rule.equals;
       store.set(`${fieldName}:visible`, visible);
     }
+  }
+
+  // Run initial visibility setup synchronously during component initialization
+  // (before first render) so tests can assert on initial state
+  applyDeviceVisibility(store.get('device'));
+  applyRouteVisibility(store.get('route'));
+  applyRoleVisibility(store.get('session_role'));
+
+  // Subscribe to store changes for reactive visibility (synchronous, before first render)
+  unsubs.push(store.subscribe('device', applyDeviceVisibility));
+  unsubs.push(store.subscribe('route', applyRouteVisibility));
+  unsubs.push(store.subscribe('session_role', applyRoleVisibility));
+
+  // Apply formConfig defaults, smart defaults, and visibility rules
+  applyFormConfig(initialFormConfig);
+
+  // Subscribe to fields that drive visibility via formConfig (use reactive formConfig for updates)
+  $: if (formConfig?.visibility) {
+    const drivers = new Set();
+    for (const rule of Object.values(formConfig.visibility)) {
+      if (rule && rule.when) drivers.add(rule.when);
+    }
+    for (const driverField of drivers) {
+      unsubs.push(store.subscribe(driverField, () => evaluateVisibility(formConfig)));
+    }
+  }
+
+  onDestroy(() => {
+    for (const unsub of unsubs) unsub();
+  });
+
+  /**
+   * Build ordered field descriptors from a FileClassReader schema.
+   * @param {Object|null} reader
+   * @param {string} fcName
+   * @returns {Array<Object>}
+   */
+  function buildDescriptors(reader, fcName) {
+    const template = getTemplate(fcName, tag, trackerConfigs);
+    const fields = reader?.fields(fcName) || {};
+    const fieldIds = Object.keys(fields);
+    const hasDeviceTempField = fieldIds.some((fieldId) => {
+      const field = fields[fieldId];
+      return ALL_TEMP_FIELDS.includes(fieldId) || ALL_TEMP_FIELDS.includes(field?.name);
+    });
+    /** @type {Set<string>} */
+    const seen = new Set();
+    /** @type {Array<Object>} */
+    const out = [];
+
+    /** @param {Object|null|undefined} descriptor */
+    const pushDescriptor = (descriptor) => {
+      if (!descriptor || !descriptor.name || seen.has(descriptor.name)) return;
+      seen.add(descriptor.name);
+      out.push(descriptor);
+    };
+
+    // Start with the reader schema when available.
+    if (reader && fieldIds.length > 0) {
+      /** @type {Object<string, any>} */
+      const fieldById = {};
+      for (const field of Object.values(fields)) {
+        if (field && field.id) fieldById[field.id] = field;
+      }
+      const order = reader.fieldsOrder
+        ? reader.fieldsOrder(fcName)
+        : Object.keys(fields);
+      const orderedNames = order && order.length > 0 ? order : Object.keys(fields);
+
+      for (const key of orderedNames) {
+        const field = fieldById[key] || fields[key];
+        if (!field || !field.name) continue;
+        const type = reader.type(fcName, field.name);
+        pushDescriptor({
+          name: field.name,
+          label: humanise(field.name),
+          type: type || 'Input',
+          options: reader.options(fcName, field.name),
+          range: reader.range(fcName, field.name),
+          default: field.default || '',
+        });
+      }
+    }
+
+    // Merge template fallback fields for any cannabis-specific fields the
+    // schema omitted (for example amount_g, amount_ml, or temp).
+    if (template?.fallbackFields?.length > 0) {
+      for (const f of template.fallbackFields) {
+        if (f.name === 'temp' && hasDeviceTempField) continue;
+        pushDescriptor({
+          name: f.name,
+          label: f.label || humanise(f.name),
+          type: f.type || 'Input',
+          options: f.options || [],
+          range: f.range || {},
+          default: '',
+        });
+      }
+    }
+
+    // Ensure the template time field is always rendered even when the
+    // FileClass schema does not declare it.
+    if (template?.timeField) {
+      pushDescriptor({
+        name: template.timeField,
+        label: humanise(template.timeField),
+        type: 'Input',
+        options: [],
+        range: {},
+        default: '',
+      });
+    }
+
+    return out;
+  }
+
+  /**
+   * Convert a snake_case field name to a human-readable label.
+   * @param {string} name
+   * @returns {string}
+   */
+  function humanise(name) {
+    return name.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
   }
 
   function handleSubmit() {
@@ -193,68 +290,6 @@
 
   function handleCancel() {
     dispatch('cancel');
-  }
-
-  /**
-   * Build ordered field descriptors from a FileClassReader schema.
-   * @param {Object|null} reader
-   * @param {string} fcName
-   * @returns {Array<Object>}
-   */
-  function buildDescriptors(reader, fcName) {
-    const fields = reader ? reader.fields(fcName) : {};
-    const fieldIds = Object.keys(fields);
-
-    // If FileClassReader returned no fields, try template fallback fields
-    if (fieldIds.length === 0) {
-      const template = getTemplate(fcName);
-      if (template.fallbackFields && template.fallbackFields.length > 0) {
-        return template.fallbackFields.map((f) => ({
-          name: f.name,
-          label: f.label || humanise(f.name),
-          type: f.type || 'Input',
-          options: f.options || [],
-          range: f.range || {},
-          default: '',
-        }));
-      }
-    }
-
-    if (!reader) return [];
-    /** @type {Object<string, any>} */
-    const fieldById = {};
-    for (const field of Object.values(fields)) {
-      if (field && field.id) fieldById[field.id] = field;
-    }
-    const order = reader.fieldsOrder
-      ? reader.fieldsOrder(fcName)
-      : Object.keys(fields);
-    const orderedNames = order && order.length > 0 ? order : Object.keys(fields);
-
-    const out = [];
-    for (const key of orderedNames) {
-      const field = fieldById[key] || fields[key];
-      if (!field || !field.name) continue;
-      const type = reader.type(fcName, field.name);
-      out.push({
-        name: field.name,
-        label: humanise(field.name),
-        type: type || 'Input',
-        options: reader.options(fcName, field.name),
-        range: reader.range(fcName, field.name),
-        default: field.default || '',
-      });
-    }
-    return out;
-  }
-
-  /**
-   * Convert a snake_case field name to a human-readable label.
-   * @param {string} name
-   * @returns {string}
-   */
-  function humanise(name) {
-    return name.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
   }
 </script>
 

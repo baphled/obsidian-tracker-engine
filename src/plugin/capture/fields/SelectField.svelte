@@ -16,20 +16,23 @@
   export let store;
 
   const name = descriptor.name;
+  const storeName = ['pax_mode', 'craft_temp', 'crafty_temp', 'volcano_temp'].includes(name)
+    ? 'temp'
+    : name;
   const initialOptions = Array.isArray(descriptor.options) ? descriptor.options.slice() : [];
   const initialDefault = descriptor.default !== undefined ? descriptor.default : '';
 
   let options = initialOptions.slice();
-  let storedInitial = store.get(name);
+  let storedInitial = store.get(storeName);
   let value = storedInitial !== undefined ? storedInitial : initialDefault;
 
-  const unsubOptions = store.subscribe(`${name}:options`, (next) => {
+  const unsubOptions = store.subscribe(`${storeName}:options`, (next) => {
     if (!Array.isArray(next)) return;
     options = next.slice();
     if (!next.includes(value)) value = '';
   });
 
-  const unsubValue = store.subscribe(name, (next) => {
+  const unsubValue = store.subscribe(storeName, (next) => {
     value = next === undefined ? '' : next;
   });
 
@@ -38,7 +41,7 @@
 
   /** @param {Event} event */
   function handleChange(event) {
-    store.set(name, /** @type {any} */ (event.currentTarget).value);
+    store.set(storeName, /** @type {any} */ (event.currentTarget).value);
   }
 </script>
 

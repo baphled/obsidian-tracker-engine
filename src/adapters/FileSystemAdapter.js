@@ -78,7 +78,7 @@ export class FileSystemAdapter {
   }
 
   /**
-   * Write text content to a file.
+   * Write text content to an existing file.
    * @param {import("obsidian").TFile} file
    * @param {string} content
    * @returns {Promise<void>}
@@ -94,16 +94,40 @@ export class FileSystemAdapter {
 
   /**
    * Create a new file in the vault with the given content.
+   * Ensures parent directory exists before creating the file.
    * @param {string} path — vault-relative path
    * @param {string} content — file content
    * @returns {Promise<import("obsidian").TFile>}
    */
   async create(path, content) {
     try {
+      // Ensure parent directory exists
+      const dirPath = path.substring(0, path.lastIndexOf('/'));
+      if (dirPath) {
+        await this.ensureDir(dirPath);
+      }
       return await app.vault.create(path, content);
     } catch (e) {
       console.warn(`${ADAPTER_PREFIXES.FILESYSTEM} create failed:`, path, e);
       throw e;
+    }
+  }
+
+  /**
+   * Ensure a directory exists, creating parent directories recursively.
+   * @param {string} dirPath — vault-relative directory path
+   * @returns {Promise<void>}
+   */
+  async ensureDir(dirPath) {
+    try {
+      await app.vault.adapter.mkdir(dirPath);
+    } catch (e) {
+      // Directory might already exist, or there's a race condition
+      // Only warn if it's not an "already exists" error
+      if (!e.message?.includes('already exists') && !e.message?.includes('EEXIST')) {
+        console.warn(`${ADAPTER_PREFIXES.FILESYSTEM} ensureDir failed:`, dirPath, e);
+        throw e;
+      }
     }
   }
 

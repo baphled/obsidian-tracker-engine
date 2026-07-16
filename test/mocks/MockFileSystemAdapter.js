@@ -214,4 +214,10 @@ export class MockFileSystemAdapter {
     this._fileObjects[path] = fileObj;
     return fileObj;
   }
+
+  /** Ensure a directory exists (mock implementation - no-op in tests). */
+  async ensureDir(dirPath) {
+    this._calls.push({ method: "ensureDir", args: [dirPath] });
+    // No-op in mock - directories don't need to exist in memory
+  }
 }

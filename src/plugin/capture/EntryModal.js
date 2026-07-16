@@ -26,6 +26,7 @@ import { attachOverrides } from './OverrideBridge.js';
 import { tagForFileClassName } from './TrackerTypePicker.js';
 import { ConfigDefaults } from '../../atoms/ConfigDefaults.js';
 import CaptureModal from './CaptureModal.svelte';
+import { applyDerivedFields } from './timeUtils.js';
 
 /**
  * @typedef {Object} FieldDescriptor
@@ -47,6 +48,8 @@ export class EntryModal extends Modal {
    * @param {Object} [opts.i18n] - optional localisation adapter
    * @param {Object} [opts.store] - pre-seeded reactive store (defaults to empty)
    * @param {string} [opts.folder] - destination folder override
+   * @param {Object<string, {label:string, icon:string, folder:string, required:string[], active:boolean, template:string}>} [opts.trackerConfigs] - tracker configs from plugin settings
+   * @param {Array<{id:string, label:string, order:number}>} [opts.trackerGroups] - tracker groups from plugin settings
    * @param {Array<{ label: string, dayISO: string, doseTime: string, product: string }>} [opts.recentDoses] - pre-loaded recent cannabis doses for the load picker
    * @param {Object} [opts.recentEntries] - RecentEntriesQuery instance for smart defaults
    */
@@ -57,7 +60,7 @@ export class EntryModal extends Modal {
     this._fileClassName = opts.fileClassName || null;
 
     /** @private @type {string|null} */
-    this._tag = opts.fileClassName ? tagForFileClassName(opts.fileClassName) : null;
+    this._tag = opts.fileClassName ? tagForFileClassName(opts.fileClassName, opts.trackerConfigs) : null;
 
     /** @private @type {Object} */
     this._fsAdapter = opts.fsAdapter;
@@ -73,6 +76,12 @@ export class EntryModal extends Modal {
 
     /** @private @type {string|undefined} */
     this._folder = opts.folder;
+
+    /** @private @type {Object<string, {label:string, icon:string, folder:string, required:string[], active:boolean, template:string}>} */
+    this._trackerConfigs = opts.trackerConfigs || {};
+
+    /** @private @type {Array<{id:string, label:string, order:number}>} */
+    this._trackerGroups = opts.trackerGroups || [];
 
     /** @private @type {Array|null} */
     this._recentDoses = opts.recentDoses || null;
@@ -112,6 +121,8 @@ export class EntryModal extends Modal {
         tag: this._tag,
         recentDoses: this._recentDoses,
         recentEntries: this._recentEntries,
+        trackerConfigs: this._trackerConfigs,
+        trackerGroups: this._trackerGroups,
       },
     });
 
@@ -199,6 +210,10 @@ export class EntryModal extends Modal {
 
     try {
       const snapshot = detail?.snapshot ?? this._store.snapshot();
+
+      const trackerManifest = this._fileClassReader?.tracker?.(this._fileClassName) || {};
+      applyDerivedFields(snapshot, trackerManifest.derivedFields);
+
       const tag = this._tag || null;
       const folder = this._resolveFolder();
 
@@ -207,6 +222,7 @@ export class EntryModal extends Modal {
         tag,
         folder,
         frontmatter: snapshot,
+        trackerConfigs: this._trackerConfigs,
       });
 
       this._openFile(result.file);
@@ -218,19 +234,28 @@ export class EntryModal extends Modal {
   }
 
   /**
-   * Resolve the destination folder from ConfigDefaults using the tracker tag.
-   * Falls back to the plugin settings basePath, then to 'Tracker'.
+   * Resolve the destination folder from trackerConfigs (plugin settings)
+   * using the tracker tag. Falls back to ConfigDefaults, then to the plugin
+   * settings basePath, then to 'Tracker'.
    * @returns {string}
    * @private
    */
   _resolveFolder() {
     if (this._folder) return this._folder;
 
-    if (this._tag && ConfigDefaults[this._tag]?.folder) {
-      return ConfigDefaults[this._tag].folder;
+    if (this._tag && this._trackerConfigs[this._tag]?.folder) {
+      return this._trackerConfigs[this._tag].folder;
     }
 
     const derivedTag = tagForFileClassName(this._fileClassName || '');
+    if (derivedTag && this._trackerConfigs[derivedTag]?.folder) {
+      return this._trackerConfigs[derivedTag].folder;
+    }
+
+    // Fallback to ConfigDefaults for trackers not yet in plugin settings
+    if (this._tag && ConfigDefaults[this._tag]?.folder) {
+      return ConfigDefaults[this._tag].folder;
+    }
     if (derivedTag && ConfigDefaults[derivedTag]?.folder) {
       return ConfigDefaults[derivedTag].folder;
     }

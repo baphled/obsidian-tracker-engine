@@ -368,15 +368,16 @@ export class EntryWriter {
    * @param {Object<string, any>} params.frontmatter - user snapshot (store.snapshot())
    * @param {string} [params.body] - explicit body override (skips template body)
    * @param {Object} [params.fileClassReader] - for deriving placeholder fields from schema
+   * @param {Object<string, {label:string, icon:string, folder:string, required:string[], active:boolean, template:string}>} [params.trackerConfigs] — optional tracker configs from plugin settings
    * @param {Date} [params.now] - injected timestamp (for deterministic testing)
    * @returns {Promise<{ path: string, file: any }>}
    */
-  async write({ fileClassName, tag, folder, frontmatter, body, fileClassReader, now = new Date() }) {
+  async write({ fileClassName, tag, folder, frontmatter, body, fileClassReader, trackerConfigs, now = new Date() }) {
     // 1. Filter internal keys (cascade/visibility keys containing ':')
     const userFields = filterInternalKeys(frontmatter || {});
 
     // 2. Get the per-tracker template
-    const template = getTemplate(fileClassName, tag);
+    const template = getTemplate(fileClassName, tag, trackerConfigs);
 
     // 3. Build canonical timestamps and title
     //    If the user selected a time in the time field, use that time

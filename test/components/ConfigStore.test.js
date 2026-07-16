@@ -2,22 +2,19 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { ConfigStore } from '../../src/components/ConfigStore.js';
 import { ConfigDefaults } from '../../src/atoms/ConfigDefaults.js';
-import { MockFileSystemAdapter } from '../mocks/MockFileSystemAdapter.js';
-import { MockDataviewAdapter } from '../mocks/MockDataviewAdapter.js';
-import { SettingsStore } from '../../src/components/SettingsStore.js';
 
 /**
- * Helper: create a mock Dataview page object for a config note.
- * Only sets fields that were explicitly provided — does NOT supply defaults
- * for folder/icon/label/template/required/active so that tests can verify
- * ConfigDefaults fallback behavior.
+ * Helper: create a settings config object for a tracker.
+ * Only sets fields explicitly provided — ConfigDefaults provides fallbacks.
  */
-function configPage(overrides) {
+function settingsConfig(overrides = {}) {
   const base = {
-    tag: "type/test-tracker",
-    file: { path: "_config/trackers/test-config.md", name: "test-config.md" },
-    type: ["tracker-config"],
-    tags: ["type/tracker-config"],
+    label: 'Test Tracker',
+    icon: '📋',
+    folder: '',
+    required: [],
+    active: true,
+    template: '',
   };
   return { ...base, ...overrides };
 }
@@ -25,17 +22,36 @@ function configPage(overrides) {
 describe('ConfigStore', () => {
   /** @type {ConfigStore} */
   let store;
-  /** @type {MockFileSystemAdapter} */
-  let fs;
-  /** @type {MockDataviewAdapter} */
-  let dv;
+  /** @type {Object<string, any>} */
+  let trackerConfigs;
 
   beforeEach(() => {
-    fs = new MockFileSystemAdapter();
-    dv = new MockDataviewAdapter();
+    trackerConfigs = {
+      'type/caffeine-log': settingsConfig({
+        label: 'Caffeine',
+        icon: '☕',
+        folder: 'Trackers/Caffeine',
+        required: ['mg_estimated'],
+        active: true,
+      }),
+      'type/nicotine-log': settingsConfig({
+        label: 'Nicotine',
+        icon: '🚬',
+        folder: 'Trackers/Nicotine',
+        required: ['amount'],
+        active: true,
+      }),
+      'type/custom-tracker': settingsConfig({
+        label: 'Custom',
+        icon: '✨',
+        folder: 'Trackers/Custom',
+        required: ['field1'],
+        active: false,
+      }),
+    };
+
     store = new ConfigStore({
-      fsAdapter: fs,
-      dvAdapter: dv,
+      trackerConfigs,
       defaults: ConfigDefaults,
     });
   });
@@ -44,352 +60,202 @@ describe('ConfigStore', () => {
     expect(store.initialized).toBe(false);
   });
 
-  it('initialises with empty configs when no notes exist', async () => {
-    dv._setPageResult("#type/tracker-config", []);
+  it('initialises with settings configs (no ConfigDefaults fallback since empty)', async () => {
     await store.init();
     expect(store.initialized).toBe(true);
-    // Should still have ConfigDefaults entries even without notes
-    expect(store.tags().length).toBeGreaterThan(0);
-    expect(store.tags()).toContain("type/caffeine-log");
+
+    // Should have all settings configs
+    expect(store.config('type/caffeine-log')).not.toBeNull();
+    expect(store.config('type/nicotine-log')).not.toBeNull();
+    expect(store.config('type/custom-tracker')).not.toBeNull();
+
+    // Since ConfigDefaults is now empty, tags should only come from settings
+    expect(store.tags().length).toBe(Object.keys(trackerConfigs).length);
   });
 
-  it('merges config note frontmatter over ConfigDefaults', async () => {
-    dv._setPageResult("#type/tracker-config", [
-      configPage({
-        tracker: "type/caffeine-log",
-        label: "My Custom Caffeine",
-        icon: "⚡",
-        // NOT setting folder — should fall back to ConfigDefaults
-        NOT_setting_required: true,
-      }),
-    ]);
-
+  it('merges settings config with ConfigDefaults fallback (none since empty)', async () => {
     await store.init();
 
-    const cfg = store.config("type/caffeine-log");
+    const cfg = store.config('type/caffeine-log');
     expect(cfg).not.toBeNull();
-    expect(cfg.label).toBe("My Custom Caffeine");
-    expect(cfg.icon).toBe("⚡");
-    // folder should fall back to ConfigDefaults since note didn't set it
-    expect(cfg.folder).toBe(ConfigDefaults["type/caffeine-log"].folder);
-    // required should fall back too since note didn't set it
-    expect(cfg.required).toEqual(ConfigDefaults["type/caffeine-log"].required);
-  });
-
-  it('returns ConfigDefaults values for tags without config notes', async () => {
-    dv._setPageResult("#type/tracker-config", [
-      configPage({ tracker: "type/caffeine-log", label: "Caffeine", icon: "☕" }),
-    ]);
-
-    await store.init();
-
-    // This tag has a config note
-    expect(store.config("type/caffeine-log")).not.toBeNull();
-    // This tag does NOT have a config note — should still be in the store
-    expect(store.config("type/nicotine-log")).not.toBeNull();
-    expect(store.config("type/nicotine-log").label).toBe("Nicotine");
-  });
-
-  it('returns null for completely unknown tags', async () => {
-    dv._setPageResult("#type/tracker-config", []);
-    await store.init();
-    expect(store.config("type/does-not-exist")).toBeNull();
-  });
-
-  it('returns all configs as a Map', async () => {
-    dv._setPageResult("#type/tracker-config", [
-      configPage({ tracker: "type/caffeine-log", label: "Caffeine", icon: "☕" }),
-      configPage({ tracker: "type/nicotine-log", label: "Nicotine", icon: "🚬" }),
-    ]);
-
-    await store.init();
-
-    const all = store.allConfigs();
-    expect(all instanceof Map).toBe(true);
-    expect(all.has("type/caffeine-log")).toBe(true);
-    expect(all.has("type/nicotine-log")).toBe(true);
-  });
-
-  it('reports active status correctly', async () => {
-    dv._setPageResult("#type/tracker-config", [
-      configPage({ tracker: "type/active-tracker", label: "Active", icon: "✅", active: true }),
-      configPage({ tracker: "type/inactive-tracker", label: "Inactive", icon: "❌", active: false }),
-    ]);
-
-    await store.init();
-
-    expect(store.isActive("type/active-tracker")).toBe(true);
-    expect(store.isActive("type/inactive-tracker")).toBe(false);
-    // Default (no note): should be active
-    expect(store.isActive("type/caffeine-log")).toBe(true);
-  });
-
-  it('provides requiredFor() from config', async () => {
-    dv._setPageResult("#type/tracker-config", [
-      configPage({
-        tracker: "type/caffeine-log",
-        label: "Caffeine",
-        icon: "☕",
-        required: ["mg_estimated"],
-      }),
-    ]);
-
-    await store.init();
-
-    expect(store.requiredFor("type/caffeine-log")).toEqual(["mg_estimated"]);
-    // Default fallback
-    expect(store.requiredFor("type/nicotine-log")).toEqual(ConfigDefaults["type/nicotine-log"].required);
-  });
-
-  it('checks isComplete() against a Dataview page', async () => {
-    dv._setPageResult("#type/tracker-config", [
-      configPage({
-        tracker: "type/test-complete-tracker",
-        label: "Complete Test",
-        icon: "✅",
-        required: ["field_a", "field_b"],
-      }),
-    ]);
-
-    await store.init();
-
-    // Page missing required fields
-    const incompletePage = { field_a: "value" }; // missing field_b
-    expect(store.isComplete("type/test-complete-tracker", incompletePage)).toBe(false);
-
-    // Page with all required fields
-    const completePage = { field_a: "value", field_b: "value" };
-    expect(store.isComplete("type/test-complete-tracker", completePage)).toBe(true);
-
-    // Empty strings count as incomplete
-    const blankPage = { field_a: "value", field_b: "" };
-    expect(store.isComplete("type/test-complete-tracker", blankPage)).toBe(false);
-
-    // Tags with empty required array → always complete
-    // hydration-log has required: [] in ConfigDefaults
-    expect(store.isComplete("type/hydration-log", {})).toBe(true);
-  });
-
-  it('captures extra/custom fields from config notes', async () => {
-    dv._setPageResult("#type/tracker-config", [
-      configPage({
-        tracker: "type/test-tracker",
-        label: "Test",
-        icon: "🧪",
-        color: "#ff0000",
-        default_dashboard: "compact",
-        enabled_widgets: ["today", "insights"],
-      }),
-    ]);
-
-    await store.init();
-
-    const cfg = store.config("type/test-tracker");
-    expect(cfg.color).toBe("#ff0000");
-    expect(cfg.default_dashboard).toBe("compact");
-    expect(cfg.enabled_widgets).toEqual(["today", "insights"]);
-  });
-
-  it('supports config change listeners', async () => {
-    dv._setPageResult("#type/tracker-config", [configPage({ tracker: "type/foo", label: "Foo", icon: "F" })]);
-    await store.init();
-
-    let called = false;
-    const unsub = store.onConfigChange(() => { called = true; });
-    await store.refresh();
-    expect(called).toBe(true);
-    unsub();
-  });
-
-  it('supports unsubscribing from change listeners', async () => {
-    dv._setPageResult("#type/tracker-config", []);
-    await store.init();
-
-    let callCount = 0;
-    const unsub = store.onConfigChange(() => { callCount++; });
-    unsub();
-    await store.refresh();
-    expect(callCount).toBe(0);
-  });
-
-  it('reflects refreshed config after source update', async () => {
-    dv._setPageResult("#type/tracker-config", [
-      configPage({ tracker: "type/test-tracker", label: "Original", icon: "O" }),
-    ]);
-    await store.init();
-    expect(store.config("type/test-tracker").label).toBe("Original");
-
-    // Simulate updating the config note by changing mock data
-    dv._setPageResult("#type/tracker-config", [
-      configPage({ tracker: "type/test-tracker", label: "Updated", icon: "U" }),
-    ]);
-    await store.refresh();
-
-    expect(store.config("type/test-tracker").label).toBe("Updated");
-  });
-
-  it('destroys cleanly', async () => {
-    await store.init();
-    store.destroy();
-    expect(store.initialized).toBe(false);
-    expect(store.tags().length).toBe(0);
-  });
-
-  it('returns ConfigDefaults from config() before init', () => {
-    // Before init, config should still work using ConfigDefaults
-    const cfg = store.config("type/caffeine-log");
-    expect(cfg).not.toBeNull();
-    expect(cfg.label).toBe(ConfigDefaults["type/caffeine-log"].label);
+    expect(cfg.label).toBe('Caffeine');
+    expect(cfg.icon).toBe('☕');
+    expect(cfg.folder).toBe('Trackers/Caffeine');
+    expect(cfg.required).toEqual(['mg_estimated']);
     expect(cfg.active).toBe(true);
   });
 
-  it('handles config notes with missing required tag field', async () => {
-    dv._setPageResult("#type/tracker-config", [
-      { label: "No Tag", icon: "❌", file: { path: "x.md" } },  // missing tag — should be skipped
-      configPage({ tracker: "type/valid", label: "Valid", icon: "✅" }),
-    ]);
-
+  it('returns null for tags not in settings (ConfigDefaults is empty)', async () => {
     await store.init();
 
-    // Only the valid entry should be in configs
-    expect(store.config("type/valid")).not.toBeNull();
-    // The tag-less note should NOT create an entry
-    expect(store.tags()).not.toContain(undefined);
+    // type/sleep is NOT in ConfigDefaults (now empty)
+    const sleepCfg = store.config('type/sleep');
+    expect(sleepCfg).toBeNull();
   });
 
-  it('hierarchical merge: note fields override defaults', async () => {
-    dv._setPageResult("#type/tracker-config", [
-      configPage({
-        tracker: "type/sleep",
-        label: "Custom Sleep",
-        // NOT setting folder, icon, required — should fall back to ConfigDefaults
-      }),
-    ]);
+  it('returns null for completely unknown tags', async () => {
+    await store.init();
+    expect(store.config('type/does-not-exist')).toBeNull();
+  });
 
+  it('returns all configs as a Map', async () => {
+    await store.init();
+    const all = store.allConfigs();
+    expect(all).toBeInstanceOf(Map);
+    expect(all.has('type/caffeine-log')).toBe(true);
+    expect(all.has('type/nicotine-log')).toBe(true);
+    expect(all.has('type/custom-tracker')).toBe(true);
+    // ConfigDefaults is empty, so no fallback entries
+    expect(all.size).toBe(Object.keys(trackerConfigs).length);
+  });
+
+  it('returns all known tags', async () => {
+    await store.init();
+    const tags = store.tags();
+    expect(tags).toContain('type/caffeine-log');
+    expect(tags).toContain('type/nicotine-log');
+    expect(tags).toContain('type/custom-tracker');
+  });
+
+  it('reports active status correctly', async () => {
+    await store.init();
+    expect(store.isActive('type/caffeine-log')).toBe(true);
+    expect(store.isActive('type/custom-tracker')).toBe(false);
+    // Unknown tags default to active = true
+    expect(store.isActive('type/unknown')).toBe(true);
+  });
+
+  it('returns required fields for a tag', async () => {
+    await store.init();
+    expect(store.requiredFor('type/caffeine-log')).toEqual(['mg_estimated']);
+    expect(store.requiredFor('type/custom-tracker')).toEqual(['field1']);
+    expect(store.requiredFor('type/unknown')).toEqual([]);
+  });
+
+  it('checks isComplete() against a Dataview page', async () => {
     await store.init();
 
-    const cfg = store.config("type/sleep");
-    expect(cfg.label).toBe("Custom Sleep"); // from note
-    expect(cfg.folder).toBe(ConfigDefaults["type/sleep"].folder); // from defaults
-    expect(cfg.icon).toBe(ConfigDefaults["type/sleep"].icon); // from defaults
-    expect(cfg.required).toEqual(ConfigDefaults["type/sleep"].required); // from defaults
+    // type/caffeine-log requires mg_estimated
+    const completePage = { mg_estimated: 95 };
+    const incompletePage = { mg_estimated: '' };
+    const missingPage = {};
+
+    expect(store.isComplete('type/caffeine-log', completePage)).toBe(true);
+    expect(store.isComplete('type/caffeine-log', incompletePage)).toBe(false);
+    expect(store.isComplete('type/caffeine-log', missingPage)).toBe(false);
+
+    // Tags with no required fields are always complete
+    expect(store.isComplete('type/cannabis-dose-log', {})).toBe(true);
   });
 
-  // ─── Config path resolution tests ─────────────────────────────────────────
+  it('supports config change listeners', async () => {
+    await store.init();
+    const calls = [];
+    const unsubscribe = store.onChange((s) => calls.push(s));
+    expect(typeof unsubscribe).toBe('function');
 
-  describe('config path resolution', () => {
-    it('uses default config path when no SettingsStore or constructor path given', async () => {
-      dv._setPageResult("#type/tracker-config", [
-        { tracker: 'type/in-path', file: { path: '_config/trackers/valid.md' }, label: 'In Path', icon: '✅' },
-        { tracker: 'type/outside', file: { path: 'somewhere/else/config.md' }, label: 'Outside', icon: '❌' },
-      ]);
+    // Trigger a change
+    await store.setConfig('type/caffeine-log', { label: 'Updated' });
+    expect(calls.length).toBe(1);
+    expect(calls[0]).toBe(store);
 
-      const defaultStore = new ConfigStore({
-        fsAdapter: fs,
-        dvAdapter: dv,
-        defaults: {},
-      });
-      await defaultStore.init();
+    // Unsubscribe
+    unsubscribe();
+    await store.setConfig('type/caffeine-log', { label: 'Updated Again' });
+    expect(calls.length).toBe(1); // No more calls
+  });
 
-      expect(defaultStore.config('type/in-path')).not.toBeNull();
-      expect(defaultStore.config('type/in-path').label).toBe('In Path');
-      expect(defaultStore.config('type/outside')).toBeNull();
+  it('updates config via setConfig and notifies listeners', async () => {
+    await store.init();
+    const original = store.config('type/caffeine-log');
+    expect(original.label).toBe('Caffeine');
+
+    await store.setConfig('type/caffeine-log', { label: 'Coffee', active: false });
+
+    const updated = store.config('type/caffeine-log');
+    expect(updated.label).toBe('Coffee');
+    expect(updated.active).toBe(false);
+    // Other fields preserved
+    expect(updated.icon).toBe('☕');
+    expect(updated.required).toEqual(['mg_estimated']);
+  });
+
+  it('adds new tracker via setConfig', async () => {
+    await store.init();
+    expect(store.config('type/new-tracker')).toBeNull();
+
+    await store.setConfig('type/new-tracker', {
+      label: 'New Tracker',
+      icon: '🆕',
+      folder: 'Trackers/New',
+      required: ['field1'],
+      active: true,
     });
 
-    it('uses constructor configPath when provided', async () => {
-      dv._setPageResult("#type/tracker-config", [
-        { tracker: 'type/in-custom', file: { path: 'custom/trackers/note.md' }, label: 'Custom', icon: '🎯' },
-        { tracker: 'type/in-default', file: { path: '_config/trackers/default.md' }, label: 'Default Path', icon: '📋' },
-      ]);
+    const cfg = store.config('type/new-tracker');
+    expect(cfg).not.toBeNull();
+    expect(cfg.label).toBe('New Tracker');
+    expect(cfg.icon).toBe('🆕');
+    expect(cfg.folder).toBe('Trackers/New');
+    expect(cfg.required).toEqual(['field1']);
+    expect(cfg.active).toBe(true);
+  });
 
-      const customStore = new ConfigStore({
-        fsAdapter: fs,
-        dvAdapter: dv,
-        defaults: {},
-        configPath: 'custom/trackers/',
-      });
-      await customStore.init();
+  it('deletes user-added tracker via deleteConfig', async () => {
+    await store.init();
+    // First add a custom tracker
+    await store.setConfig('type/user-tracker', {
+      label: 'User Tracker',
+      icon: '👤',
+      folder: 'Trackers/User',
+      required: [],
+      active: true,
+    });
+    expect(store.config('type/user-tracker')).not.toBeNull();
 
-      expect(customStore.config('type/in-custom')).not.toBeNull();
-      expect(customStore.config('type/in-custom').label).toBe('Custom');
-      expect(customStore.config('type/in-default')).toBeNull();
+    // Delete it
+    await store.deleteConfig('type/user-tracker');
+    expect(store.config('type/user-tracker')).toBeNull();
+  });
+
+  it('prevents deletion of built-in trackers (those in initial settings)', async () => {
+    await store.init();
+    const builtinTag = 'type/caffeine-log';
+    expect(store.config(builtinTag)).not.toBeNull();
+
+    await store.deleteConfig(builtinTag);
+    // Should still exist (deletion prevented)
+    expect(store.config(builtinTag)).not.toBeNull();
+  });
+
+  it('refresh re-initialises from current settings', async () => {
+    await store.init();
+    expect(store.config('type/caffeine-log').label).toBe('Caffeine');
+
+    // Simulate external settings change
+    trackerConfigs['type/caffeine-log'] = settingsConfig({
+      label: 'External Change',
+      icon: '🔄',
+      folder: 'Trackers/External',
+      required: [],
+      active: true,
     });
 
-    it('uses SettingsStore tracker_config_path when available', async () => {
-      const settingsFs = new MockFileSystemAdapter({
-        '_config/tracker-settings.md': '---\ntracker_config_path: custom/settings-trackers/\n---\n',
-      });
-      dv._setPageResult("#type/tracker-config", [
-        { tracker: 'type/from-settings', file: { path: 'custom/settings-trackers/a.md' }, label: 'Settings Path', icon: '⚙️' },
-        { tracker: 'type/from-default', file: { path: '_config/trackers/b.md' }, label: 'Default Path', icon: '📋' },
-      ]);
+    await store.refresh();
+    expect(store.config('type/caffeine-log').label).toBe('External Change');
+  });
 
-      const settingsStore = new SettingsStore({ fsAdapter: settingsFs });
-      await settingsStore.init();
+  it('destroy clears all state', async () => {
+    await store.init();
+    expect(store.initialized).toBe(true);
+    expect(store.tags().length).toBeGreaterThan(0);
 
-      const settingsCfgStore = new ConfigStore({
-        fsAdapter: settingsFs,
-        dvAdapter: dv,
-        defaults: {},
-        settingsStore,
-      });
-      await settingsCfgStore.init();
+    store.destroy();
 
-      expect(settingsCfgStore.config('type/from-settings')).not.toBeNull();
-      expect(settingsCfgStore.config('type/from-settings').label).toBe('Settings Path');
-      expect(settingsCfgStore.config('type/from-default')).toBeNull();
-    });
-
-    it('uses SettingsStore fallback default when no explicit tracker_config_path', async () => {
-      const settingsFs = new MockFileSystemAdapter({
-        '_config/tracker-settings.md': '---\nsome_other_key: value\n---\n',
-      });
-      dv._setPageResult("#type/tracker-config", [
-        { tracker: 'type/in-default', file: { path: '_config/trackers/note.md' }, label: 'Default', icon: '✅' },
-        { tracker: 'type/outside', file: { path: 'fallback/dir/note.md' }, label: 'Outside', icon: '❌' },
-      ]);
-
-      const settingsStore = new SettingsStore({ fsAdapter: settingsFs });
-      await settingsStore.init();
-
-      const fallbackStore = new ConfigStore({
-        fsAdapter: settingsFs,
-        dvAdapter: dv,
-        defaults: {},
-        settingsStore,
-        configPath: 'fallback/dir/',
-      });
-      await fallbackStore.init();
-
-      expect(fallbackStore.config('type/in-default')).not.toBeNull();
-      expect(fallbackStore.config('type/in-default').label).toBe('Default');
-      expect(fallbackStore.config('type/outside')).toBeNull();
-    });
-
-    it('SettingsStore path overrides constructor configPath when both set', async () => {
-      const settingsFs = new MockFileSystemAdapter({
-        '_config/tracker-settings.md': '---\ntracker_config_path: settings/wins/\n---\n',
-      });
-      dv._setPageResult("#type/tracker-config", [
-        { tracker: 'type/settings-wins', file: { path: 'settings/wins/note.md' }, label: 'Settings Wins', icon: '👑' },
-        { tracker: 'type/constructor-loses', file: { path: 'constructor/path/note.md' }, label: 'Constructor Loses', icon: '❌' },
-      ]);
-
-      const settingsStore = new SettingsStore({ fsAdapter: settingsFs });
-      await settingsStore.init();
-
-      const overrideStore = new ConfigStore({
-        fsAdapter: settingsFs,
-        dvAdapter: dv,
-        defaults: {},
-        settingsStore,
-        configPath: 'constructor/path/',
-      });
-      await overrideStore.init();
-
-      expect(overrideStore.config('type/settings-wins')).not.toBeNull();
-      expect(overrideStore.config('type/settings-wins').label).toBe('Settings Wins');
-      expect(overrideStore.config('type/constructor-loses')).toBeNull();
-    });
+    expect(store.initialized).toBe(false);
+    expect(store.tags()).toEqual([]);
+    // After destroy, config() falls back to ConfigDefaults (uninitialized behavior)
+    // Since ConfigDefaults is now empty, it returns null
+    expect(store.config('type/caffeine-log')).toBeNull();
   });
 });

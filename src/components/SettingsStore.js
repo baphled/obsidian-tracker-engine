@@ -37,7 +37,6 @@ const DEFAULT_SETTINGS = {
   cannabis_flower_price_per_g: 7.99,
   default_dashboard_window: 7,
   insights_enabled: true,
-  tracker_config_path: "_config/trackers/",
 };
 
 export class SettingsStore {

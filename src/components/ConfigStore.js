@@ -1,62 +1,45 @@
 // @ts-check
 /**
- * ConfigStore — reads #type/tracker-config notes as the central point of truth.
+ * ConfigStore — reads per-tracker UI configuration from plugin settings.
  *
- * Config notes are markdown notes in the user's vault, tagged #type/tracker-config,
- * with frontmatter defining per-tracker settings (label, icon, folder, required
- * fields, active flag, etc.). ConfigDefaults provides the fallback when no config
- * note exists for a given tag.
+ * Tracker configs are stored in the plugin's settings under `trackerConfigs`
+ * (an object keyed by tag). ConfigDefaults provides the fallback for unknown tags.
  *
  * Merge priority (highest to lowest):
- *   1. Config note frontmatter (tagged #type/tracker-config)
- *   2. ConfigDefaults atom (bundled fallback)
+ *   1. Plugin settings trackerConfigs (user-editable via Settings → Tracker Configs)
+ *   2. ConfigDefaults atom (bundled fallback for built-in trackers)
  *
  * Usage:
  *   import { ConfigStore } from './ConfigStore.js';
  *   import { ConfigDefaults } from '../atoms/ConfigDefaults.js';
  *
  *   const store = new ConfigStore({
- *     fsAdapter,      // FileSystemAdapter (injected)
- *     dvAdapter,      // DataviewAdapter (injected, for tag-based discovery)
+ *     trackerConfigs: plugin.settings.trackerConfigs,
  *     defaults: ConfigDefaults,
- *     configPath: "_config/trackers/",
  *   });
  *   await store.init();
  *   const cfg = store.config("type/caffeine-log");
- *   // → { folder, label, icon, required, active, template, ... }
+ *   // → { tag, folder, label, icon, required, active, template, ... }
  *
  * @module
  */
 
 import { ConfigDefaults } from '../atoms/ConfigDefaults.js';
 
-/** Default path for config notes directory. */
-const DEFAULT_CONFIG_PATH = "_config/trackers/";
-
-/** Dataview tag for tracker config notes. */
-const CONFIG_NOTE_TAG = "#type/tracker-config";
-
 export class ConfigStore {
   /**
    * @param {Object} opts
-   * @param {Object} opts.fsAdapter — FileSystemAdapter instance
-   * @param {Object} opts.dvAdapter — DataviewAdapter instance
-   * @param {Object} [opts.defaults] — ConfigDefaults object (defaults to imported)
-   * @param {string} [opts.configPath] — vault path for config notes
-   * @param {Object} [opts.settingsStore] — optional SettingsStore (for path bootstrap)
+   * @param {Object<string, {label:string, icon:string, folder:string, required:string[], active:boolean, template:string}>} opts.trackerConfigs — tracker configs from plugin settings
+   * @param {Object<string, {folder:string, label:string, icon:string, required:string[]}>} [opts.defaults] — ConfigDefaults object (defaults to imported)
    */
   constructor(opts) {
     opts = opts || {};
-    /** @type {Object} */
-    this._fs = opts.fsAdapter;
-    /** @type {Object} */
-    this._dv = opts.dvAdapter;
     /** @type {Object<string, {folder:string, label:string, icon:string, required:string[]}>} */
     this._defaults = opts.defaults || ConfigDefaults;
-    /** @type {string} */
-    this._configPath = opts.configPath || DEFAULT_CONFIG_PATH;
-    /** @type {Object|null} */
-    this._settingsStore = opts.settingsStore || null;
+    /** @type {Object<string, {label:string, icon:string, folder:string, required:string[], active:boolean, template:string}>} */
+    this._settingsConfigs = opts.trackerConfigs || {};
+    // Track which tags were in the initial settings to prevent their deletion
+    this._builtinTags = new Set(Object.keys(this._settingsConfigs));
 
     /** @type {Map<string, Object>} — tag → merged config */
     this._configs = new Map();
@@ -69,59 +52,42 @@ export class ConfigStore {
   }
 
   /**
-   * Initialise: resolve config path, discover config notes, merge with defaults.
+   * Initialise: merge settings configs with ConfigDefaults.
    * Safe to call multiple times (re-reads from scratch).
    * @returns {Promise<ConfigStore>}
    */
   async init() {
     this._configs.clear();
 
-    // 1. Resolve the config path (settings note > constructor arg > default).
-    const configPath = await this._resolveConfigPath();
-
-    // 2. Discover config notes via Dataview tag query.
-    //    Each note's frontmatter fields become the per-tracker config.
-    let configNotes = this._dv.pages(CONFIG_NOTE_TAG);
-
-    // Scope discovery to the configured config path.
-    if (configPath) {
-      const normalized = configPath.endsWith('/') ? configPath : configPath + '/';
-      configNotes = configNotes.filter(n => n && n.file && n.file.path && n.file.path.startsWith(normalized));
-    }
-
-    for (const note of configNotes) {
-      const tag = note && note.tracker;
-      if (!tag || typeof tag !== "string") continue;
-
+    // Merge each settings config with its ConfigDefaults fallback
+    for (const [tag, settingsCfg] of Object.entries(this._settingsConfigs)) {
       const defaults = this._defaults[tag] || {};
 
       /** @type {Object} */
       const merged = {
         tag,
-        label: note.label || defaults.label || tag,
-        icon: note.icon || defaults.icon || "📋",
-        folder: note.folder || defaults.folder || "",
-        template: note.template || "",
-        required: Array.isArray(note.required)
-          ? note.required
+        label: settingsCfg.label || defaults.label || tag,
+        icon: settingsCfg.icon || defaults.icon || '📋',
+        folder: settingsCfg.folder || defaults.folder || '',
+        template: settingsCfg.template || '',
+        required: Array.isArray(settingsCfg.required)
+          ? settingsCfg.required
           : (Array.isArray(defaults.required) ? defaults.required : []),
-        active: note.active !== false, // default to active
-        // Capture any additional custom fields from the config note.
-        ...this._extras(note),
+        active: settingsCfg.active !== false, // default to active
       };
 
       this._configs.set(tag, merged);
     }
 
-    // 3. Ensure all ConfigDefaults entries are represented (even without a note).
+    // Ensure all ConfigDefaults entries are represented (even without settings entry)
     for (const [tag, defaults] of Object.entries(this._defaults)) {
       if (!this._configs.has(tag)) {
         this._configs.set(tag, {
           tag,
           label: defaults.label || tag,
-          icon: defaults.icon || "📋",
-          folder: defaults.folder || "",
-          template: "",
+          icon: defaults.icon || '📋',
+          folder: defaults.folder || '',
+          template: '',
           required: Array.isArray(defaults.required) ? defaults.required : [],
           active: true,
         });
@@ -132,42 +98,6 @@ export class ConfigStore {
     return this;
   }
 
-  /**
-   * Resolve the config notes directory path.
-   * Priority: settings note's tracker_config_path > constructor arg > default.
-   * @returns {Promise<string>}
-   */
-  async _resolveConfigPath() {
-    // If a SettingsStore is provided, try reading tracker_config_path from it.
-    if (this._settingsStore && this._settingsStore._initialized) {
-      const path = this._settingsStore.get("tracker_config_path");
-      if (path && typeof path === "string") return path;
-    }
-
-    // Fall back to constructor arg, then default.
-    return this._configPath || DEFAULT_CONFIG_PATH;
-  }
-
-  /**
-   * Extract extra fields from a config note beyond the standard schema.
-   * This allows config notes to carry custom per-tracker fields (e.g. color,
-   * default_dashboard, enabled_widgets) that the engine doesn't know about
-   * explicitly but passes through for widget-level use.
-   * @param {Object} note — Dataview page for the config note
-   * @returns {Object}
-   */
-  _extras(note) {
-    const standard = new Set(["tag", "label", "icon", "folder", "template", "required", "active", "type", "file", "tags"]);
-    const extras = {};
-    if (!note || typeof note !== "object") return extras;
-    for (const [k, v] of Object.entries(note)) {
-      if (!standard.has(k) && v !== undefined && v !== null) {
-        extras[k] = v;
-      }
-    }
-    return extras;
-  }
-
   // ─── Public API ──────────────────────────────────────────────────────────
 
   /** Whether init() has completed. */
@@ -175,7 +105,7 @@ export class ConfigStore {
 
   /**
    * Get merged configuration for a specific tracker tag.
-   * Falls back to ConfigDefaults if no config note was found.
+   * Falls back to ConfigDefaults if no settings entry exists.
    * @param {string} tag — e.g. "type/caffeine-log"
    * @returns {Object|null} — config object, or null if unknown tag
    */
@@ -183,7 +113,7 @@ export class ConfigStore {
     if (!this._initialized) {
       // Fall back to ConfigDefaults if not yet initialised.
       const c = this._defaults[tag];
-      return c ? { tag, ...c, active: true, template: "" } : null;
+      return c ? { tag, ...c, active: true, template: '' } : null;
     }
     return this._configs.get(tag) || null;
   }
@@ -197,7 +127,7 @@ export class ConfigStore {
   }
 
   /**
-   * All known tracker tags (active only).
+   * All known tracker tags.
    * @returns {string[]}
    */
   tags() {
@@ -237,17 +167,17 @@ export class ConfigStore {
     return required.every((field) => {
       const v = page[field];
       if (v === null || v === undefined) return false;
-      if (typeof v === "string" && v.trim() === "") return false;
+      if (typeof v === 'string' && v.trim() === '') return false;
       return true;
     });
   }
 
   /**
    * Subscribe to config changes.
-   * @param {Function} callback — called when config notes change
+   * @param {Function} callback — called when settings change
    * @returns {Function} — unsubscribe function
    */
-  onConfigChange(callback) {
+  onChange(callback) {
     this._listeners.push(callback);
     return () => {
       const idx = this._listeners.indexOf(callback);
@@ -256,13 +186,58 @@ export class ConfigStore {
   }
 
   /**
-   * Re-read configs (e.g. after a file change event).
+   * Update a tracker's configuration (called from SettingsTab).
+   * @param {string} tag
+   * @param {Object} config — partial config to merge
+   * @returns {Promise<void>}
+   */
+  async setConfig(tag, config) {
+    const existing = this._configs.get(tag) || {};
+    const merged = { ...existing, ...config, tag };
+    this._configs.set(tag, merged);
+
+    // Also update the source settings object so it persists
+    if (this._settingsConfigs) {
+      this._settingsConfigs[tag] = { ...this._settingsConfigs[tag], ...config };
+    }
+
+    // Notify listeners
+    for (const cb of this._listeners) {
+      try { cb(this); } catch (e) { console.warn('[ConfigStore] listener error:', e); }
+    }
+  }
+
+  /**
+   * Delete a tracker configuration (for user-added trackers).
+   * @param {string} tag
+   * @returns {Promise<void>}
+   */
+  async deleteConfig(tag) {
+    // Only allow deletion of non-builtin trackers (those not in initial settings)
+    if (this._builtinTags.has(tag)) {
+      console.warn(`[ConfigStore] Cannot delete built-in tracker: ${tag}`);
+      return;
+    }
+
+    this._configs.delete(tag);
+    if (this._settingsConfigs) {
+      delete this._settingsConfigs[tag];
+    }
+
+    // Notify listeners
+    for (const cb of this._listeners) {
+      try { cb(this); } catch (e) { console.warn('[ConfigStore] listener error:', e); }
+    }
+  }
+
+  /**
+   * Re-read configs from settings (e.g. after external settings change).
    * @returns {Promise<ConfigStore>}
    */
   async refresh() {
     await this.init();
     for (const cb of this._listeners) {
-      try { cb(this); } catch (e) { console.warn("[ConfigStore] listener error:", e); }
+      try { cb(this); } catch (e) { console.warn('[ConfigStore] listener error:', e); }
     }
     return this;
   }

@@ -66,6 +66,8 @@ export function registerNewEntryCommand(plugin, deps = {}) {
           EntryModalCtor,
           fsAdapter: deps.fsAdapter,
           fileClassReader: deps.fileClassReader,
+          trackerConfigs: plugin._settings?.trackerConfigs || {},
+          trackerGroups: plugin._settings?.trackerGroups || [],
         });
         return;
       }

@@ -35,6 +35,11 @@
   export let recentDoses = null;
   /** @type {Object|null} */
   export let recentEntries = null;
+  /** @type {Object<string, {label:string, icon:string, folder:string, required:string[], active:boolean, template:string}>} */
+  export let trackerConfigs = {};
+
+  /** @type {Array<{id:string, label:string, order:number}>} */
+  export let trackerGroups = [];
 
   const dispatch = createEventDispatcher();
 
@@ -66,7 +71,7 @@
 </script>
 
 {#if mode === 'picker'}
-  <TrackerTypePicker on:select={handleSelect} on:cancel={handleCancel} />
+  <TrackerTypePicker on:select={handleSelect} on:cancel={handleCancel} {trackerConfigs} {trackerGroups} />
 {:else}
   <CaptureForm
     {store}

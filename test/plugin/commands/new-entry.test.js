@@ -195,6 +195,8 @@ describe('registerNewEntryCommand', () => {
       EntryModalCtor: expect.any(Function),
       fsAdapter: {},
       fileClassReader: expect.any(Object),
+      trackerConfigs: {},
+      trackerGroups: [],
     });
 
     if (original) window.TrackerEngine = original;

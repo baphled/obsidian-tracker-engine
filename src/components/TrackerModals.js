@@ -113,6 +113,7 @@ export class TrackerModals {
     const Modal = this._Modal;
     if (!Modal) return Promise.resolve(null);
     const i18n = this._i18n;
+    const t = (key, fallback) => (i18n && typeof i18n.t === 'function' ? i18n.t(key) : fallback);
     const Notice = /** @type {any} */ (this._Notice);
     const NoticeClass = /** @type {any} */ (Notice);
     const appRef = /** @type {any} */ (globalThis.app);
@@ -137,8 +138,8 @@ export class TrackerModals {
 
           const btnRow = contentEl.createDiv();
           btnRow.style.cssText = "display: flex; gap: 8px; justify-content: flex-end; margin-top: 8px;";
-          const cancel = btnRow.createEl("button", { text: this._i18n.t('modal.cancel') });
-          const submit = btnRow.createEl("button", { text: this._i18n.t('modal.save') });
+          const cancel = btnRow.createEl("button", { text: t('modal.cancel', 'Cancel') });
+          const submit = btnRow.createEl("button", { text: t('modal.save', 'Save') });
           submit.style.cssText = "background: var(--interactive-accent); color: var(--text-on-accent);";
 
           const commit = () => {
@@ -151,7 +152,7 @@ export class TrackerModals {
             }
             const n = Number(raw);
             if (Number.isNaN(n)) {
-              if (Notice) new Notice(i18n.t('modal.enter_number'));
+              if (NoticeClass) new NoticeClass(t('modal.enter_number', 'Enter a number'));
               return;
             }
             this._resolved = true;

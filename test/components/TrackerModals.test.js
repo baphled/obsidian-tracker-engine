@@ -4,6 +4,58 @@ import { TrackerModals } from '../../src/components/TrackerModals.js';
 import { MockObsidianAdapter } from '../mocks/MockObsidianAdapter.js';
 import { createTestI18n } from '../helpers/i18n.js';
 
+/**
+ * @param {HTMLElement} el
+ * @returns {HTMLElement & { createEl: Function, createDiv: Function, createSpan: Function, empty: Function }}
+ */
+function polyfillObsidianElement(el) {
+  const obsidianEl = /** @type {HTMLElement & { createEl: Function, createDiv: Function, createSpan: Function, empty: Function }} */ (el);
+  obsidianEl.createEl = (/** @type {string} */ tag, /** @type {any} */ opts = {}) => {
+    const child = document.createElement(tag);
+    if (opts.text != null) child.textContent = opts.text;
+    if (opts.cls) child.className = opts.cls;
+    if (opts.attr) {
+      for (const [key, value] of Object.entries(opts.attr)) {
+        child.setAttribute(key, String(value));
+      }
+    }
+    if (opts.type) child.setAttribute('type', String(opts.type));
+    polyfillObsidianElement(child);
+    obsidianEl.appendChild(child);
+    return child;
+  };
+  obsidianEl.createDiv = (/** @type {any} */ opts = {}) => /** @type {HTMLDivElement} */ (obsidianEl.createEl('div', opts));
+  obsidianEl.createSpan = (/** @type {any} */ opts = {}) => /** @type {HTMLSpanElement} */ (obsidianEl.createEl('span', opts));
+  obsidianEl.empty = () => { obsidianEl.replaceChildren(); };
+  return obsidianEl;
+}
+
+class ImmediateOpenModal {
+  /** @type {ImmediateOpenModal | null} */
+  static lastInstance = null;
+
+  constructor() {
+    this._contentEl = null;
+    this._resolved = false;
+    ImmediateOpenModal.lastInstance = this;
+  }
+
+  get contentEl() {
+    if (!this._contentEl) {
+      this._contentEl = polyfillObsidianElement(document.createElement('div'));
+    }
+    return this._contentEl;
+  }
+
+  open() {
+    /** @type {any} */ (this).onOpen();
+  }
+
+  close() {
+    /** @type {any} */ (this).onClose?.();
+  }
+}
+
 describe('TrackerModals', () => {
   // Provide global app for mock SuggestModal/Modal (Obsidian global in real env)
   beforeAll(() => { globalThis.app = {}; });
@@ -35,6 +87,44 @@ describe('TrackerModals', () => {
     const m = new TrackerModals(/** @type {any} */ ({ obsAdapter: noModalObs, i18n }));
     const result = await m.askNumber('how many?');
     expect(result).toBeNull();
+  });
+
+  it('askNumber opens without crashing when the modal instance has no i18n property', async () => {
+    const modalObs = new MockObsidianAdapter({ i18n });
+    modalObs.Modal = /** @type {any} */ (ImmediateOpenModal);
+    const m = new TrackerModals({ obsAdapter: modalObs, i18n });
+
+    const resultPromise = m.askNumber('How many grams?');
+    const modal = /** @type {any} */ (ImmediateOpenModal.lastInstance);
+
+    expect(modal).not.toBeNull();
+    const buttons = modal.contentEl.querySelectorAll('button');
+    expect(buttons).toHaveLength(2);
+    expect(buttons[0].textContent).toBe('Cancel');
+    expect(buttons[1].textContent).toBe('Save');
+
+    /** @type {HTMLButtonElement} */ (buttons[0]).click();
+
+    await expect(resultPromise).resolves.toBeNull();
+  });
+
+  it('askNumber falls back to default labels when i18n is absent', async () => {
+    const modalObs = new MockObsidianAdapter({ i18n });
+    modalObs.Modal = /** @type {any} */ (ImmediateOpenModal);
+    const m = Object.create(TrackerModals.prototype);
+    m._obs = modalObs;
+    m._i18n = undefined;
+
+    const resultPromise = m.askNumber('How many grams?');
+    const modal = /** @type {any} */ (ImmediateOpenModal.lastInstance);
+    const buttons = modal.contentEl.querySelectorAll('button');
+
+    expect(buttons[0].textContent).toBe('Cancel');
+    expect(buttons[1].textContent).toBe('Save');
+
+    /** @type {HTMLButtonElement} */ (buttons[0]).click();
+
+    await expect(resultPromise).resolves.toBeNull();
   });
 
   it('returns null from askText when Modal is unavailable', async () => {

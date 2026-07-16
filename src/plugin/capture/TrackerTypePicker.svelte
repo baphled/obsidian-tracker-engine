@@ -12,8 +12,14 @@
   import { createEventDispatcher } from 'svelte';
   import { buildTrackerTypeGroups } from './TrackerTypePicker.js';
 
+  /** @type {Object<string, {label:string, icon:string, folder:string, required:string[], active:boolean, template:string}>} */
+  export let trackerConfigs = {};
+
+  /** @type {Array<{id:string, label:string, order:number}>} */
+  export let trackerGroups = [];
+
   const dispatch = createEventDispatcher();
-  const groups = buildTrackerTypeGroups();
+  const groups = buildTrackerTypeGroups(trackerConfigs, trackerGroups);
 
   /** @param {string} tag */
   function select(tag) {
@@ -77,15 +83,18 @@
   }
   .tracker-type-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
     gap: var(--size-4-2, 8px);
   }
   .tracker-type-grid button {
     display: flex;
     flex-direction: column;
     align-items: center;
+    justify-content: center;
     gap: var(--size-4-1, 4px);
     padding: var(--size-4-3, 12px);
+    aspect-ratio: 1;
+    min-height: 100px;
     border-radius: var(--input-radius, 6px);
     border: 1px solid var(--background-modifier-border);
     background: var(--background-secondary);

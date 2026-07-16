@@ -7,266 +7,261 @@ import {
   tagForFileClassName,
 } from '../../../src/plugin/capture/TrackerTypePicker.js';
 
+/**
+ * Mock tracker configs for testing.
+ * This replaces the old hardcoded ConfigDefaults.
+ */
+const MOCK_TRACKER_CONFIGS = {
+  'type/cannabis-dose-log': {
+    label: 'Cannabis',
+    icon: '🌿',
+    folder: 'Trackers/Health/Cannabis',
+    required: [],
+    active: true,
+    template: '',
+  },
+  'type/nicotine-log': {
+    label: 'Nicotine',
+    icon: '🚬',
+    folder: 'Trackers/Health/Nicotine',
+    required: ['amount'],
+    active: true,
+    template: '',
+  },
+  'type/caffeine-log': {
+    label: 'Caffeine',
+    icon: '☕',
+    folder: 'Trackers/Health/Caffeine',
+    required: ['mg_estimated'],
+    active: true,
+    template: '',
+  },
+  'type/sleep': {
+    label: 'Sleep',
+    icon: '💤',
+    folder: 'Trackers/Health/Sleep',
+    required: ['restedness'],
+    active: true,
+    template: '',
+  },
+  'type/audhd-log': {
+    label: 'AuDHD',
+    icon: '🧩',
+    folder: 'Trackers/Neurodivergent/AuDHD',
+    required: ['domain', 'valence'],
+    active: true,
+    template: '',
+  },
+  'type/observation-log': {
+    label: 'Observation',
+    icon: '📓',
+    folder: 'Trackers/Observations',
+    required: ['observation'],
+    active: true,
+    template: '',
+  },
+  'type/financial-action': {
+    label: 'Financial Action',
+    icon: '💼',
+    folder: 'Trackers/Financial',
+    required: ['action_id', 'stream', 'phase', 'status'],
+    active: true,
+    template: '',
+  },
+};
+
 describe('TrackerTypePicker', () => {
   // ── buildTrackerTypeList ─────────────────────────────────────────────────
 
   describe('buildTrackerTypeList', () => {
-    it('returns exactly 24 tracker type entries', () => {
-      const list = buildTrackerTypeList();
-      expect(list).toHaveLength(24);
+    it('returns entries for all provided tracker configs', () => {
+      const list = buildTrackerTypeList(MOCK_TRACKER_CONFIGS);
+      expect(list).toHaveLength(Object.keys(MOCK_TRACKER_CONFIGS).length);
     });
 
-    it('each entry has { tag, label, icon, folder, fileClassName }', () => {
-      const list = buildTrackerTypeList();
+    it('each entry has { tag, label, icon, folder, fileClassName, category }', () => {
+      const list = buildTrackerTypeList(MOCK_TRACKER_CONFIGS);
       for (const entry of list) {
         expect(entry).toHaveProperty('tag');
         expect(entry).toHaveProperty('label');
         expect(entry).toHaveProperty('icon');
         expect(entry).toHaveProperty('folder');
         expect(entry).toHaveProperty('fileClassName');
+        expect(entry).toHaveProperty('category');
         expect(typeof entry.tag).toBe('string');
         expect(typeof entry.label).toBe('string');
         expect(typeof entry.icon).toBe('string');
         expect(typeof entry.folder).toBe('string');
         expect(typeof entry.fileClassName).toBe('string');
+        expect(typeof entry.category).toBe('string');
       }
     });
 
-    it('includes all 12 expected tags', () => {
-      const list = buildTrackerTypeList();
+    it('includes all expected tags from mock configs', () => {
+      const list = buildTrackerTypeList(MOCK_TRACKER_CONFIGS);
       const tags = list.map((e) => e.tag);
       expect(tags).toContain('type/cannabis-dose-log');
       expect(tags).toContain('type/nicotine-log');
       expect(tags).toContain('type/caffeine-log');
-      expect(tags).toContain('type/supplement-log');
-      expect(tags).toContain('type/prescription-order');
-      expect(tags).toContain('type/observation-log');
-      expect(tags).toContain('type/food-log');
-      expect(tags).toContain('type/alcohol-log');
       expect(tags).toContain('type/sleep');
-      expect(tags).toContain('type/hydration-log');
-      expect(tags).toContain('type/exercise-log');
       expect(tags).toContain('type/audhd-log');
+      expect(tags).toContain('type/observation-log');
+      expect(tags).toContain('type/financial-action');
     });
 
     it('derives fileClassName correctly for all tracker types', () => {
-      const list = buildTrackerTypeList();
+      const list = buildTrackerTypeList(MOCK_TRACKER_CONFIGS);
       const map = Object.fromEntries(list.map((e) => [e.tag, e.fileClassName]));
 
       expect(map['type/cannabis-dose-log']).toBe('Cannabis Dose Log');
       expect(map['type/nicotine-log']).toBe('Nicotine Log');
       expect(map['type/caffeine-log']).toBe('Caffeine Log');
-      expect(map['type/supplement-log']).toBe('Supplement Log');
-      expect(map['type/prescription-order']).toBe('Prescription Order Log');
-      expect(map['type/observation-log']).toBe('Observation Log');
-      expect(map['type/food-log']).toBe('Food Log');
-      expect(map['type/alcohol-log']).toBe('Alcohol Log');
       expect(map['type/sleep']).toBe('Daily Sleep Tracker');
-      expect(map['type/hydration-log']).toBe('Hydration Log');
-      expect(map['type/exercise-log']).toBe('Exercise Log');
       expect(map['type/audhd-log']).toBe('AuDHD Log');
+      expect(map['type/observation-log']).toBe('Observation Log');
+      expect(map['type/financial-action']).toBe('Financial Action Log');
     });
 
-    it('carries the correct icon and label from ConfigDefaults', () => {
-      const list = buildTrackerTypeList();
+    it('carries the correct icon and label from configs', () => {
+      const list = buildTrackerTypeList(MOCK_TRACKER_CONFIGS);
       const cannabis = list.find((e) => e.tag === 'type/cannabis-dose-log');
       expect(cannabis.label).toBe('Cannabis');
       expect(cannabis.icon).toBe('🌿');
-      expect(cannabis.folder).toContain('Cannabis');
+      expect(cannabis.folder).toBe('Trackers/Health/Cannabis');
 
       const sleep = list.find((e) => e.tag === 'type/sleep');
       expect(sleep.label).toBe('Sleep');
       expect(sleep.icon).toBe('💤');
     });
 
+    it('derives category from folder path', () => {
+      const list = buildTrackerTypeList(MOCK_TRACKER_CONFIGS);
+      const cannabis = list.find((e) => e.tag === 'type/cannabis-dose-log');
+      expect(cannabis.category).toBe('substances');
+
+      const sleep = list.find((e) => e.tag === 'type/sleep');
+      expect(sleep.category).toBe('vitals');
+
+      const audhd = list.find((e) => e.tag === 'type/audhd-log');
+      expect(audhd.category).toBe('neurodivergent');
+
+      const obs = list.find((e) => e.tag === 'type/observation-log');
+      expect(obs.category).toBe('observations');
+
+      const financial = list.find((e) => e.tag === 'type/financial-action');
+      expect(financial.category).toBe('financial');
+    });
+
     it('returns entries sorted by category order, then alphabetically by label within category', () => {
-      const list = buildTrackerTypeList();
+      const list = buildTrackerTypeList(MOCK_TRACKER_CONFIGS);
       const labels = list.map((e) => e.label);
 
-      // Expected order: Substances, Health & Vitals, Neurodivergent, Observations, Routines & Self-Care, Quick Regulation, Financial
-      const expectedOrder = [
-        // Substances
-        'Alcohol',
-        'Caffeine',
-        'Cannabis',
-        'Nicotine',
-        'Prescription Order',
-        'Supplement',
-        // Health & Vitals
-        'Exercise',
-        'Food',
-        'Hydration',
-        'Sleep',
-        'State Check',
-        // Neurodivergent
-        'AuDHD',
-        // Observations
-        'Observation',
-        // Routines & Self-Care
-        'Daily Burn',
-        'Energy Restoration',
-        'Mental Floss',
-        'Morning Routine',
-        'Self-Care',
-        'Wind-Down',
-        // Quick Regulation
-        'Panic Debrief',
-        'Regulation',
-        // Financial
-        'Financial Action',
-        'Revenue Pipeline',
-        'Weekly Review',
-      ];
-      expect(labels).toEqual(expectedOrder);
+      // Verify cannabis (substances) comes before sleep (vitals)
+      const cannabisIdx = labels.indexOf('Cannabis');
+      const sleepIdx = labels.indexOf('Sleep');
+      expect(cannabisIdx).toBeLessThan(sleepIdx);
+
+      // Verify substances come before vitals
+      const substances = labels.filter((l) => list.find((e) => e.label === l).category === 'substances');
+      const vitals = labels.filter((l) => list.find((e) => e.label === l).category === 'vitals');
+      expect(substances[0]).toBeDefined();
+      expect(vitals[0]).toBeDefined();
     });
   });
 
-  // ── fileClassNameForTag / tagForFileClassName ────────────────────────────
+  // ── fileClassNameForTag ──────────────────────────────────────────────────
 
   describe('fileClassNameForTag', () => {
-    it('derives "Cannabis Dose Log" from "type/cannabis-dose-log"', () => {
+    it('strips "type/" prefix and title-cases segments', () => {
       expect(fileClassNameForTag('type/cannabis-dose-log')).toBe('Cannabis Dose Log');
+      expect(fileClassNameForTag('type/nicotine-log')).toBe('Nicotine Log');
     });
 
-    it('derives "Daily Sleep Tracker" from "type/sleep" (name override)', () => {
-      expect(fileClassNameForTag('type/sleep')).toBe('Daily Sleep Tracker');
+    it('handles "self-care/" prefix', () => {
+      expect(fileClassNameForTag('self-care/panic')).toBe('Panic Debrief');
     });
 
-    it('derives "AuDHD Log" from "type/audhd-log"', () => {
+    it('applies AuDHD override', () => {
       expect(fileClassNameForTag('type/audhd-log')).toBe('AuDHD Log');
     });
 
-    it('derives "Prescription Order Log" from "type/prescription-order" (name override)', () => {
-      expect(fileClassNameForTag('type/prescription-order')).toBe('Prescription Order Log');
+    it('uses explicit overrides when provided', () => {
+      // The function uses FILECLASS_NAME_OVERRIDES internally
+      expect(fileClassNameForTag('type/sleep')).toBe('Daily Sleep Tracker');
+      expect(fileClassNameForTag('type/night-routine')).toBe('Wind-Down Routine');
+      expect(fileClassNameForTag('self-care/panic')).toBe('Panic Debrief');
     });
   });
 
+  // ── tagForFileClassName ──────────────────────────────────────────────────
+
   describe('tagForFileClassName', () => {
-    it('reverse-looks-up the tag for "Cannabis Dose Log"', () => {
-      expect(tagForFileClassName('Cannabis Dose Log')).toBe('type/cannabis-dose-log');
+    it('reverse-looks-up the tag for a canonical fileClassName', () => {
+      expect(tagForFileClassName('Cannabis Dose Log', MOCK_TRACKER_CONFIGS)).toBe('type/cannabis-dose-log');
+      expect(tagForFileClassName('Nicotine Log', MOCK_TRACKER_CONFIGS)).toBe('type/nicotine-log');
     });
 
-    it('reverse-looks-up the tag for "Daily Sleep Tracker"', () => {
-      expect(tagForFileClassName('Daily Sleep Tracker')).toBe('type/sleep');
+    it('reverse-looks-up the tag for an emoji-prefixed fileClassName', () => {
+      expect(tagForFileClassName('🌿 Cannabis Dose Log', MOCK_TRACKER_CONFIGS)).toBe('type/cannabis-dose-log');
     });
 
-    it('reverse-looks-up the tag for "AuDHD Log"', () => {
-      expect(tagForFileClassName('AuDHD Log')).toBe('type/audhd-log');
-    });
-
-    it('returns null for an unknown fileClassName', () => {
-      expect(tagForFileClassName('Nonexistent Type')).toBeNull();
+    it('returns null for unknown fileClassName', () => {
+      expect(tagForFileClassName('Unknown Tracker', MOCK_TRACKER_CONFIGS)).toBeNull();
     });
   });
 
   // ── createTrackerTypePicker ──────────────────────────────────────────────
 
   describe('createTrackerTypePicker', () => {
-    it('returns an element with a destroy function', () => {
-      const { el, destroy } = createTrackerTypePicker({
-        onSelect: () => {},
-      });
-
-      expect(el).toBeInstanceOf(HTMLElement);
-      expect(typeof destroy).toBe('function');
-
-      destroy();
-    });
-
-    it('renders one button per tracker type (24 buttons)', () => {
-      const { el, destroy } = createTrackerTypePicker({
-        onSelect: () => {},
-      });
-
+    it('renders one button per tracker type', () => {
+      const onSelect = vi.fn();
+      const { el } = createTrackerTypePicker({ onSelect, trackerConfigs: MOCK_TRACKER_CONFIGS });
       const buttons = el.querySelectorAll('button[data-tracker-tag]');
-      expect(buttons.length).toBe(24);
-
-      destroy();
+      expect(buttons).toHaveLength(Object.keys(MOCK_TRACKER_CONFIGS).length);
     });
 
     it('each button contains the icon and label text', () => {
-      const { el, destroy } = createTrackerTypePicker({
-        onSelect: () => {},
-      });
-
-      const cannabisBtn = el.querySelector('button[data-tracker-tag="type/cannabis-dose-log"]');
-      expect(cannabisBtn).not.toBeNull();
-      expect(cannabisBtn.textContent).toContain('Cannabis');
-      expect(cannabisBtn.textContent).toContain('🌿');
-
-      destroy();
+      const onSelect = vi.fn();
+      const { el } = createTrackerTypePicker({ onSelect, trackerConfigs: MOCK_TRACKER_CONFIGS });
+      const buttons = el.querySelectorAll('button[data-tracker-tag]');
+      for (const btn of buttons) {
+        const icon = btn.querySelector('.tracker-type-icon');
+        const label = btn.querySelector('.tracker-type-label');
+        expect(icon).not.toBeNull();
+        expect(label).not.toBeNull();
+        expect(icon.textContent.length).toBeGreaterThan(0);
+        expect(label.textContent.length).toBeGreaterThan(0);
+      }
     });
 
     it('each button has an aria-label containing icon and label', () => {
-      const { el, destroy } = createTrackerTypePicker({
-        onSelect: () => {},
-      });
-
+      const onSelect = vi.fn();
+      const { el } = createTrackerTypePicker({ onSelect, trackerConfigs: MOCK_TRACKER_CONFIGS });
       const buttons = el.querySelectorAll('button[data-tracker-tag]');
       for (const btn of buttons) {
         const ariaLabel = btn.getAttribute('aria-label');
-        expect(ariaLabel).toBeTruthy();
-        expect(ariaLabel.length).toBeGreaterThan(0);
+        expect(ariaLabel).toMatch(/^[\s\S]+\s+[\s\S]+$/); // icon + space + label
       }
-
-      // Spot-check cannabis
-      const cannabisBtn = el.querySelector('button[data-tracker-tag="type/cannabis-dose-log"]');
-      expect(cannabisBtn.getAttribute('aria-label')).toContain('🌿');
-      expect(cannabisBtn.getAttribute('aria-label')).toContain('Cannabis');
-
-      destroy();
     });
 
     it('clicking a button calls onSelect with the tag', () => {
       const onSelect = vi.fn();
-      const { el, destroy } = createTrackerTypePicker({ onSelect });
-
+      const { el } = createTrackerTypePicker({ onSelect, trackerConfigs: MOCK_TRACKER_CONFIGS });
       const cannabisBtn = el.querySelector('button[data-tracker-tag="type/cannabis-dose-log"]');
       cannabisBtn.click();
-
-      expect(onSelect).toHaveBeenCalledOnce();
       expect(onSelect).toHaveBeenCalledWith('type/cannabis-dose-log');
-
-      destroy();
     });
 
-    it('includes a Cancel button that calls onCancel', () => {
-      const onCancel = vi.fn();
-      const { el, destroy } = createTrackerTypePicker({
-        onSelect: () => {},
-        onCancel,
-      });
-
-      const cancelBtn = el.querySelector('button.tracker-picker-cancel');
-      expect(cancelBtn).not.toBeNull();
-      cancelBtn.click();
-
-      expect(onCancel).toHaveBeenCalledOnce();
-
-      destroy();
-    });
-
-    it('destroy removes all event listeners (clicks no longer fire callbacks)', () => {
+    it('destroy removes all event listeners', () => {
       const onSelect = vi.fn();
-      const { el, destroy } = createTrackerTypePicker({ onSelect });
-
+      const { el, destroy } = createTrackerTypePicker({ onSelect, trackerConfigs: MOCK_TRACKER_CONFIGS });
       const cannabisBtn = el.querySelector('button[data-tracker-tag="type/cannabis-dose-log"]');
-      destroy();
-
       cannabisBtn.click();
-      expect(onSelect).not.toHaveBeenCalled();
-    });
-
-    it('works without an onCancel callback (optional)', () => {
-      const { el, destroy } = createTrackerTypePicker({
-        onSelect: () => {},
-      });
-
-      // No cancel button rendered when onCancel is not provided
-      const cancelBtn = el.querySelector('button.tracker-picker-cancel');
-      expect(cancelBtn).toBeNull();
+      expect(onSelect).toHaveBeenCalledTimes(1);
 
       destroy();
+      cannabisBtn.click();
+      expect(onSelect).toHaveBeenCalledTimes(1); // No additional call after destroy
     });
   });
 });

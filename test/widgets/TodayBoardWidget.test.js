@@ -217,12 +217,13 @@ describe("TodayBoardWidget", () => {
 
       await widget.render({}, container);
 
-      // Should show "Good morning" from PhaseChecklistWidget
-      expect(container.textContent).toContain("Good morning");
+      // PhaseChecklistWidget now always renders "Today's Routines" banner
+      expect(container.textContent).toContain("Today's Routines");
+      expect(container.textContent).toContain("Morning Routine");
       vi.useRealTimers();
     });
 
-    it("renders nothing from phase checklist when phase is day (i18n provided, no routine due)", async () => {
+    it("renders all routine sections even during day phase", async () => {
       const widget = new TodayBoardWidget({
         queries: createMockQueries(),
         dates: createMockDates(),
@@ -236,8 +237,9 @@ describe("TodayBoardWidget", () => {
 
       await widget.render({}, container);
 
-      // Should show "No routine items are due"
-      expect(container.textContent).toContain("No routine items are due");
+      // All routine sections render regardless of time of day
+      expect(container.textContent).toContain("Today's Routines");
+      expect(container.textContent).toContain("Wind-Down");
       vi.useRealTimers();
     });
 
@@ -255,8 +257,8 @@ describe("TodayBoardWidget", () => {
 
       await widget.render({}, container);
 
-      // Should show "Wind-Down" section
-      expect(container.textContent).toContain("Evening wind-down");
+      // PhaseChecklistWidget always shows all sections including Wind-Down
+      expect(container.textContent).toContain("Today's Routines");
       expect(container.textContent).toContain("Wind-Down");
       vi.useRealTimers();
     });

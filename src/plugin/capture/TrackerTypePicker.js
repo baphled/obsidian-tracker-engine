@@ -12,6 +12,7 @@
  */
 
 import { ConfigDefaults } from '../../atoms/ConfigDefaults.js';
+import { CANNABIS_TRACKER_FILE_CLASS } from '../../compat/TrackerDefinitions.js';
 
 /**
  * Casing overrides for segments that are acronyms or have irregular casing.
@@ -28,6 +29,7 @@ const CASING_OVERRIDES = {
  * @type {Object<string, string>}
  */
 const FILECLASS_NAME_OVERRIDES = {
+  'type/cannabis-dose-log': CANNABIS_TRACKER_FILE_CLASS,
   'type/prescription-order': 'Prescription Order Log',
   'type/state-check-log': 'State Check',
   'type/sleep': 'Daily Sleep Tracker',
@@ -143,9 +145,9 @@ function titleCaseSegment(segment) {
  * @returns {string} — the derived FileClass name
  */
 export function fileClassNameForTag(tag) {
-  const withoutPrefix = tag.startsWith('type/') ? tag.slice(5) : tag;
-  // Check explicit overrides first (handles vault naming mismatches)
-  if (FILECLASS_NAME_OVERRIDES[tag]) return FILECLASS_NAME_OVERRIDES[tag];
+  const cleanTag = tag.startsWith('#') ? tag.slice(1) : tag;
+  const withoutPrefix = cleanTag.startsWith('type/') ? cleanTag.slice(5) : cleanTag;
+  if (FILECLASS_NAME_OVERRIDES[cleanTag]) return FILECLASS_NAME_OVERRIDES[cleanTag];
   return withoutPrefix
     .split('-')
     .map(titleCaseSegment)

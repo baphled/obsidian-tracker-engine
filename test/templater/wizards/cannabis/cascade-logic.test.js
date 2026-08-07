@@ -28,14 +28,59 @@ function mockPrompter(value) {
  * @returns {Object}
  */
 function mockFileClassReader(fieldOptions = {}) {
-  const options = {};
-  for (const [key, val] of Object.entries(fieldOptions)) {
-    // Map field name to stored options
-    options[key] = val;
-  }
+  const defaults = {
+    product: ['SOMAÍ T10:C10', 'Blackberry CBG', 'Tangerine Boost', 'Apple Gelato', 'ABV (re-vape)', 'other'],
+    device: ['PAX Mini', 'S&B Craft+', 'S&B Crafty', 'S&B Volcano', 'sublingual'],
+    route: ['flower', 'oil'],
+    dose_intent: ['restorative', 'maintenance', 'acute', 'exploratory'],
+    session_role: ['standalone', 'fresh', 'top-up', 're-vape'],
+    pax_mode: ['Purple ~182°C', 'Green ~193°C', 'Yellow ~204°C', 'Red ~215°C'],
+    craft_temp: ['175°C', '195°C', '205°C', '220°C'],
+    crafty_temp: ['180°C — basic', '195°C — booster', '210°C — super-boost'],
+  };
+  const options = { ...defaults, ...fieldOptions };
   return {
     options: vi.fn((fc, field) => options[field] || []),
+    tracker: vi.fn(() => ({
+      cannabis: {
+        productRoute: {
+          'SOMAÍ T10:C10': 'oil',
+          'Blackberry CBG': 'flower',
+          'Tangerine Boost': 'flower',
+          'Apple Gelato': 'flower',
+          'ABV (re-vape)': 'flower',
+        },
+        productDevice: {
+          'SOMAÍ T10:C10': 'sublingual',
+          'Blackberry CBG': 'PAX Mini',
+          'Tangerine Boost': 'PAX Mini',
+          'ABV (re-vape)': 'S&B Craft+',
+        },
+        productSessionRole: {
+          'ABV (re-vape)': 're-vape',
+        },
+        deviceTemp: {
+          'PAX Mini': 'Green ~193°C',
+          'S&B Craft+': '175°C',
+          'S&B Crafty': '180°C — basic',
+        },
+        deviceTempOptions: {
+          'S&B Volcano': ['175°C', '180°C', '185°C', '190°C', '195°C', '200°C', '205°C', '210°C', '215°C', '220°C'],
+        },
+        autoPuckProducts: ['Blackberry CBG'],
+        puckDefaultG: {
+          'PAX Mini': 0.15,
+        },
+      },
+    })),
   };
+}
+
+function createCascade(deps = {}) {
+  return new CannabisCascade({
+    fileClassReader: mockFileClassReader(),
+    ...deps,
+  });
 }
 
 /**
@@ -58,7 +103,7 @@ describe('CannabisCascade — smart defaults (no deps)', () => {
   let cascade;
 
   beforeEach(() => {
-    cascade = new CannabisCascade();
+    cascade = new CannabisCascade({ fileClassReader: mockFileClassReader() });
   });
 
   describe('productRoute', () => {
@@ -220,14 +265,14 @@ describe('CannabisCascade — smart defaults (with trackerDerive)', () => {
 describe('CannabisCascade — pickProduct', () => {
   it('returns selected product from suggester', async () => {
     const suggester = mockSuggester('Blackberry CBG');
-    const cascade = new CannabisCascade();
+    const cascade = createCascade();
     expect(await cascade.pickProduct(suggester)).toBe('Blackberry CBG');
     expect(suggester).toHaveBeenCalledTimes(1);
   });
 
   it('returns blank string when suggester is cancelled', async () => {
     const suggester = mockSuggester(null);
-    const cascade = new CannabisCascade();
+    const cascade = createCascade();
     expect(await cascade.pickProduct(suggester)).toBe('');
   });
 });
@@ -235,14 +280,14 @@ describe('CannabisCascade — pickProduct', () => {
 describe('CannabisCascade — pickDevice', () => {
   it('returns selected device with smart default fronted', async () => {
     const suggester = mockSuggester('PAX Mini');
-    const cascade = new CannabisCascade();
+    const cascade = createCascade();
     const result = await cascade.pickDevice('Blackberry CBG', suggester);
     expect(result).toBe('PAX Mini');
   });
 
   it('passes withDefaultFirst items to suggester for Blackberry CBG', async () => {
     const suggester = mockSuggester('PAX Mini');
-    const cascade = new CannabisCascade();
+    const cascade = createCascade();
     await cascade.pickDevice('Blackberry CBG', suggester);
     const calledItems = suggester.mock.calls[0][0];
     expect(calledItems[0]).toBe('PAX Mini'); // fronted
@@ -250,7 +295,7 @@ describe('CannabisCascade — pickDevice', () => {
 
   it('returns blank when cancelled', async () => {
     const suggester = mockSuggester(null);
-    const cascade = new CannabisCascade();
+    const cascade = createCascade();
     expect(await cascade.pickDevice('Blackberry CBG', suggester)).toBe('');
   });
 });
@@ -258,14 +303,14 @@ describe('CannabisCascade — pickDevice', () => {
 describe('CannabisCascade — pickRoute', () => {
   it('returns route directly when derivable from product (no prompt)', async () => {
     const suggester = mockSuggester('should not be called');
-    const cascade = new CannabisCascade();
+    const cascade = createCascade();
     expect(await cascade.pickRoute('SOMAÍ T10:C10', suggester)).toBe('oil');
     expect(suggester).not.toHaveBeenCalled();
   });
 
   it('prompts when product has no route opinion', async () => {
     const suggester = mockSuggester('flower');
-    const cascade = new CannabisCascade();
+    const cascade = createCascade();
     expect(await cascade.pickRoute('other', suggester)).toBe('flower');
     expect(suggester).toHaveBeenCalledTimes(1);
   });
@@ -274,13 +319,13 @@ describe('CannabisCascade — pickRoute', () => {
 describe('CannabisCascade — pickAmount', () => {
   it('returns amount from prompter', async () => {
     const prompter = mockPrompter('0.25');
-    const cascade = new CannabisCascade();
+    const cascade = createCascade();
     expect(await cascade.pickAmount(prompter)).toBe('0.25');
   });
 
   it('returns blank when prompter is cancelled', async () => {
     const prompter = mockPrompter(null);
-    const cascade = new CannabisCascade();
+    const cascade = createCascade();
     expect(await cascade.pickAmount(prompter)).toBe('');
   });
 });
@@ -288,7 +333,7 @@ describe('CannabisCascade — pickAmount', () => {
 describe('CannabisCascade — pickTemp', () => {
   it('returns PAX mode from suggester with default fronted', async () => {
     const suggester = mockSuggester('Green ~193°C');
-    const cascade = new CannabisCascade();
+    const cascade = createCascade();
     const result = await cascade.pickTemp('PAX Mini', suggester);
     expect(result).toBe('Green ~193°C');
     const calledItems = suggester.mock.calls[0][0];
@@ -297,7 +342,7 @@ describe('CannabisCascade — pickTemp', () => {
 
   it('returns Craft+ temp from suggester with default fronted', async () => {
     const suggester = mockSuggester('175°C');
-    const cascade = new CannabisCascade();
+    const cascade = createCascade();
     const result = await cascade.pickTemp('S&B Craft+', suggester);
     expect(result).toBe('175°C');
     const calledItems = suggester.mock.calls[0][0];
@@ -306,25 +351,25 @@ describe('CannabisCascade — pickTemp', () => {
 
   it('returns Crafty temp from suggester with default fronted', async () => {
     const suggester = mockSuggester('180°C — basic');
-    const cascade = new CannabisCascade();
+    const cascade = createCascade();
     const result = await cascade.pickTemp('S&B Crafty', suggester);
     expect(result).toBe('180°C — basic');
     const calledItems = suggester.mock.calls[0][0];
     expect(calledItems[0]).toBe('180°C — basic');
   });
 
-  it('uses free-text prompter for Volcano', async () => {
-    const suggester = mockSuggester(null);
-    const prompter = mockPrompter('185');
-    const cascade = new CannabisCascade();
-    const result = await cascade.pickTemp('S&B Volcano', suggester, prompter);
-    expect(result).toBe('185');
-    expect(prompter).toHaveBeenCalledTimes(1);
+  it('uses metadata-backed suggester options for Volcano when defined', async () => {
+    const suggester = mockSuggester('190°C');
+    const cascade = createCascade();
+    const result = await cascade.pickTemp('S&B Volcano', suggester);
+    expect(result).toBe('190°C');
+    const calledItems = suggester.mock.calls[0][0];
+    expect(calledItems).toContain('190°C');
   });
 
   it('returns blank string for unknown device', async () => {
     const suggester = mockSuggester(null);
-    const cascade = new CannabisCascade();
+    const cascade = createCascade();
     expect(await cascade.pickTemp('unknown', suggester)).toBe('');
   });
 });
@@ -332,26 +377,26 @@ describe('CannabisCascade — pickTemp', () => {
 describe('CannabisCascade — pickDraws', () => {
   it('returns draws from prompter for flower route', async () => {
     const prompter = mockPrompter('5');
-    const cascade = new CannabisCascade();
+    const cascade = createCascade();
     expect(await cascade.pickDraws('flower', prompter)).toBe('5');
   });
 
   it('skips prompt for oil route and returns empty string', async () => {
     const prompter = mockPrompter('should not be called');
-    const cascade = new CannabisCascade();
+    const cascade = createCascade();
     expect(await cascade.pickDraws('oil', prompter)).toBe('');
     expect(prompter).not.toHaveBeenCalled();
   });
 
   it('returns blank when prompter is cancelled', async () => {
     const prompter = mockPrompter(null);
-    const cascade = new CannabisCascade();
+    const cascade = createCascade();
     expect(await cascade.pickDraws('flower', prompter)).toBe('');
   });
 
   it('returns blank for non-numeric input', async () => {
     const prompter = mockPrompter('abc');
-    const cascade = new CannabisCascade();
+    const cascade = createCascade();
     expect(await cascade.pickDraws('flower', prompter)).toBe('');
   });
 });
@@ -371,12 +416,23 @@ describe('CannabisCascade — option sourcing with FileClassReader', () => {
     expect(reader.options).toHaveBeenCalledWith('Cannabis Dose Log', 'product');
   });
 
-  it('falls back to defaults when FileClassReader returns empty', async () => {
+  it('uses FileClassReader route options when available', () => {
+    const reader = mockFileClassReader({
+      route: ['edible', 'flower', 'oil'],
+    });
+    const cascade = new CannabisCascade({ fileClassReader: reader });
+
+    expect(cascade.routes).toEqual(['edible', 'flower', 'oil']);
+    expect(reader.options).toHaveBeenCalledWith('Cannabis Dose Log', 'route');
+  });
+
+  it('passes an empty product list through when FileClassReader returns empty', async () => {
     const reader = mockFileClassReader({ product: [] });
     const suggester = mockSuggester('Blackberry CBG');
     const cascade = new CannabisCascade({ fileClassReader: reader });
     const result = await cascade.pickProduct(suggester);
     expect(result).toBe('Blackberry CBG');
+    expect(suggester.mock.calls[0][0]).toEqual([]);
   });
 });
 
@@ -384,13 +440,13 @@ describe('CannabisCascade — option sourcing with FileClassReader', () => {
 
 describe('CannabisCascade — pickDoseIntent', () => {
   it('W1: wizard includes a dose_intent step (pickDoseIntent method exists)', () => {
-    const cascade = new CannabisCascade();
+    const cascade = createCascade();
     expect(typeof cascade.pickDoseIntent).toBe('function');
   });
 
   it('W2: returns "restorative" when restorative is selected', async () => {
     const suggester = mockSuggester('restorative');
-    const cascade = new CannabisCascade();
+    const cascade = createCascade();
     const result = await cascade.pickDoseIntent(suggester);
     expect(result).toBe('restorative');
     expect(suggester).toHaveBeenCalledTimes(1);
@@ -398,14 +454,14 @@ describe('CannabisCascade — pickDoseIntent', () => {
 
   it('W3: returns "" when cancelled (backward-compat, nullable)', async () => {
     const suggester = mockSuggester(null);
-    const cascade = new CannabisCascade();
+    const cascade = createCascade();
     const result = await cascade.pickDoseIntent(suggester);
     expect(result).toBe('');
   });
 
   it('passes the four intent options with display labels to suggester', async () => {
     const suggester = mockSuggester('acute');
-    const cascade = new CannabisCascade();
+    const cascade = createCascade();
     await cascade.pickDoseIntent(suggester);
     const call = suggester.mock.calls[0];
     const items = call[0];
@@ -421,7 +477,7 @@ describe('CannabisCascade — pickDoseIntent', () => {
 
 describe('CannabisCascade — edge cases', () => {
   it('constructs with no deps (all defaults)', () => {
-    const cascade = new CannabisCascade();
+    const cascade = createCascade();
     expect(cascade).toBeDefined();
   });
 
@@ -455,7 +511,7 @@ describe('CannabisCascade — full cascade flow', () => {
       .mockResolvedValueOnce('0.25')                 // pickAmount
       .mockResolvedValueOnce('3');                    // pickDraws
 
-    const cascade = new CannabisCascade();
+    const cascade = createCascade();
 
     const product = await cascade.pickProduct(suggester);
     const device = await cascade.pickDevice(product, suggester);
@@ -486,7 +542,7 @@ describe('CannabisCascade — full cascade flow', () => {
     const prompter = vi.fn()
       .mockResolvedValueOnce('1.0');                  // pickAmount
 
-    const cascade = new CannabisCascade();
+    const cascade = createCascade();
 
     const product = await cascade.pickProduct(suggester);
     const device = await cascade.pickDevice(product, suggester);

@@ -17,7 +17,7 @@
  */
 
 import { TAGS } from "../constants/tags.js";
-import { THRESHOLDS } from "../constants/thresholds.js";
+import { PARAMS } from "../constants/params.js";
 
 export class ForecastWidget {
   /**
@@ -95,12 +95,12 @@ export class ForecastWidget {
     // ═══ 1. Sleep / energy trend (last 3d vs prior 4-11d) ═════════════════════
     try {
       const MIN_N = 3;
-      const DELTA_H = THRESHOLDS.TREND_DELTA_SLEEP;
-      const DELTA_ENERGY = THRESHOLDS.TREND_DELTA_ENERGY;
+      const DELTA_H = PARAMS.TREND_DELTA_SLEEP;
+      const DELTA_ENERGY = PARAMS.TREND_DELTA_ENERGY;
       const todayISO = td.todayISO();
       const recentStart = td.daysAgoISO(2);
       const recentEnd = todayISO;
-      const priorStart = td.daysAgoISO(THRESHOLDS.FORECAST_PRIOR_LOOKBACK_DAYS);
+      const priorStart = td.daysAgoISO(PARAMS.FORECAST_PRIOR_LOOKBACK_DAYS);
       const priorEnd = td.daysAgoISO(3);
 
       const sleepMap = tderive.dateMapNumber(dv, "type/sleep", "hours_slept", "first");
@@ -148,11 +148,11 @@ export class ForecastWidget {
     // ═══ 1b. Energy trend — State Check `energy` (last 3d vs prior 4-11d) ══════
     try {
       const MIN_DAYS = 3;
-      const DELTA_E = THRESHOLDS.TREND_DELTA_ENERGY;
+      const DELTA_E = PARAMS.TREND_DELTA_ENERGY;
       const todayISO = td.todayISO();
       const recentStart = td.daysAgoISO(2);
       const recentEnd = todayISO;
-      const priorStart = td.daysAgoISO(THRESHOLDS.FORECAST_PRIOR_LOOKBACK_DAYS);
+      const priorStart = td.daysAgoISO(PARAMS.FORECAST_PRIOR_LOOKBACK_DAYS);
       const priorEnd = td.daysAgoISO(3);
 
       // date → { logged:[nums], recon:[nums] } from State Check energy readings.
@@ -250,7 +250,7 @@ export class ForecastWidget {
     // ═══ 3. Stack-pattern drift (this week vs prior week) ═════════════════════
     try {
       const MIN_DOSES = 3;
-      const DRIFT_PP = THRESHOLDS.DRIFT_THRESHOLD_PCT;
+      const DRIFT_PP = PARAMS.DRIFT_THRESHOLD_PCT;
       const HALF_WINDOW_H = 2;
       const recentStart = td.daysAgoISO(6);
       const recentEnd = td.todayISO();

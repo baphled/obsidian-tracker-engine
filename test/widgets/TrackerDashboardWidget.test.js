@@ -1,8 +1,10 @@
 // @ts-check
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { TrackerDashboardWidget } from '../../src/widgets/TrackerDashboardWidget.js';
 import { TrackerDates } from '../../src/atoms/TrackerDates.js';
 import { createTestI18n } from '../helpers/i18n.js';
+
+/** @typedef {any} ChartWindow */
 
 function mockPage(dateISO, fileName) {
   return {
@@ -77,12 +79,20 @@ describe('TrackerDashboardWidget', () => {
   let trackerDates;
   /** @type {*} */
   let i18n;
+  /** @type {ChartWindow} */
+  let chartWindow;
 
   beforeEach(() => {
     widget = new TrackerDashboardWidget();
     container = document.createElement('div');
     trackerDates = new TrackerDates();
     i18n = createTestI18n();
+    chartWindow = /** @type {ChartWindow} */ (window);
+    chartWindow.renderChart = vi.fn();
+  });
+
+  afterEach(() => {
+    delete chartWindow.renderChart;
   });
 
   it('renders a tracker selector and dashboard for the first tracker', () => {
@@ -116,8 +126,16 @@ describe('TrackerDashboardWidget', () => {
     expect(container.textContent).toContain('Recent entries');
     expect(container.textContent).toContain('2026-06-07 Caffeine.md');
     expect(container.textContent).toContain('Caffeine per day');
-    expect(container.querySelectorAll('[style*="height: 100%"]').length).toBeGreaterThanOrEqual(6);
-    expect(container.textContent).toContain('200mg');
+    expect(container.querySelector('[style*="min-height: 200px"]')).not.toBeNull();
+
+    expect(chartWindow.renderChart).toHaveBeenCalledTimes(1);
+    const [chartConfig, chartContainer] = chartWindow.renderChart.mock.calls[0];
+    expect(chartContainer).toBeInstanceOf(HTMLElement);
+    expect(chartConfig.type).toBe('bar');
+    expect(chartConfig.data.labels).toEqual(['06-01', '06-02', '06-03', '06-04', '06-05', '06-06', '06-07']);
+    expect(chartConfig.data.datasets[0].data).toEqual([0, 175, 250, 100, 300, 150, 200]);
+    expect(chartConfig.data.datasets[0].backgroundColor).toBe('#8B4513');
+    expect(chartConfig.options.plugins.legend.display).toBe(false);
   });
 
   it('re-renders the dashboard when a new tracker is selected', () => {
@@ -170,9 +188,9 @@ describe('TrackerDashboardWidget', () => {
     });
 
     expect(container.textContent).toContain('Caffeine per day');
-    const allText = container.textContent;
-    const dashCount = (allText.match(/—/g) || []).length;
-    expect(dashCount).toBeGreaterThanOrEqual(2);
+    expect(container.querySelector('[style*="min-height: 200px"]')).not.toBeNull();
+    expect(chartWindow.renderChart).toHaveBeenCalledTimes(1);
+    expect(chartWindow.renderChart.mock.calls[0][0].data.datasets[0].data).toEqual([0, 0, 0, 0, 0, 0, 0]);
   });
 
   it('renders dual-bars chart for sleep tracker', () => {
@@ -192,6 +210,8 @@ describe('TrackerDashboardWidget', () => {
       i18n,
     });
 
+    chartWindow.renderChart.mockClear();
+
     const select = container.querySelector('select');
     expect(select).not.toBeNull();
     if (!select) throw new Error('Expected select element');
@@ -200,11 +220,19 @@ describe('TrackerDashboardWidget', () => {
     select.dispatchEvent(new Event('change', { bubbles: true }));
 
     expect(container.textContent).toContain('Sleep & rest');
-    expect(container.textContent).toContain('Hours');
-    expect(container.textContent).toContain('Rested');
-    expect(container.textContent).toContain('7.5h');
-    expect(container.textContent).toContain('8/10');
-    expect(container.querySelectorAll('[style*="height: 14px"]').length).toBeGreaterThanOrEqual(7);
+    expect(container.querySelector('[style*="min-height: 200px"]')).not.toBeNull();
+    expect(chartWindow.renderChart).toHaveBeenCalledTimes(1);
+
+    const [chartConfig, chartContainer] = chartWindow.renderChart.mock.calls[0];
+    expect(chartContainer).toBeInstanceOf(HTMLElement);
+    expect(chartConfig.type).toBe('bar');
+    expect(chartConfig.data.labels).toEqual(['06-01', '06-02', '06-03', '06-04', '06-05', '06-06', '06-07']);
+    expect(chartConfig.data.datasets[0].label).toBe('Hours');
+    expect(chartConfig.data.datasets[0].data).toEqual([0, 0, 0, 0, 8, 6.2, 7.5]);
+    expect(chartConfig.data.datasets[1].label).toBe('Rested');
+    expect(chartConfig.data.datasets[1].data).toEqual([0, 0, 0, 0, 9, 5, 8]);
+    expect(chartConfig.options.plugins.legend.display).toBe(true);
+    expect(chartConfig.options.plugins.legend.position).toBe('bottom');
   });
 
   it('renders heatmap chart for state check tracker', () => {
@@ -224,6 +252,8 @@ describe('TrackerDashboardWidget', () => {
       i18n,
     });
 
+    chartWindow.renderChart.mockClear();
+
     const select = container.querySelector('select');
     expect(select).not.toBeNull();
     if (!select) throw new Error('Expected select element');
@@ -232,7 +262,16 @@ describe('TrackerDashboardWidget', () => {
     select.dispatchEvent(new Event('change'));
 
     expect(container.textContent).toContain('Energy');
-    expect(container.querySelectorAll('[style*="width: 28px"]').length).toBe(7);
-    expect(container.querySelectorAll('[style*="border-radius: 6px"]').length).toBeGreaterThanOrEqual(7);
+    expect(container.querySelector('[style*="min-height: 200px"]')).not.toBeNull();
+    expect(chartWindow.renderChart).toHaveBeenCalledTimes(1);
+
+    const [chartConfig, chartContainer] = chartWindow.renderChart.mock.calls[0];
+    expect(chartContainer).toBeInstanceOf(HTMLElement);
+    expect(chartConfig.type).toBe('bar');
+    expect(chartConfig.data.labels).toEqual(['06-01', '06-02', '06-03', '06-04', '06-05', '06-06', '06-07']);
+    expect(chartConfig.data.datasets[0].data).toEqual([0, 0, 0, 0, 5, 2, 4]);
+    expect(chartConfig.data.datasets[0].backgroundColor).toHaveLength(7);
+    expect(new Set(chartConfig.data.datasets[0].backgroundColor).size).toBeGreaterThan(1);
+    expect(chartConfig.options.plugins.legend.display).toBe(false);
   });
 });

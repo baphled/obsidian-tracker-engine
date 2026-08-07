@@ -19,6 +19,7 @@ export class CannabisCapWidget {
    * @param {Object} opts
    * @param {Object} opts.dvAdapter — DataviewAdapter instance
    * @param {Object} opts.dates — TrackerDates instance (or mock with todayISO/pageDateISO)
+   * @param {Object} opts.doseLogReader — CannabisDoseLogReader seam
    * @param {Object} [opts.derive] — optional TrackerDerive instance (for projectMonthEnd)
    * @param {Object} [opts.settings] — optional SettingsStore (for cap overrides)
    */
@@ -28,6 +29,8 @@ export class CannabisCapWidget {
     this._dv = opts.dvAdapter;
     /** @type {Object} */
     this._dates = opts.dates;
+    /** @type {Object|null} */
+    this._doseLogReader = opts.doseLogReader || null;
     /** @type {Object|null} */
     this._derive = opts.derive || null;
     /** @type {Object|null} */
@@ -61,35 +64,24 @@ export class CannabisCapWidget {
    *   "home-line" renders the single-line summary used by the Home check-in
    *   (Home.md section 3): "🌿 Cannabis: X/cap ml · Y/cap g · last dose: …".
    */
-  async render(container, mode) {
+  async render(container, mode, opts = {}) {
     mode = mode || "compact";
     this._hydrateFromRenderContext(mode);
+    this._hydrateFromRenderContext(opts);
     this._applySettings();
 
-    if (!this._canQueryPages()) {
+    if (!this._doseLogReader) {
       this._renderUnavailable(container);
       return;
     }
 
     const today = this._dates.todayISO();
-    const monthPrefix = today.slice(0, 7);
-
-    // Query cannabis dose log entries for this month.
-    const allPages = this._dv.pages("#type/cannabis-dose-log");
-    const pages = allPages.filter((p) => {
-      const d = this._dates.pageDateISO(p);
-      return d && d.startsWith(monthPrefix);
-    });
-
-    let oilMl = 0;
-    let flowerG = 0;
-    for (const p of pages) {
-      if (p.route === "oil" && typeof p.amount_ml === "number") oilMl += p.amount_ml;
-      // Use TrackerDerive.cannabisCapContribution if available
-      flowerG += this._derive && typeof this._derive.cannabisCapContribution === "function"
-        ? this._derive.cannabisCapContribution(p)
-        : (p.route !== "oil" && typeof p.amount_g === "number" ? p.amount_g : 0);
-    }
+    const cycleEndDay = this._resolveAllowanceCycleEndDay();
+    const allPages = this._doseLogReader.pages(Array.isArray(opts.pages) ? opts.pages : this._dv);
+    const pages = this._doseLogReader.allowancePages(allPages, today, cycleEndDay);
+    const totals = this._doseLogReader.totals(pages, this._derive);
+    const oilMl = totals.oilMl;
+    const flowerG = totals.flowerG;
 
     const oilCap = this.CANNABIS_MONTHLY_CAP_OIL_ML;
     const flowerCap = this.CANNABIS_MONTHLY_CAP_FLOWER_G;
@@ -97,16 +89,13 @@ export class CannabisCapWidget {
     const flowerPct = flowerCap > 0 ? (flowerG / flowerCap) * 100 : 0;
 
     if (mode === "home-line") {
-      // Home.md section 3 one-liner: month-to-date sums vs caps + last dose.
+      // Home.md section 3 one-liner: allowance-period sums vs caps + last dose.
       // lastDose is derived from ALL dose pages (not just this month's), so a
       // dose earlier in the month still reads as "today"/"yesterday"/"Nd ago".
-      const lastDoseInfo = this._dates.lastDayInfo
-        ? this._dates.lastDayInfo(allPages) : { days: null };
-      const lastLabel = this._dates.lastLabel
-        ? this._dates.lastLabel(lastDoseInfo) : "—";
+      const lastDoseLabel = this._doseLogReader.lastDoseLabel(allPages);
       const card = document.createElement("div");
       card.style.cssText = "margin: 8px 0; padding: 10px 14px; border-radius: 6px; background: var(--background-secondary); border-left: 3px solid #5a8a3e;";
-      card.textContent = `🌿 Cannabis: ${oilMl.toFixed(1)}/${oilCap}ml · ${flowerG.toFixed(1)}/${flowerCap}g · last dose: ${lastLabel}`;
+      card.textContent = `🌿 Cannabis: ${oilMl.toFixed(1)}/${oilCap}ml · ${flowerG.toFixed(1)}/${flowerCap}g · last dose: ${lastDoseLabel}`;
       container.appendChild(card);
       return;
     }
@@ -119,8 +108,8 @@ export class CannabisCapWidget {
       const pre = document.createElement("pre");
       pre.style.cssText = "margin: 0 0 8px 0; padding: 8px 10px; background: var(--background-primary); border-radius: 4px; font-family: var(--font-monospace, monospace); font-size: 0.9em; white-space: pre; overflow-x: auto;";
       pre.textContent =
-        `📅 Oil:      ${this._progressBar(oilMl, oilCap)}  ${oilMl.toFixed(1)}/${oilCap} ml · £${oilCost.toFixed(2)}/£${oilCapCost.toFixed(2)} this month\n`
-        + `📅 Flower:   ${this._progressBar(flowerG, flowerCap)}  ${flowerG.toFixed(1)}/${flowerCap} g · £${flowerCost.toFixed(2)}/£${flowerCapCost.toFixed(2)} this month`;
+        `📅 Oil:      ${this._progressBar(oilMl, oilCap)}  ${oilMl.toFixed(1)}/${oilCap} ml · £${oilCost.toFixed(2)}/£${oilCapCost.toFixed(2)} this allowance period\n`
+        + `📅 Flower:   ${this._progressBar(flowerG, flowerCap)}  ${flowerG.toFixed(1)}/${flowerCap} g · £${flowerCost.toFixed(2)}/£${flowerCapCost.toFixed(2)} this allowance period`;
       container.appendChild(pre);
       return;
     }
@@ -128,15 +117,15 @@ export class CannabisCapWidget {
     // "detailed" mode
     const flowerRed = flowerPct > 90;
     const oilRed = oilPct > 90;
-    const flowerLine = `**Flower this month**: ${flowerG.toFixed(2)} g / ${flowerCap} g (${flowerPct.toFixed(0)}%)`;
-    const oilLine = `**Oil this month**: ${oilMl.toFixed(1)} ml / ${oilCap} ml (${oilPct.toFixed(0)}%)`;
+    const flowerLine = `**Flower this allowance period**: ${flowerG.toFixed(2)} g / ${flowerCap} g (${flowerPct.toFixed(0)}%)`;
+    const oilLine = `**Oil this allowance period**: ${oilMl.toFixed(1)} ml / ${oilCap} ml (${oilPct.toFixed(0)}%)`;
     const projLine = (used, cap, unit) => {
       const proj = this._derive && typeof this._derive.projectMonthEnd === "function"
         ? this._derive.projectMonthEnd(used, today)
         : null;
       if (!proj) return null;
       const overFlag = proj.projected > cap ? " 🔴" : "";
-      return `_↗ At this pace ~${proj.projected.toFixed(proj.projected < 10 ? 2 : 1)} ${unit} by month-end (cap ${cap})._${overFlag}`;
+      return `_↗ At this pace ~${proj.projected.toFixed(proj.projected < 10 ? 2 : 1)} ${unit} by allowance end (cap ${cap})._${overFlag}`;
     };
     const flowerProj = projLine(flowerG, flowerCap, "g");
     const oilProj = projLine(oilMl, oilCap, "ml");
@@ -179,13 +168,17 @@ export class CannabisCapWidget {
     if (!this._settings && mode.settingsStore) this._settings = mode.settingsStore;
   }
 
-  /** @returns {boolean} */
-  _canQueryPages() {
-    return Boolean(
-      this._dv && typeof this._dv.pages === "function"
-      && this._dates && typeof this._dates.todayISO === "function"
-      && typeof this._dates.pageDateISO === "function",
-    );
+  /**
+   * Resolve the allowance-cycle end day from settings.
+   * @returns {number}
+   */
+  _resolveAllowanceCycleEndDay() {
+    if (!this._settings || this._settings.initialized !== true || typeof this._settings.get !== "function") {
+      return 23;
+    }
+
+    const value = this._settings.get("cannabis_allowance_cycle_end_day");
+    return typeof value === "number" && Number.isFinite(value) ? value : 23;
   }
 
   /** @param {HTMLElement} container */

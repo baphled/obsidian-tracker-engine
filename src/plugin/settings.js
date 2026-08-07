@@ -86,7 +86,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
       label: "Prescription Order",
       icon: "📦",
       folder: "1. Projects/Personal Development/Trackers/Health/Prescriptions",
-      required: ["product", "amount", "unit", "order_date"],
+      required: ["product", "amount", "unit", "order_date", "status"],
       active: true,
       template: "",
       group: "health-vitals",

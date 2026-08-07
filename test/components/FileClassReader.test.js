@@ -59,6 +59,25 @@ describe('FileClassReader', () => {
     expect(opts).toEqual(['B Option', 'A Option']);
   });
 
+  it('returns metadata-backed cannabis product options including Lemon Diesel', () => {
+    fs._addFile('Class/Cannabis Dose Log.md', fileClassFrontmatter([
+      {
+        name: 'product',
+        type: 'Select',
+        options: {
+          valuesList: {
+            '0': 'SOMAÍ T10:C10',
+            '1': 'Lemon Diesel',
+            '2': 'Blackberry CBG',
+          },
+        },
+      },
+    ]));
+
+    const opts = reader.options('Cannabis Dose Log', 'product');
+    expect(opts).toEqual(['SOMAÍ T10:C10', 'Lemon Diesel', 'Blackberry CBG']);
+  });
+
   it('returns empty array for non-Select fields', () => {
     fs._addFile('Class/Tracker Log.md', fileClassFrontmatter([
       { name: 'amount', type: 'Number' },

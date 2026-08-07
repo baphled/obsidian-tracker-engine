@@ -120,6 +120,11 @@ describe('settings', () => {
         expect(cfg.active).toBe(true);
       });
 
+      it('prescription-order requires lifecycle status', () => {
+        const cfg = DEFAULT_SETTINGS.trackerConfigs['type/prescription-order'];
+        expect(cfg.required).toContain('status');
+      });
+
       it('nicotine-log has required amount', () => {
         const cfg = DEFAULT_SETTINGS.trackerConfigs['type/nicotine-log'];
         expect(cfg.required).toContain('amount');

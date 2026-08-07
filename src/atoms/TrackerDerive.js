@@ -45,52 +45,25 @@
  * matching TrackerDates.pageDateISO (see dates.js for the timezone note).
  */
 
-import { THRESHOLDS } from "../constants/thresholds.js";
+import { PARAMS } from "../constants/params.js";
 import { TIMEOUTS } from "../constants/timeouts.js";
 import { TrackerDates } from "./TrackerDates.js";
+import { CannabisDerive, normalizeSessionRole, normalizeDoseIntent, isLoadBearingIntent } from "./CannabisDerive.js";
 const _td = new TrackerDates();
 
-/**
- * Normalise a raw session_role value to a canonical lowercase string.
- * Returns "" for null/undefined/unrecognised values (pre-migration compat).
- * @param {unknown} raw
- * @returns {"fresh"|"standalone"|"top-up"|"re-vape"|""}
- */
-export function normalizeSessionRole(raw) {
-  if (typeof raw !== "string") return "";
-  const lower = raw.toLowerCase().trim();
-  if (["fresh", "standalone", "top-up", "re-vape"].includes(lower)) return lower;
-  return "";
-}
-
-/**
- * Normalise a raw dose_intent value to a canonical lowercase string.
- * Returns "" for null/undefined/unrecognised values (pre-migration compat).
- * @param {unknown} raw
- * @returns {"restorative"|"maintenance"|"acute"|"exploratory"|""}
- */
-export function normalizeDoseIntent(raw) {
-  if (typeof raw !== "string") return "";
-  const lower = raw.toLowerCase().trim();
-  if (["restorative", "maintenance", "acute", "exploratory"].includes(lower)) return lower;
-  return "";
-}
-
-/**
- * Returns true if the dose intent contributes to the load signal.
- * Maintenance and restorative doses are diagnostic — they do not add load.
- * Unknown/pre-migration intents are treated conservatively as load-bearing
- * so the system never silently under-reads a legacy entry's grams.
- * @param {string} intent — canonical value from normalizeDoseIntent()
- * @returns {boolean}
- */
-export function isLoadBearingIntent(intent) {
-  return intent !== "maintenance" && intent !== "restorative";
-}
+export { normalizeSessionRole, normalizeDoseIntent, isLoadBearingIntent } from "./CannabisDerive.js";
 
 export class TrackerDerive {
-  constructor() {
+  constructor(opts = {}) {
     // No obsidian imports needed; pure aggregation over the dv argument.
+    /** @type {WeakMap<Object, Map<string, {pages: Array, timestamp: number}>>} */
+    this._pageCacheByDV = new WeakMap();
+    /** @type {Object|null} */
+    this._fileClassReader = opts.fileClassReader || null;
+    this._cannabisDerive = opts.cannabisDerive || new CannabisDerive({
+      fileClassReader: this._fileClassReader,
+      pageDateISO: (page) => this._pageDateISO(page),
+    });
   }
 
   // ---------------------------------------------------------------------------
@@ -140,9 +113,22 @@ export class TrackerDerive {
   _pagesByTag(dv, sourceTag) {
     if (!dv || !sourceTag) return [];
     const tag = String(sourceTag).startsWith("#") ? String(sourceTag) : `#${sourceTag}`;
+    // Per-dv TTL cache — dv.pages() is expensive (scans metadata cache for ALL notes).
+    let cache = this._pageCacheByDV.get(dv);
+    if (!cache) {
+      cache = new Map();
+      this._pageCacheByDV.set(dv, cache);
+    }
+    const now = Date.now();
+    const cached = cache.get(tag);
+    if (cached && (now - cached.timestamp) < 300000) {
+      return cached.pages;
+    }
     try {
       const r = dv.pages(tag);
-      return r ? Array.from(r) : [];
+      const pages = r ? Array.from(r) : [];
+      cache.set(tag, { pages, timestamp: now });
+      return pages;
     } catch (err) {
       console.warn("[tracker-derive] _pagesByTag failed for", tag, err);
       return [];
@@ -411,8 +397,8 @@ export class TrackerDerive {
    *
    * @returns {Object<string, number>} volume label → ml.
    */
-  hydrationVolumeMlMap() {
-    return THRESHOLDS.HYDRATION_VOLUMES;
+  hydrationVolumeMlMap(volMapOverride) {
+    return volMapOverride ?? PARAMS.HYDRATION_VOLUMES;
   }
 
   /**
@@ -1236,84 +1222,26 @@ export class TrackerDerive {
    * @returns {number} Flower grams this entry adds to the monthly cap total.
    */
   cannabisCapContribution(page) {
-    if (!page) return 0;
-    // Old-sum guards: only flower entries with a numeric amount_g ever counted.
-    if (page.route !== "flower") return 0;
-    if (typeof page.amount_g !== "number" || !Number.isFinite(page.amount_g)) return 0;
-
-    const roleRaw = page.session_role;
-    const role = (typeof roleRaw === "string" ? roleRaw.trim().toLowerCase() : "");
-
-    // No (or unrecognised) role → behave EXACTLY as the pre-migration inline sum:
-    // count amount_g as-is (this is every current pre-migration entry, incl. the
-    // literal 0s). Only recognised continuation roles override amount_g to 0.
-    //   - re-vape: reused spent ABV, no new flower entered the chamber.
-    //   - top-up:  the fresh entry for this session already recorded the gram
-    //              load; counting the top-up would double-count. Enforced in
-    //              code (not just by the amount_g:0 convention) for robustness.
-    if (role === "re-vape" || role === "top-up") return 0;
-
-    // fresh / standalone / unset / unknown → amount_g as-is.
-    return page.amount_g;
+    return this._cannabisDerive.cannabisCapContribution(page);
   }
-
-  // ---------------------------------------------------------------------------
-  // Prescription inventory — ordered vs consumed → remaining + re-order flag
-  // ---------------------------------------------------------------------------
-  //
-  // The SUPPLY side is the 📦 Prescription Order Log (#type/prescription-order):
-  // each entry is one order of one product, with `amount` + `unit` (g | ml). The
-  // CONSUMPTION side is the cannabis dose log (#type/cannabis-dose-log): flower g
-  // via cannabisCapContribution (re-vape already → 0, so reused ABV never double-
-  // counts), oil ml via amount_ml on oil-route entries. The two JOIN on `product`
-  // — values are kept byte-identical across both logs (esp. "SOMAÍ T10:C10" with
-  // the colon), so a Map keyed on the product string lines them up.
-  //
-  // Each method queries its source tag ONCE (via _pagesByTag → TTL-cached
-  // safePagesByTag) and reduces in a single pass. Mobile-safe: dv only.
 
   // Re-order thresholds (single source of truth). A product is flagged when
   // remaining ≤ floor OR days-of-cover < FLOOR_DAYS_COVER.
-  get INVENTORY_FLOOR_FLOWER_G() { return THRESHOLDS.INVENTORY_FLOOR_FLOWER_G; }
-  get INVENTORY_FLOOR_OIL_ML() { return THRESHOLDS.INVENTORY_FLOOR_OIL_ML; }
-  get INVENTORY_DAYS_COVER_MIN() { return THRESHOLDS.INVENTORY_DAYS_COVER_MIN; }
-  get INVENTORY_BURN_WINDOW_DAYS() { return THRESHOLDS.INVENTORY_BURN_WINDOW_DAYS; }
+  get INVENTORY_FLOOR_FLOWER_G() { return PARAMS.INVENTORY_FLOOR_FLOWER_G; }
+  get INVENTORY_FLOOR_OIL_ML() { return PARAMS.INVENTORY_FLOOR_OIL_ML; }
+  get INVENTORY_DAYS_COVER_MIN() { return PARAMS.INVENTORY_DAYS_COVER_MIN; }
+  get INVENTORY_BURN_WINDOW_DAYS() { return PARAMS.INVENTORY_BURN_WINDOW_DAYS; }
   /** Typical gap between logged remaining & physical jar weight (g). */
-  get INVENTORY_PHYSICAL_VARIANCE_G() { return THRESHOLDS.INVENTORY_PHYSICAL_VARIANCE_G; }
+  get INVENTORY_PHYSICAL_VARIANCE_G() { return PARAMS.INVENTORY_PHYSICAL_VARIANCE_G; }
 
   /**
-   * The MAINTAINED prescription — the explicit list of products the user has been
-   * prescribed, kept by hand (NOT auto-derived from order records). This is the
-   * single source of truth for WHICH products the inventory dashboard shows: every
-   * prescribed product appears, including ones not yet ordered (e.g. Apple Gelato,
-   * `deferred`), so a prescribed-but-unstocked product stays VISIBLE rather than
-   * silently dropping out of the board the way an order-derived set would.
-   *
-   * "we keep the prescription, not automatic" — the order log remains the SUPPLY
-   * record (ordered/consumed/remaining still derive from it), but the SET of rows
-   * is driven by this maintained list. To add/retire a prescribed product, edit
-   * THIS array (one line) — nothing else.
-   *
-   * Each entry:
-   *   - product : EXACT dose-log / order valuesList spelling (the JOIN KEY — esp.
-   *               "SOMAÍ T10:C10" with the colon). A near-miss silently fails to
-   *               join to orders/consumption, so do NOT paraphrase.
-   *   - type    : "flower" | "oil" — which unit/floor the product is measured in.
-   *   - status  : "active" | "deferred" — `deferred` = prescribed but not currently
-   *               being ordered (informational; still listed).
-   *
-   * Pure / static: no dv, no I/O — mobile-safe.
+   * The maintained prescription list from cannabis tracker metadata.
    *
    * @returns {Array<{product:string, type:("flower"|"oil"),
    *   status:("active"|"deferred")}>}
    */
   get CANNABIS_PRESCRIPTION() {
-    return [
-      { product: "Blackberry CBG",  type: "flower", status: "active" },
-      { product: "Tangerine Boost", type: "flower", status: "active" },
-      { product: "SOMAÍ T10:C10",   type: "oil",    status: "active" },
-      { product: "Apple Gelato",    type: "flower", status: "active" },
-    ];
+    return this._cannabisDerive.CANNABIS_PRESCRIPTION;
   }
 
   /**
@@ -1325,21 +1253,7 @@ export class TrackerDerive {
    * @returns {Map<string, {g:number, ml:number}>} product → ordered totals.
    */
   cannabisOrderedByProduct(dv) {
-    const out = new Map();
-    for (const p of this._pagesByTag(dv, "type/prescription-order")) {
-      const product = (p && p.product !== null && p.product !== undefined)
-        ? String(p.product).trim() : "";
-      if (!product) continue;
-      const amount = this._asFiniteNumber(p.amount);
-      if (amount === null) continue;
-      const unit = (p.unit !== null && p.unit !== undefined) ? String(p.unit).trim().toLowerCase() : "";
-      if (!out.has(product)) out.set(product, { g: 0, ml: 0 });
-      const rec = out.get(product);
-      if (unit === "ml") rec.ml += amount;
-      else if (unit === "g") rec.g += amount;
-      // Unknown unit → ignored (kept out of both totals rather than guessed).
-    }
-    return out;
+    return this._cannabisDerive.cannabisOrderedByProduct(dv);
   }
 
   /**
@@ -1353,22 +1267,7 @@ export class TrackerDerive {
    * @returns {Map<string, {g:number, ml:number}>} product → consumed totals.
    */
   cannabisConsumedByProduct(dv) {
-    const out = new Map();
-    for (const p of this._pagesByTag(dv, "type/cannabis-dose-log")) {
-      const product = (p && p.product !== null && p.product !== undefined)
-        ? String(p.product).trim() : "";
-      if (!product) continue;
-      if (!out.has(product)) out.set(product, { g: 0, ml: 0 });
-      const rec = out.get(product);
-      // Flower grams drawn from stock — re-vape already → 0 via the shared helper.
-      rec.g += this.cannabisCapContribution(p);
-      // Oil ml — only oil-route entries with a numeric amount_ml.
-      if (p.route === "oil") {
-        const ml = this._asFiniteNumber(p.amount_ml);
-        if (ml !== null) rec.ml += ml;
-      }
-    }
-    return out;
+    return this._cannabisDerive.cannabisConsumedByProduct(dv);
   }
 
   /**
@@ -1385,36 +1284,7 @@ export class TrackerDerive {
    * @returns {Map<string, {gPerDay:number, mlPerDay:number}>} product → daily burn.
    */
   cannabisDailyBurnByProduct(dv, todayISO, windowDays) {
-    const days = Number.isFinite(windowDays) && windowDays > 0
-      ? windowDays : this.INVENTORY_BURN_WINDOW_DAYS;
-    const out = new Map();
-    const endMs = Date.parse(String(todayISO) + "T00:00:00");
-    if (!Number.isFinite(endMs)) return out;
-    // Window start = (days - 1) days before today, inclusive of today → `days` days.
-    const startMs = endMs - (days - 1) * TIMEOUTS.ONE_DAY_MS;
-
-    for (const p of this._pagesByTag(dv, "type/cannabis-dose-log")) {
-      const d = this._pageDateISO(p);
-      if (!d) continue;
-      const ms = Date.parse(d + "T00:00:00");
-      if (!Number.isFinite(ms) || ms < startMs || ms > endMs) continue;
-      const product = (p && p.product !== null && p.product !== undefined)
-        ? String(p.product).trim() : "";
-      if (!product) continue;
-      if (!out.has(product)) out.set(product, { gPerDay: 0, mlPerDay: 0 });
-      const rec = out.get(product);
-      rec.gPerDay += this.cannabisCapContribution(p);
-      if (p.route === "oil") {
-        const ml = this._asFiniteNumber(p.amount_ml);
-        if (ml !== null) rec.mlPerDay += ml;
-      }
-    }
-    // Convert windowed totals → per-day averages.
-    for (const rec of out.values()) {
-      rec.gPerDay = rec.gPerDay / days;
-      rec.mlPerDay = rec.mlPerDay / days;
-    }
-    return out;
+    return this._cannabisDerive.cannabisDailyBurnByProduct(dv, todayISO, windowDays);
   }
 
   /**
@@ -1455,55 +1325,7 @@ export class TrackerDerive {
    *   keyed + ordered by the maintained prescription.
    */
   cannabisRemainingByProduct(dv, todayISO) {
-    const ordered = this.cannabisOrderedByProduct(dv);
-    const consumed = this.cannabisConsumedByProduct(dv);
-    const burn = this.cannabisDailyBurnByProduct(dv, todayISO);
-
-    const out = new Map();
-    for (const rx of this.CANNABIS_PRESCRIPTION) {
-      const product = rx.product;
-      const o = ordered.get(product) || { g: 0, ml: 0 };
-      const c = consumed.get(product) || { g: 0, ml: 0 };
-      const b = burn.get(product) || { gPerDay: 0, mlPerDay: 0 };
-
-      const remainingG = o.g - c.g;
-      const remainingMl = o.ml - c.ml;
-
-      // The prescription's `type` is authoritative for unit + floor — it works
-      // even with zero orders (unlike inferring the unit from order records).
-      const isOil = rx.type === "oil";
-      const unit = isOil ? "ml" : "g";
-      const remaining = isOil ? remainingMl : remainingG;
-      const dailyBurn = isOil ? b.mlPerDay : b.gPerDay;
-      const floor = isOil ? this.INVENTORY_FLOOR_OIL_ML : this.INVENTORY_FLOOR_FLOWER_G;
-
-      // Has this product actually been ordered? (Drives the dashboard label and
-      // gates the re-order flag — a never-ordered product never nags.)
-      const hasOrders = (o.g > 0 || o.ml > 0);
-
-      // Days of cover — guard divide-by-zero: no burn → Infinity (never flagged
-      // on cover, only the floor can flag). Negative/zero remaining → 0 days.
-      let daysCover;
-      if (!(dailyBurn > 0)) daysCover = Infinity;
-      else if (remaining <= 0) daysCover = 0;
-      else daysCover = remaining / dailyBurn;
-
-      // Only flag ACTIVE, STOCKED products: a deferred / never-ordered product
-      // sits at remaining 0 by definition and must not trigger a re-order nag.
-      const reorder = rx.status === "active" && hasOrders &&
-        (remaining <= floor || daysCover < this.INVENTORY_DAYS_COVER_MIN);
-
-      out.set(product, {
-        unit,
-        status: rx.status,
-        ordered: hasOrders,
-        orderedG: o.g, consumedG: c.g, remainingG,
-        orderedMl: o.ml, consumedMl: c.ml, remainingMl,
-        remaining, floor, dailyBurn, daysCover, reorder,
-        physicalVarianceG: this.INVENTORY_PHYSICAL_VARIANCE_G,
-      });
-    }
-    return out;
+    return this._cannabisDerive.cannabisRemainingByProduct(dv, todayISO);
   }
 
   /**
@@ -1518,118 +1340,58 @@ export class TrackerDerive {
    * @returns {string[]} ordered product names (sorted for stable display).
    */
   cannabisAvailableProducts(dv) {
-    const ordered = this.cannabisOrderedByProduct(dv);
-    const products = [];
-    for (const [product, rec] of ordered.entries()) {
-      if ((rec.g > 0 || rec.ml > 0)) products.push(product);
-    }
-    return products.sort();
+    return this._cannabisDerive.cannabisAvailableProducts(dv);
   }
 
   // ---------------------------------------------------------------------------
   // Cannabis dose-entry smart defaults (single source of truth)
   // ---------------------------------------------------------------------------
   //
-  // ONE place that maps a chosen product → its habitual route / device / session
-  // role, and a device → its habitual temperature pre-select. BOTH capture
-  // surfaces consume these so the creation wizard and the post-creation editor
-  // (scripts/cannabis-dose-log/view.js) can never drift. Every returned string
-  // is the EXACT FileClass valuesList
-  // option (Class/Cannabis Dose Log.md) — a near-miss would silently fail to
-  // match the suggester / Select field, so do NOT paraphrase these.
-  //
-  // These are DEFAULTS (pre-selects), never locks — every consumer leaves the
-  // user free to override. `null` means "no opinion, ask the user".
-  //
   // Pure / static: no dv, no obsidian, no I/O — mobile-safe and callable from a
   // Templater context that has already `await cJS()`-ed TrackerDerive.
 
   /**
-   * The habitual ROUTE for a product, or null when the product doesn't resolve
-   * one (so the wizard falls through to asking). SOMAÍ → oil; the flowers and
-   * ABV re-vape → flower.
+   * The habitual ROUTE for a product, or null when the metadata does not resolve
+   * one (so the wizard falls through to asking).
    *
    * @param {string} product - Exact product valuesList option.
    * @returns {("oil"|"flower"|null)} Route, or null to ask.
    */
   cannabisProductRoute(product) {
-    const map = {
-      "SOMAÍ T10:C10": "oil",
-      "Blackberry CBG": "flower",
-      "Tangerine Boost": "flower",
-      "Apple Gelato": "flower",
-      "ABV (re-vape)": "flower",
-    };
-    const key = (product === null || product === undefined) ? "" : String(product).trim();
-    return Object.prototype.hasOwnProperty.call(map, key) ? map[key] : null;
+    return this._cannabisDerive.cannabisProductRoute(product);
   }
 
   /**
    * The habitual DEVICE pre-select for a product (exact device valuesList
-   * option), or null to ask. SOMAÍ → sublingual; the PAX flowers → PAX Mini;
-   * ABV re-vape → S&B Craft+. Apple Gelato is intentionally absent (no entries
-   * yet — leave the device to the user).
+   * option), or null to ask.
    *
    * @param {string} product - Exact product valuesList option.
    * @returns {(string|null)} Exact device option, or null to ask.
    */
   cannabisProductDefaultDevice(product) {
-    const map = {
-      "SOMAÍ T10:C10": "sublingual",
-      "Blackberry CBG": "PAX Mini",
-      "Tangerine Boost": "PAX Mini",
-      "ABV (re-vape)": "S&B Craft+",
-    };
-    const key = (product === null || product === undefined) ? "" : String(product).trim();
-    return Object.prototype.hasOwnProperty.call(map, key) ? map[key] : null;
+    return this._cannabisDerive.cannabisProductDefaultDevice(product);
   }
 
   /**
-   * The `session_role` a product forces, or null. Only "ABV (re-vape)" forces a
-   * role — `re-vape` — so its cap contribution is 0g (consistent with
-   * cannabisCapContribution). All other products leave session_role to the
-   * wizard default (`standalone`) / the user.
+   * The `session_role` a product forces, or null.
    *
    * @param {string} product - Exact product valuesList option.
    * @returns {("re-vape"|null)} Forced session role, or null.
    */
   cannabisProductSessionRole(product) {
-    const key = (product === null || product === undefined) ? "" : String(product).trim();
-    return key === "ABV (re-vape)" ? "re-vape" : null;
+    return this._cannabisDerive.cannabisProductSessionRole(product);
   }
 
   /**
-   * The habitual TEMPERATURE pre-select for a device, or null when the device has
-   * no habit default (Volcano = ask; sublingual = no temp). This encodes a DEVICE
-   * habit only (no product nuance):
-   *   - PAX Mini   → "Green ~193°C"  (a `pax_mode` Select OPTION STRING)
-   *   - S&B Craft+ → "175°C"         (a `craft_temp` Select OPTION STRING)
-   *   - S&B Crafty → "180°C — basic" (a `crafty_temp` Select OPTION STRING)
-   *   - everything else             → null (ask / not applicable)
-   *
-   * RETURN SHAPE — every device default is now an exact Select `valuesList` option
-   * STRING (Class/Cannabis Dose Log.md), including the Crafty: on factory defaults
-   * the Crafty exposes 3 fixed levels (Basic/Booster/Super-Boost), so `crafty_temp`
-   * is a Select like the Craft+ (no longer a free Number). Both consumers front the
-   * returned string in a suggester / write it into the matching Select field:
-   *   - creation wizard: string → fronted in a suggester via withDefaultFirst
-   *     (PAX / Craft+ / Crafty all the same idiom now).
-   *   - scripts/cannabis-dose-log/view.js: written straight into the matching
-   *     blank temp field (pax_mode / craft_temp / crafty_temp) on a product change.
-   * Do NOT paraphrase the string options — a near-miss silently fails to match.
+   * The habitual TEMPERATURE pre-select for a device, or null when the device
+   * has no habit default.
    *
    * @param {string} device - Exact device valuesList option.
    * @returns {(string|null)} Temp default (exact Select option string), or null
    *   when the device has no default.
    */
   cannabisDeviceTempDefault(device) {
-    const map = {
-      "PAX Mini": "Green ~193°C",
-      "S&B Craft+": "175°C",
-      "S&B Crafty": "180°C — basic",
-    };
-    const key = (device === null || device === undefined) ? "" : String(device).trim();
-    return Object.prototype.hasOwnProperty.call(map, key) ? map[key] : null;
+    return this._cannabisDerive.cannabisDeviceTempDefault(device);
   }
 
   // ---------------------------------------------------------------------------
@@ -1723,8 +1485,8 @@ export class TrackerDerive {
     let comparison = "no prior data";
     if (thisAvg !== null && lastAvg !== null) {
       const delta = thisAvg - lastAvg;
-      if (delta > THRESHOLDS.TREND_DELTA_DERIVE) arrow = "↗";
-      else if (delta < -THRESHOLDS.TREND_DELTA_DERIVE) arrow = "↘";
+      if (delta > PARAMS.TREND_DELTA_DERIVE) arrow = "↗";
+      else if (delta < -PARAMS.TREND_DELTA_DERIVE) arrow = "↘";
       comparison = `vs ${lastAvg.toFixed(1)} last wk`;
     } else if (lastAvg !== null) {
       comparison = `vs ${lastAvg.toFixed(1)} last wk`;
@@ -1772,15 +1534,16 @@ export class TrackerDerive {
    * user). Unrecognised / blank source → null.
    *
    * @param {*} source - The chosen `source` value (exact valuesList option).
+ * @param {number} [caffeineMg] - Default mg of caffeine per serving; falls back to per-source PARAMS defaults when not set
    * @returns {number|null} Estimated mg for one serving, or null to ask.
    */
-  caffeineMgForSource(source) {
+  caffeineMgForSource(source, caffeineMg) {
     const map = {
-      "coffee": THRESHOLDS.CAFFEINE_MG_COFFEE_DEFAULT,
-      "tea": THRESHOLDS.CAFFEINE_MG_TEA,
-      "cola": THRESHOLDS.CAFFEINE_MG_COLA,
-      "energy drink": THRESHOLDS.CAFFEINE_MG_ENERGY_DRINK,
-      "supplement": THRESHOLDS.CAFFEINE_MG_SUPPLEMENT_DEFAULT,
+      "coffee": caffeineMg ?? 95,
+      "tea": caffeineMg ?? PARAMS.CAFFEINE_MG_TEA,
+      "cola": caffeineMg ?? PARAMS.CAFFEINE_MG_COLA,
+      "energy drink": caffeineMg ?? PARAMS.CAFFEINE_MG_ENERGY_DRINK,
+      "supplement": caffeineMg ?? PARAMS.CAFFEINE_MG_SUPPLEMENT_DEFAULT,
     };
     const key = (source === null || source === undefined) ? "" : String(source).trim().toLowerCase();
     return Object.prototype.hasOwnProperty.call(map, key) ? map[key] : null;
@@ -1801,7 +1564,7 @@ export class TrackerDerive {
    * @param {*} intensity - Exercise `intensity` (low/moderate/high), optional.
    * @returns {number|null} Effective MET, or null when type unrecognised.
    */
-  exerciseMet(type, intensity) {
+  exerciseMet(type, intensity, scaleOverrides) {
     const base = {
       "walk": 3.5,
       "run": 9,
@@ -1814,7 +1577,11 @@ export class TrackerDerive {
     };
     const tKey = (type === null || type === undefined) ? "" : String(type).trim().toLowerCase();
     if (!Object.prototype.hasOwnProperty.call(base, tKey)) return null;
-    const scale = { "low": THRESHOLDS.EXERCISE_MET_LOW, "moderate": THRESHOLDS.EXERCISE_MET_MODERATE, "high": THRESHOLDS.EXERCISE_MET_HIGH };
+    const scale = {
+      "low": scaleOverrides?.low ?? 0.75,
+      "moderate": scaleOverrides?.moderate ?? 1,
+      "high": scaleOverrides?.high ?? 1.25,
+    };
     const iKey = (intensity === null || intensity === undefined) ? "" : String(intensity).trim().toLowerCase();
     const factor = Object.prototype.hasOwnProperty.call(scale, iKey) ? scale[iKey] : 1;
     return base[tKey] * factor;
@@ -1830,7 +1597,7 @@ export class TrackerDerive {
    * @returns {number} Assumed bodyweight in kg (user-confirmable).
    */
   get DEFAULT_WEIGHT_KG() {
-    return THRESHOLDS.DEFAULT_WEIGHT_KG;
+    return 70;
   }
 
   /**
@@ -1851,13 +1618,13 @@ export class TrackerDerive {
    * @param {*} [args.weight_kg] - Bodyweight in kg; falls back to DEFAULT_WEIGHT_KG.
    * @returns {number|null} Whole-number kcal, or null when type/duration missing.
    */
-  exerciseCaloriesBurned(args) {
+  exerciseCaloriesBurned(args, weightKgOverride, scaleOverrides) {
     const a = args || {};
-    const met = this.exerciseMet(a.type, a.intensity);
+    const met = this.exerciseMet(a.type, a.intensity, scaleOverrides);
     const mins = this._asFiniteNumber(a.duration_min);
     if (met === null || mins === null || mins <= 0) return null;
     const weight = this._asFiniteNumber(a.weight_kg);
-    const kg = weight !== null && weight > 0 ? weight : this.DEFAULT_WEIGHT_KG;
+    const kg = weight !== null && weight > 0 ? weight : (weightKgOverride ?? this.DEFAULT_WEIGHT_KG);
     return Math.round(met * kg * (mins / 60));
   }
 
@@ -1875,9 +1642,9 @@ export class TrackerDerive {
    * @param {*} volume - Hydration 'volume' (sip/glass/mug/bottle/pint).
    * @returns {number|null} Whole-number kcal, or null to ask.
    */
-  hydrationCaloriesForType(type, volume) {
-    const kcalMap = THRESHOLDS.HYDRATION_KCAL_PER_100ML;
-    const volMap = THRESHOLDS.HYDRATION_VOLUMES;
+  hydrationCaloriesForType(type, volume, kcalOverrides, volOverrides) {
+    const kcalMap = kcalOverrides ?? PARAMS.HYDRATION_KCAL_PER_100ML;
+    const volMap = volOverrides ?? PARAMS.HYDRATION_VOLUMES;
     const t = (type === null || type === undefined) ? "" : String(type).trim().toLowerCase();
     const v = (volume === null || volume === undefined) ? "" : String(volume).trim().toLowerCase();
     if (!Object.prototype.hasOwnProperty.call(kcalMap, t)) return null;

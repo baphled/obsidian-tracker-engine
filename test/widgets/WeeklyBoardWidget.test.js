@@ -148,8 +148,23 @@ function createMockReview(overrides) {
     insight: "Your worst state days correlate with <7 h sleep the night before.",
   };
 
+  const merged = overrides ? {
+    ...defaultData,
+    ...overrides,
+    meta: { ...defaultData.meta, ...(overrides.meta || {}) },
+    foundations: { ...defaultData.foundations, ...(overrides.foundations || {}) },
+    state: { ...defaultData.state, ...(overrides.state || {}) },
+    cannabis: { ...defaultData.cannabis, ...(overrides.cannabis || {}) },
+    capacity: { ...defaultData.capacity, ...(overrides.capacity || {}) },
+    comparison: { ...defaultData.comparison, ...(overrides.comparison || {}) },
+    audhd: { ...defaultData.audhd, ...(overrides.audhd || {}) },
+    correlations: { ...defaultData.correlations, ...(overrides.correlations || {}) },
+    intake: { ...defaultData.intake, ...(overrides.intake || {}) },
+    observation: { ...defaultData.observation, ...(overrides.observation || {}) },
+  } : defaultData;
+
   return {
-    buildData: vi.fn(async () => overrides ? { ...defaultData, ...overrides, meta: { ...defaultData.meta, ...(overrides?.meta || {}) } } : defaultData),
+    buildData: vi.fn(async () => merged),
   };
 }
 
@@ -247,6 +262,28 @@ describe("WeeklyBoardWidget", () => {
     await widget.render({}, container, { i18n: testI18n });
     expect(container.textContent).toContain("Cannabis");
     expect(container.textContent).toContain("60 g cap");
+  });
+
+  it("renders cannabis month-to-date copy without undefined when cap and pace are missing", async () => {
+    const widget = new WeeklyBoardWidget({
+      weeklyReview: createMockReview({
+        cannabis: {
+          flowerCap: undefined,
+          flowerMonthG: 13.25,
+          monthPct: undefined,
+          projected: 28,
+          pace: undefined,
+        },
+      }),
+      viz: createMockViz(),
+    });
+
+    await widget.render({}, container, { i18n: testI18n });
+
+    expect(container.textContent).not.toContain("undefined");
+    expect(container.textContent).toContain("Month-to-date against the 60 g cap + pace projection");
+    expect(container.textContent).toContain("Month-to-date: 13.25/60 g (22%)");
+    expect(container.textContent).toContain("Projected month-end: ~28 g — n/a vs the 60 g cap.");
   });
 
   it("renders events & progress section", async () => {

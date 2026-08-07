@@ -4,7 +4,7 @@
  *
  * Renders a dropdown of available tracker tags from ctx.configStore, then shows
  * a compact dashboard for the selected tracker with summary stats, required
- * fields, and recent entries. Uses plain DOM APIs so it stays testable in Node.
+ * fields, recent entries, and Chart.js charts via the Obsidian Charts plugin.
  *
  * British English throughout.
  *
@@ -14,6 +14,7 @@
 import { TrackerDates } from '../atoms/TrackerDates.js';
 
 /** @typedef {{ tag: string, label: string, icon: string, required: string[] }} TrackerConfig */
+/** @typedef {Window & { renderChart?: (chartConfig: Object, container: HTMLElement) => void }} ChartWindow */
 
 // ═══════════════════════════════════════════════════════════════
 // Chart descriptors — per-tracker chart configuration.
@@ -437,6 +438,15 @@ export class TrackerDashboardWidget {
     const config = this._chartConfig(tracker && tracker.tag);
     if (!config) return;
 
+    const chartWindow = /** @type {any} */ (typeof window === 'undefined' ? null : window);
+    if (!chartWindow || typeof chartWindow.renderChart !== 'function') {
+      const chart = document.createElement('div');
+      chart.textContent = 'Install Obsidian Charts plugin for charts';
+      chart.style.cssText = 'margin-top: 8px; opacity: 0.6; font-style: italic;';
+      container.appendChild(chart);
+      return;
+    }
+
     const trackerDates = ctx && ctx.trackerDates || new TrackerDates();
     const days = trackerDates.lastNDays(config.days, todayISO);
     const daySeries = this._buildDaySeries(pages, config, trackerDates, days);
@@ -459,48 +469,38 @@ export class TrackerDashboardWidget {
    * @param {Map<string, number[]>} daySeries
    */
   _renderBars(container, config, days, daySeries) {
-    const chart = document.createElement('div');
-    chart.style.cssText = 'margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--background-modifier-border);';
+    const canvasContainer = this._chartFrame(container, config.title);
+    const labels = days.map((day) => day.slice(5));
+    const values = days.map((day) => (daySeries.get(day) || [0])[0] || 0);
 
-    const title = document.createElement('div');
-    title.textContent = config.title;
-    title.style.cssText = 'font-weight: 600; margin-bottom: 6px;';
-    chart.appendChild(title);
+    const chartConfig = {
+      type: 'bar',
+      data: {
+        labels,
+        datasets: [{
+          label: config.title,
+          data: values,
+          backgroundColor: config.series[0].color || '#888',
+          borderRadius: 4,
+        }],
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: true,
+        aspectRatio: 2.4,
+        plugins: {
+          legend: { display: false },
+        },
+        scales: {
+          y: { beginAtZero: true, ticks: { precision: 0 } },
+          x: { ticks: { maxRotation: 0 } },
+        },
+      },
+    };
 
-    let maxVal = 0;
-    for (const day of days) {
-      const value = (daySeries.get(day) || [0])[0] || 0;
-      if (value > maxVal) maxVal = value;
-    }
-
-    for (const day of days) {
-      const value = (daySeries.get(day) || [0])[0] || 0;
-      const row = document.createElement('div');
-      row.style.cssText = 'display: flex; align-items: center; gap: 8px; margin-bottom: 4px;';
-
-      const dayLabel = document.createElement('div');
-      dayLabel.textContent = day.slice(5);
-      dayLabel.style.cssText = 'width: 40px; text-align: right; opacity: 0.7; white-space: nowrap;';
-
-      const barWrap = document.createElement('div');
-      barWrap.style.cssText = 'flex: 1; height: 14px; background: var(--background-secondary); border-radius: 999px; overflow: hidden;';
-
-      const bar = document.createElement('div');
-      const width = maxVal > 0 && value > 0 ? Math.max(2, (value / maxVal) * 100) : 0;
-      bar.style.cssText = `height: 100%; width: ${width}%; background: ${config.series[0].color}; border-radius: 999px;`;
-      barWrap.appendChild(bar);
-
-      const valueLabel = document.createElement('div');
-      valueLabel.style.cssText = 'width: 55px; text-align: right; white-space: nowrap;';
-      valueLabel.textContent = value > 0 ? this._formatSeriesValue(config.series[0], value) : '—';
-
-      row.appendChild(dayLabel);
-      row.appendChild(barWrap);
-      row.appendChild(valueLabel);
-      chart.appendChild(row);
-    }
-
-    container.appendChild(chart);
+    const chartWindow = /** @type {any} */ (window);
+    const renderChart = /** @type {any} */ (chartWindow.renderChart);
+    renderChart(chartConfig, canvasContainer);
   }
 
   /**
@@ -511,66 +511,47 @@ export class TrackerDashboardWidget {
    * @param {Map<string, number[]>} daySeries
    */
   _renderDualBars(container, config, days, daySeries) {
-    const chart = document.createElement('div');
-    chart.style.cssText = 'margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--background-modifier-border);';
+    const canvasContainer = this._chartFrame(container, config.title);
+    const labels = days.map((day) => day.slice(5));
+    const valuesA = days.map((day) => (daySeries.get(day) || [0, 0])[0] || 0);
+    const valuesB = days.map((day) => (daySeries.get(day) || [0, 0])[1] || 0);
 
-    const title = document.createElement('div');
-    title.textContent = config.title;
-    title.style.cssText = 'font-weight: 600; margin-bottom: 6px;';
-    chart.appendChild(title);
+    const chartConfig = {
+      type: 'bar',
+      data: {
+        labels,
+        datasets: [
+          {
+            label: config.series[0].label || 'Series 1',
+            data: valuesA,
+            backgroundColor: config.series[0].color,
+            borderRadius: 4,
+          },
+          {
+            label: config.series[1].label || 'Series 2',
+            data: valuesB,
+            backgroundColor: config.series[1].color,
+            borderRadius: 4,
+          },
+        ],
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: true,
+        aspectRatio: 2.4,
+        plugins: {
+          legend: { display: true, position: 'bottom' },
+        },
+        scales: {
+          y: { beginAtZero: true, ticks: { precision: 0 } },
+          x: { ticks: { maxRotation: 0 } },
+        },
+      },
+    };
 
-    const seriesA = config.series[0];
-    const seriesB = config.series[1];
-    const maxA = this._seriesMax(daySeries, days, 0);
-    const maxB = this._seriesMax(daySeries, days, 1);
-
-    for (const day of days) {
-      const values = daySeries.get(day) || [0, 0];
-      const valueA = values[0] || 0;
-      const valueB = values[1] || 0;
-      const row = document.createElement('div');
-      row.style.cssText = 'display: flex; align-items: flex-start; gap: 8px; margin-bottom: 8px;';
-
-      const dayLabel = document.createElement('div');
-      dayLabel.textContent = day.slice(5);
-      dayLabel.style.cssText = 'width: 40px; text-align: right; opacity: 0.7; white-space: nowrap; padding-top: 18px;';
-
-      const body = document.createElement('div');
-      body.style.cssText = 'flex: 1; display: flex; flex-direction: column; gap: 3px;';
-
-      const legend = document.createElement('div');
-      legend.style.cssText = 'font-size: 11px; opacity: 0.75; line-height: 1.2;';
-      legend.textContent = `■ ${seriesA.label || 'Series 1'}  ■ ${seriesB.label || 'Series 2'}`;
-
-      const barAWrap = document.createElement('div');
-      barAWrap.style.cssText = 'height: 14px; background: var(--background-secondary); border-radius: 999px; overflow: hidden;';
-      const barA = document.createElement('div');
-      const widthA = maxA > 0 && valueA > 0 ? Math.max(2, (valueA / maxA) * 100) : 0;
-      barA.style.cssText = `height: 100%; width: ${widthA}%; background: ${seriesA.color}; border-radius: 999px;`;
-      barAWrap.appendChild(barA);
-
-      const barBWrap = document.createElement('div');
-      barBWrap.style.cssText = 'height: 10px; background: var(--background-secondary); border-radius: 999px; overflow: hidden;';
-      const barB = document.createElement('div');
-      const widthB = maxB > 0 && valueB > 0 ? Math.max(2, (valueB / maxB) * 100) : 0;
-      barB.style.cssText = `height: 100%; width: ${widthB}%; background: ${seriesB.color}; border-radius: 999px;`;
-      barBWrap.appendChild(barB);
-
-      const valueLabel = document.createElement('div');
-      valueLabel.style.cssText = 'font-size: 11px; opacity: 0.8; white-space: nowrap;';
-      valueLabel.textContent = `${valueA > 0 ? this._formatSeriesValue(seriesA, valueA) : '—'} | ${valueB > 0 ? this._formatSeriesValue(seriesB, valueB) : '—'}`;
-
-      body.appendChild(legend);
-      body.appendChild(barAWrap);
-      body.appendChild(barBWrap);
-      body.appendChild(valueLabel);
-
-      row.appendChild(dayLabel);
-      row.appendChild(body);
-      chart.appendChild(row);
-    }
-
-    container.appendChild(chart);
+    const chartWindow = /** @type {any} */ (window);
+    const renderChart = /** @type {any} */ (chartWindow.renderChart);
+    renderChart(chartConfig, canvasContainer);
   }
 
   /**
@@ -581,14 +562,8 @@ export class TrackerDashboardWidget {
    * @param {Map<string, number[]>} daySeries
    */
   _renderHeatmap(container, config, days, daySeries) {
-    const chart = document.createElement('div');
-    chart.style.cssText = 'margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--background-modifier-border);';
-
-    const title = document.createElement('div');
-    title.textContent = config.title;
-    title.style.cssText = 'font-weight: 600; margin-bottom: 6px;';
-    chart.appendChild(title);
-
+    const canvasContainer = this._chartFrame(container, config.title);
+    const labels = days.map((day) => day.slice(5));
     const values = days.map((day) => (daySeries.get(day) || [0])[0] || 0);
     let minVal = Infinity;
     let maxVal = -Infinity;
@@ -600,30 +575,58 @@ export class TrackerDashboardWidget {
     if (!Number.isFinite(minVal)) minVal = 0;
     if (!Number.isFinite(maxVal)) maxVal = 0;
 
-    const row = document.createElement('div');
-    row.style.cssText = 'display: flex; gap: 10px; align-items: flex-start; flex-wrap: wrap;';
+    const backgroundColors = values.map((value) => this._heatColour(config.heatColors, value, minVal, maxVal));
 
-    for (let index = 0; index < days.length; index++) {
-      const day = days[index];
-      const value = values[index] || 0;
-      const cell = document.createElement('div');
-      cell.style.cssText = 'display: flex; flex-direction: column; align-items: center; gap: 4px;';
+    const chartConfig = {
+      type: 'bar',
+      data: {
+        labels,
+        datasets: [{
+          label: config.title,
+          data: values,
+          backgroundColor: backgroundColors,
+          borderRadius: 4,
+        }],
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: true,
+        aspectRatio: 2.4,
+        plugins: {
+          legend: { display: false },
+        },
+        scales: {
+          y: { beginAtZero: true, ticks: { precision: 0 } },
+          x: { ticks: { maxRotation: 0 } },
+        },
+      },
+    };
 
-      const square = document.createElement('div');
-      square.style.cssText = 'width: 28px; height: 28px; border-radius: 6px; border: 1px solid var(--background-modifier-border);';
-      square.style.background = this._heatColour(config.heatColors, value, minVal, maxVal);
+    const chartWindow = /** @type {any} */ (window);
+    const renderChart = /** @type {any} */ (chartWindow.renderChart);
+    renderChart(chartConfig, canvasContainer);
+  }
 
-      const label = document.createElement('div');
-      label.textContent = this._dayOfWeekLabel(day);
-      label.style.cssText = 'font-size: 11px; opacity: 0.75; white-space: nowrap;';
+  /**
+   * @param {HTMLElement} container
+   * @param {string} titleText
+   * @returns {HTMLElement}
+   */
+  _chartFrame(container, titleText) {
+    const chart = document.createElement('div');
+    chart.style.cssText = 'margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--background-modifier-border);';
 
-      cell.appendChild(square);
-      cell.appendChild(label);
-      row.appendChild(cell);
-    }
+    const title = document.createElement('div');
+    title.textContent = titleText;
+    title.style.cssText = 'font-weight: 600; margin-bottom: 6px;';
+    chart.appendChild(title);
 
-    chart.appendChild(row);
+    const canvasContainer = document.createElement('div');
+    canvasContainer.style.cssText = 'max-width: 100%; min-height: 200px;';
+    chart.appendChild(canvasContainer);
+
     container.appendChild(chart);
+    return canvasContainer;
   }
 
   /**

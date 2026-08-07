@@ -1,5 +1,6 @@
 // @ts-check
-import { THRESHOLDS } from "../constants/thresholds.js";
+import { PARAMS } from "../constants/params.js";
+import { ThresholdStore } from "../components/ThresholdStore.js";
 /**
  * InsightsWidget — cross-tracker insight engine (10 observations).
  *
@@ -21,7 +22,7 @@ import { THRESHOLDS } from "../constants/thresholds.js";
  *
  * Usage:
  *   import { InsightsWidget } from '../widgets/InsightsWidget.js';
- *   const widget = new InsightsWidget({ dvAdapter, dates, derive, correlations });
+ *   const widget = new InsightsWidget({ dvAdapter, dates, derive, correlations, fileClassReader });
  *   await widget.render(container);
  *
  * @module
@@ -37,6 +38,9 @@ export class InsightsWidget {
    * @param {Object} opts.derive - TrackerDerive instance
    * @param {Object} opts.correlations - TrackerCorrelations instance
    * @param {Object} opts.settings - optional SettingsStore (for cap overrides)
+   * @param {Object} [opts.fileClassReader] - optional FileClassReader for metadata-backed cannabis option lists
+   * @param {string[]} [opts.cannabisProducts] - optional explicit product list override for tests
+   * @param {ThresholdStore} [opts.thresholdStore] - optional ThresholdStore for threshold resolution
    */
   constructor(opts) {
     opts = /** @type {any} */ (opts || {});
@@ -50,9 +54,27 @@ export class InsightsWidget {
     this._correlations = opts.correlations || null;
     /** @type {Object|null} */
     this._settings = opts.settings || null;
+    /** @type {ThresholdStore|null} */
+    this._thresholdStore = opts.thresholdStore || null;
+    /** @type {ReadonlyArray<string>} */
+    this._cannabisProducts = [];
+    try {
+      this._cannabisProducts = (opts.fileClassReader && typeof opts.fileClassReader.options === 'function')
+        ? opts.fileClassReader.options('Cannabis Dose Log', 'product')
+        : (Array.isArray(opts.cannabisProducts) ? opts.cannabisProducts : []);
+    } catch {
+      this._cannabisProducts = Array.isArray(opts.cannabisProducts) ? opts.cannabisProducts : [];
+    }
+    /** @type {Record<string, any>} */
+    this._thresholds = { ...PARAMS, ...(this._thresholdStore ? this._thresholdStore.all() : {}) };
 
-    this.CANNABIS_MONTHLY_CAP_FLOWER_G = THRESHOLDS.CANNABIS_FLOWER_CAP_G;
-    this.CANNABIS_MONTHLY_CAP_OIL_ML = THRESHOLDS.CANNABIS_OIL_CAP_ML;
+    const ts = this._thresholdStore;
+    const resolveNumberThreshold = (key, fallback) => {
+      const value = /** @type {any} */ (ts ? ts.get(key) : undefined);
+      return typeof value === "number" && Number.isFinite(value) ? value : fallback;
+    };
+    this.CANNABIS_MONTHLY_CAP_FLOWER_G = resolveNumberThreshold('CANNABIS_FLOWER_CAP_G', 60);
+    this.CANNABIS_MONTHLY_CAP_OIL_ML = resolveNumberThreshold('CANNABIS_OIL_CAP_ML', 30);
   }
 
   /** Apply settings overrides if available. */
@@ -66,10 +88,33 @@ export class InsightsWidget {
   }
 
   /**
+   * Hydrate settings from dashboard render context.
+   * @param {Object} opts
+   */
+  _hydrateFromRenderContext(opts) {
+    if (!opts || typeof opts !== 'object') return;
+    if (!this._settings && opts.settingsStore) this._settings = opts.settingsStore;
+  }
+
+  /**
+   * Resolve the allowance-cycle end day from settings.
+   * @returns {number}
+   */
+  _resolveAllowanceCycleEndDay() {
+    if (!this._settings || this._settings.initialized !== true || typeof this._settings.get !== 'function') {
+      return 23;
+    }
+
+    const value = this._settings.get('cannabis_allowance_cycle_end_day');
+    return typeof value === 'number' && Number.isFinite(value) ? value : 23;
+  }
+
+  /**
    * Render insights into a DOM container.
    * @param {HTMLElement} container — DOM element
    */
-  async render(container) {
+  async render(container, opts = {}) {
+    this._hydrateFromRenderContext(opts);
     this._applySettings();
     const td = this._dates;
     const dv = this._dv;
@@ -114,16 +159,16 @@ export class InsightsWidget {
     // ═══ 1. Sleep × cannabis (30d) ════════════════════════════════════════════
     try {
       if (tc && typeof tc.correlate === "function") {
-        const { stats } = tc.correlate(dv, td.lastNDays(THRESHOLDS.INSIGHTS_LOOKBACK_DAYS, td.todayISO()));
+        const { stats } = tc.correlate(dv, td.lastNDays(this._thresholds.INSIGHTS_LOOKBACK_DAYS, td.todayISO()));
         const paired = stats.pairedCannabisWithSleep;
         const onH = stats.avgSleepAfterCannabis;
         const offH = stats.avgSleepAfterNoCannabis;
-        if (paired >= THRESHOLDS.INSIGHTS_MIN_PAIRED_NIGHTS && onH !== null && offH !== null) {
+        if (paired >= this._thresholds.INSIGHTS_MIN_PAIRED_NIGHTS && onH !== null && offH !== null) {
           const delta = onH - offH;
           line(`💤 × 🌿: sleep on cannabis nights ${fmt(onH, 1)}h vs ${fmt(offH, 1)}h other nights (${signed(delta, 1)}h, n=${paired}).`, true);
-        } else if (paired < THRESHOLDS.INSIGHTS_MIN_PAIRED_NIGHTS) {
-          const need = THRESHOLDS.INSIGHTS_MIN_PAIRED_NIGHTS - paired;
-          line(`💤 × 🌿: need ${need} more paired cannabis+sleep night${need === 1 ? "" : "s"} (have ${paired}/${THRESHOLDS.INSIGHTS_MIN_PAIRED_NIGHTS}).`, false);
+        } else if (paired < this._thresholds.INSIGHTS_MIN_PAIRED_NIGHTS) {
+          const need = this._thresholds.INSIGHTS_MIN_PAIRED_NIGHTS - paired;
+          line(`💤 × 🌿: need ${need} more paired cannabis+sleep night${need === 1 ? "" : "s"} (have ${paired}/${this._thresholds.INSIGHTS_MIN_PAIRED_NIGHTS}).`, false);
         } else if (offH === null && onH !== null) {
           line(`💤 × 🌿: ${paired} paired nights but no cannabis-free sleep data in this window to compare against.`, false);
         } else if (onH === null && offH !== null) {
@@ -141,13 +186,17 @@ export class InsightsWidget {
     // ═══ 2. Cannabis vs monthly cap ═══════════════════════════════════════════
     try {
       const todayISO = td.todayISO();
-      const monthPrefix = todayISO.slice(0, 7);
-      const dayOfMonth = parseInt(todayISO.slice(8, 10), 10);
+      const cycleEndDay = this._resolveAllowanceCycleEndDay();
+      const period = td.allowancePeriod(todayISO, cycleEndDay);
+      const periodStartMs = Date.parse(`${period.start}T00:00:00`);
+      const periodEndMs = Date.parse(`${period.end}T00:00:00`);
+      const periodDays = Math.max(1, Math.floor((periodEndMs - periodStartMs) / 86400000) + 1);
+      const daysElapsed = Math.max(1, Math.floor((Date.parse(`${todayISO}T00:00:00`) - periodStartMs) / 86400000) + 1);
 
       const monthDoses = dv.pages(TAGS.CANNABIS)
-        .filter((p) => { const d = td.pageDateISO(p); return d && d.startsWith(monthPrefix); });
+        .filter((p) => { const d = td.pageDateISO(p); return d && d >= period.start && d <= period.end; });
 
-      if (monthDoses.length >= THRESHOLDS.INSIGHTS_MIN_DOSES) {
+        if (monthDoses.length >= this._thresholds.INSIGHTS_MIN_DOSES) {
         let flowerG = 0;
         let oilMl = 0;
         for (const p of monthDoses) {
@@ -164,12 +213,12 @@ export class InsightsWidget {
         const used = useFlower ? flowerG : oilMl;
         const cap = useFlower ? flowerCap : oilCap;
         const unit = useFlower ? "g flower" : "ml oil";
-        const projected = dayOfMonth > 0 ? (used / dayOfMonth) * new Date(parseInt(todayISO.slice(0, 4)), parseInt(todayISO.slice(5, 7)), 0).getDate() : used;
+        const projected = daysElapsed > 0 ? (used / daysElapsed) * periodDays : used;
         const flag = projected > cap ? "🔴 " : "";
-        line(`🌿 At this pace ~${fmt(projected, 1)} ${unit} by month-end (${fmt(used, 1)} so far, cap ${cap}). ${flag}`.trim(), true);
+        line(`🌿 At this pace ~${fmt(projected, 1)} ${unit} by allowance end (${fmt(used, 1)} so far, cap ${cap}). ${flag}`.trim(), true);
       } else {
-        const need = Math.max(0, THRESHOLDS.INSIGHTS_MIN_DOSES - monthDoses.length);
-        line(`🌿 Cap projection: need ${need} more dose${need === 1 ? "" : "s"} this month (have ${monthDoses.length}/${THRESHOLDS.INSIGHTS_MIN_DOSES}).`, false);
+        const need = Math.max(0, this._thresholds.INSIGHTS_MIN_DOSES - monthDoses.length);
+        line(`🌿 Cap projection: need ${need} more dose${need === 1 ? "" : "s"} in this allowance period (have ${monthDoses.length}/${this._thresholds.INSIGHTS_MIN_DOSES}).`, false);
       }
     } catch (err) {
       insightFail("Cannabis vs cap", err);
@@ -177,7 +226,7 @@ export class InsightsWidget {
 
     // ═══ 3. Regulation triggers (28d) ═════════════════════════════════════════
     try {
-      const cutoffISO = td.daysAgoISO(THRESHOLDS.CAPACITY_HISTORY_DAYS);
+      const cutoffISO = td.daysAgoISO(28);
       const counts = new Map();
       let triggered = 0;
       for (const p of dv.pages(TAGS.QUICK_LOG)) {
@@ -188,12 +237,12 @@ export class InsightsWidget {
         triggered++;
         counts.set(t, (counts.get(t) || 0) + 1);
       }
-      if (triggered >= THRESHOLDS.INSIGHTS_MIN_TRIGGERED && counts.size > 0) {
+      if (triggered >= this._thresholds.INSIGHTS_MIN_TRIGGERED && counts.size > 0) {
         const [topTrigger, topN] = Array.from(counts.entries()).sort((a, b) => b[1] - a[1])[0];
         line(`🧠 Most common regulation trigger (28d): "${topTrigger}" ×${topN} of ${triggered} logged.`, true);
       } else {
-        const need = Math.max(0, THRESHOLDS.INSIGHTS_MIN_TRIGGERED - triggered);
-        line(`🧠 Triggers: need ${need} more regulation log${need === 1 ? "" : "s"} with a trigger (have ${triggered}/${THRESHOLDS.INSIGHTS_MIN_TRIGGERED}).`, false);
+        const need = Math.max(0, this._thresholds.INSIGHTS_MIN_TRIGGERED - triggered);
+        line(`🧠 Triggers: need ${need} more regulation log${need === 1 ? "" : "s"} with a trigger (have ${triggered}/${this._thresholds.INSIGHTS_MIN_TRIGGERED}).`, false);
       }
     } catch (err) {
       insightFail("Regulation triggers", err);
@@ -205,7 +254,7 @@ export class InsightsWidget {
       const recentDoses = dv.pages(TAGS.CANNABIS)
         .filter((p) => { const d = td.pageDateISO(p); return d && d >= cutoffISO; });
 
-      if (recentDoses.length >= THRESHOLDS.INSIGHTS_MIN_DOSES && tderive && typeof tderive.presentWithinHours === "function") {
+      if (recentDoses.length >= this._thresholds.INSIGHTS_MIN_DOSES && tderive && typeof tderive.presentWithinHours === "function") {
         let withNicotine = 0;
         for (const p of recentDoses) {
           const d = td.pageDateISO(p);
@@ -213,15 +262,15 @@ export class InsightsWidget {
             ? String(p.dose_time).trim()
             : "";
           const refISO = (d && /^\d{1,2}:\d{2}/.test(time)) ? `${d}T${time.slice(0, 5)}` : d;
-          if (refISO && tderive.presentWithinHours(dv, "type/nicotine-log", refISO, THRESHOLDS.CANNABIS_NICOTINE_STACK_HOURS, "consumed_time")) {
+          if (refISO && tderive.presentWithinHours(dv, "type/nicotine-log", refISO, this._thresholds.CANNABIS_NICOTINE_STACK_HOURS, "consumed_time")) {
             withNicotine++;
           }
         }
         const pct = Math.round((withNicotine / recentDoses.length) * 100);
-        line(`🚬 Nicotine present within ${THRESHOLDS.CANNABIS_NICOTINE_STACK_HOURS}h of ${pct}% of recent doses (${withNicotine}/${recentDoses.length}, 14d).`, true);
+        line(`🚬 Nicotine present within ${this._thresholds.CANNABIS_NICOTINE_STACK_HOURS}h of ${pct}% of recent doses (${withNicotine}/${recentDoses.length}, 14d).`, true);
       } else {
-        const need = Math.max(0, THRESHOLDS.INSIGHTS_MIN_DOSES - recentDoses.length);
-        line(`🚬 Stack overlap: need ${need} more dose${need === 1 ? "" : "s"} in the last 14d (have ${recentDoses.length}/${THRESHOLDS.INSIGHTS_MIN_DOSES}).`, tderive && typeof tderive.presentWithinHours === "function");
+        const need = Math.max(0, this._thresholds.INSIGHTS_MIN_DOSES - recentDoses.length);
+        line(`🚬 Stack overlap: need ${need} more dose${need === 1 ? "" : "s"} in the last 14d (have ${recentDoses.length}/${this._thresholds.INSIGHTS_MIN_DOSES}).`, tderive && typeof tderive.presentWithinHours === "function");
       }
     } catch (err) {
       insightFail("Stack co-occurrence", err);
@@ -229,7 +278,7 @@ export class InsightsWidget {
 
     // ═══ 5. Routine adherence (14d) ═══════════════════════════════════════════
     try {
-      const WINDOW = THRESHOLDS.CAPACITY_HISTORY_DAYS / 2;
+      const WINDOW = this._thresholds.CAPACITY_HISTORY_DAYS / 2;
       const cutoffISO = td.daysAgoISO(WINDOW - 1);
       const daysWith = (map) => {
         let n = 0;
@@ -264,7 +313,7 @@ export class InsightsWidget {
         windDownPages.map((p) => td.pageDateISO(p)).filter(Boolean)
       );
 
-      const restfulRe = new RegExp(THRESHOLDS.WIND_DOWN_RESTFUL_PATTERN, "i");
+      const restfulRe = new RegExp(this._thresholds.WIND_DOWN_RESTFUL_PATTERN, "i");
 
       let withWD = 0, withWDRestful = 0;
       let woWD = 0, woWDRestful = 0;
@@ -287,7 +336,7 @@ export class InsightsWidget {
         }
       }
 
-      const MIN = THRESHOLDS.INSIGHTS_MIN_WIND_DOWN_NIGHTS;
+      const MIN = this._thresholds.INSIGHTS_MIN_WIND_DOWN_NIGHTS;
       if (withWD >= MIN && woWD >= MIN) {
         const pctWith = Math.round((withWDRestful / withWD) * 100);
         const pctWithout = Math.round((woWDRestful / woWD) * 100);
@@ -338,8 +387,8 @@ export class InsightsWidget {
         pairs.push({ hours, energy });
       }
 
-      const MIN_PAIRS = THRESHOLDS.INSIGHTS_MIN_ENERGY_SLEEP_PAIRS;
-      const SPLIT = THRESHOLDS.INSIGHTS_SLEEP_SPLIT_H;
+      const MIN_PAIRS = this._thresholds.INSIGHTS_MIN_ENERGY_SLEEP_PAIRS;
+      const SPLIT = this._thresholds.INSIGHTS_SLEEP_SPLIT_H;
 
       if (pairs.length >= MIN_PAIRS) {
         const long = pairs.filter((x) => x.hours >= SPLIT);
@@ -363,11 +412,11 @@ export class InsightsWidget {
     // Weekday derived from ISO date via local-frame Date (not Luxon).
     // getDay() returns 0=Sun…6=Sat; shift to Mon=0: (jsDay + 6) % 7.
     try {
-      const cutoffISO = td.daysAgoISO(THRESHOLDS.CAPACITY_HISTORY_DAYS);
+      const cutoffISO = td.daysAgoISO(28);
       const recentDoses = dv.pages(TAGS.CANNABIS)
         .filter((p) => { const d = td.pageDateISO(p); return d && d >= cutoffISO; });
 
-      const MIN_DOSES = THRESHOLDS.INSIGHTS_MIN_DOW_DOSES;
+      const MIN_DOSES = this._thresholds.INSIGHTS_MIN_DOW_DOSES;
 
       if (recentDoses.length >= MIN_DOSES) {
         const counts = [0, 0, 0, 0, 0, 0, 0];
@@ -395,7 +444,7 @@ export class InsightsWidget {
     // ═══ 9. Product effectiveness ════════════════════════════════════════════════
     try {
       const dosePages = dv.pages(TAGS.CANNABIS);
-      const PRODUCTS = THRESHOLDS.CANNABIS_PRODUCTS;
+      const PRODUCTS = this._cannabisProducts;
 
       const toNum = (v) => {
         if (typeof v === "number" && !Number.isNaN(v)) return v;
@@ -426,7 +475,7 @@ export class InsightsWidget {
       let bestName = null, bestCount = 0;
       for (const name of PRODUCTS) {
         /** @type {number[]} */ const arr = groups.get(name) || [];
-        if (arr.length >= THRESHOLDS.INSIGHTS_MIN_DOSES) {
+        if (arr.length >= this._thresholds.INSIGHTS_MIN_DOSES) {
           const avg = arr.reduce((a, b) => a + b, 0) / arr.length;
           results.push({ name, avg, n: arr.length, ok: true });
         } else {
@@ -454,7 +503,7 @@ export class InsightsWidget {
         }
       } else {
         const best = bestName ? `${bestName} (n=${bestCount})` : "none yet";
-        line(`_🎯 Product effectiveness: need ≥${THRESHOLDS.INSIGHTS_MIN_DOSES} sessions per product. Best so far: ${best}._`, false);
+        line(`_🎯 Product effectiveness: need ≥${this._thresholds.INSIGHTS_MIN_DOSES} sessions per product. Best so far: ${best}._`, false);
       }
     } catch (err) {
       insightFail("Product effectiveness", err);
@@ -463,8 +512,8 @@ export class InsightsWidget {
     // ═══ 10. Cannabis use trend ════════════════════════════════════════════════════
     try {
       const dosePages = dv.pages(TAGS.CANNABIS);
-      const MIN_WEEKS = THRESHOLDS.INSIGHTS_MIN_TREND_WEEKS;
-      const DELTA = THRESHOLDS.INSIGHTS_CANNABIS_TREND_DELTA;
+      const MIN_WEEKS = this._thresholds.INSIGHTS_MIN_TREND_WEEKS;
+      const DELTA = this._thresholds.INSIGHTS_CANNABIS_TREND_DELTA;
 
       const weekCounts = new Map();
       for (const p of dosePages) {

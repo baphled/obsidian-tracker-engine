@@ -22,6 +22,7 @@ import BooleanField from '../../../src/plugin/capture/fields/BooleanField.svelte
 import TimeField from '../../../src/plugin/capture/fields/TimeField.svelte';
 import LoadOriginPickerField from '../../../src/plugin/capture/fields/LoadOriginPickerField.svelte';
 import { createStore } from '../../../src/plugin/capture/reactive.js';
+import { createCannabisCaptureAdapter } from '../../../src/plugin/capture/CannabisCaptureAdapter.js';
 
 /**
  * Mock tracker configs for testing.
@@ -62,6 +63,31 @@ function createCannabisReader() {
       if (field === 'device') return ['PAX Mini', 'S&B Craft+', 'S&B Crafty', 'S&B Volcano', 'sublingual'];
       if (field === 'route') return ['flower', 'oil'];
       if (field === 'pax_mode') return ['Stealth', 'Normal'];
+      return [];
+    },
+    range: (_fc, field) => (field.startsWith('amount') ? { min: 0, max: 100, step: 0.1 } : {}),
+    type: (_fc, field) => fields[field]?.type || null,
+    tagFor: () => '#type/cannabis-dose-log',
+    tracker: () => ({}),
+  };
+}
+
+function createMetadataBackedCannabisReader() {
+  const fields = {
+    product: { name: 'product', type: 'Select' },
+    device: { name: 'device', type: 'Select' },
+    route: { name: 'route', type: 'Select' },
+    amount_g: { name: 'amount_g', type: 'Number' },
+    amount_ml: { name: 'amount_ml', type: 'Number' },
+    draws_total: { name: 'draws_total', type: 'Number' },
+    temp: { name: 'temp', type: 'Input' },
+  };
+  return {
+    fields: () => fields,
+    options: (_fc, field) => {
+      if (field === 'product') return ['Metadata Product A', 'Metadata Product B'];
+      if (field === 'device') return ['Metadata Device A', 'Metadata Device B'];
+      if (field === 'route') return ['edible', 'flower', 'oil'];
       return [];
     },
     range: (_fc, field) => (field.startsWith('amount') ? { min: 0, max: 100, step: 0.1 } : {}),
@@ -707,6 +733,7 @@ describe('CaptureForm.svelte non-Cannabis isolation', () => {
       fileClassName: 'Daily Sleep Tracker',
       tag: '#type/sleep',
     });
+    expect(target.querySelector('[data-field-name="hours_slept"]')).toBeNull();
     expect(target.querySelector('[data-field-name="bedtime"]')).not.toBeNull();
     expect(target.querySelector('[data-field-name="wake_time"]')).not.toBeNull();
     expect(target.querySelector('[data-field-name="energy"]')).not.toBeNull();
@@ -775,6 +802,23 @@ describe('CaptureForm.svelte non-Cannabis isolation', () => {
     expect(target.querySelector('.load-origin-picker')).not.toBeNull();
     // RecentDosePickerField is hidden by default (session_role not set to top-up/re-vape)
     // but the component IS mounted in the DOM tree
+  });
+
+  it('sources cannabis select options from FileClassReader metadata', () => {
+    const { target } = mount(CaptureForm, {
+      store,
+      fileClassReader: createMetadataBackedCannabisReader(),
+      fileClassName: 'Cannabis Dose Log',
+      tag: '#type/cannabis-dose-log',
+    });
+
+    const fieldOptions = (fieldName) => Array.from(
+      target.querySelectorAll(`[data-field-name="${fieldName}"] option`),
+    ).map((option) => option.value);
+
+    expect(fieldOptions('product')).toEqual(['Metadata Product A', 'Metadata Product B']);
+    expect(fieldOptions('device')).toEqual(['Metadata Device A', 'Metadata Device B']);
+    expect(fieldOptions('route')).toEqual(['edible', 'flower', 'oil']);
   });
 });
 
@@ -882,7 +926,17 @@ describe('CaptureForm.svelte formConfig system', () => {
     expect(store.get('phase:visible')).toBe(true);
   });
 
-  it('applies smart defaults from recentDoses for Cannabis', () => {
+  it('applies Cannabis recent-dose defaults through the capture adapter seam', () => {
+    const adapter = createCannabisCaptureAdapter({
+      fileClassReader: createCannabisReader(),
+    });
+
+    adapter.attach(store, {
+      recentDoses: [
+        { label: 'Test', product: 'SOMAÍ T10:C10', device: 'PAX Mini', sessionRole: 'standalone' },
+      ],
+    });
+
     mount(CaptureForm, {
       store,
       fileClassReader: {
@@ -897,9 +951,7 @@ describe('CaptureForm.svelte formConfig system', () => {
       },
       fileClassName: 'Cannabis Dose Log',
       tag: '#type/cannabis-dose-log',
-      recentDoses: [
-        { label: 'Test', product: 'SOMAÍ T10:C10', device: 'PAX Mini', sessionRole: 'standalone' },
-      ],
+      recentDoses: null,
     });
 
     expect(store.get('product')).toBe('SOMAÍ T10:C10');

@@ -3,6 +3,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { RecentDosesWidget } from '../../src/widgets/RecentDosesWidget.js';
 import { TrackerDates } from '../../src/atoms/TrackerDates.js';
 import { MockDataviewAdapter } from '../mocks/MockDataviewAdapter.js';
+import { CannabisDoseLogReader } from '../../src/components/CannabisDoseLogReader.js';
 
 /**
  * Build a mock Dataview page representing a cannabis dose log.
@@ -33,23 +34,22 @@ describe('RecentDosesWidget', () => {
   let dates;
   /** @type {HTMLDivElement} */
   let container;
-  /** @type {Object} */
-  let queries;
+  /** @type {CannabisDoseLogReader} */
+  let reader;
 
   beforeEach(() => {
     dv = new MockDataviewAdapter();
     dates = new TrackerDates();
-    queries = {
-      safePagesByTag: (dvArg, tag) => dv.pages(tag),
-    };
-    widget = new RecentDosesWidget({ queries, dates });
+    reader = new CannabisDoseLogReader({
+      dates,
+      queryPages: () => dv.pages('#type/cannabis-dose-log'),
+    });
+    widget = new RecentDosesWidget({ doseLogReader: reader });
     container = document.createElement('div');
   });
 
   it('throws if deps are missing', () => {
-    expect(() => new RecentDosesWidget({})).toThrow('requires');
-    expect(() => new RecentDosesWidget({ dates })).toThrow('requires');
-    expect(() => new RecentDosesWidget({ queries })).toThrow('requires');
+    expect(() => new RecentDosesWidget({})).toThrow('doseLogReader');
   });
 
   it('renders empty state when no dose logs exist', async () => {
@@ -247,10 +247,11 @@ describe('RecentDosesWidget', () => {
   });
 
   it('does not crash on render error (error resilience)', async () => {
-    const brokenQueries = {
-      safePagesByTag: () => { throw new Error('query explosion'); },
-    };
-    const brokenWidget = new RecentDosesWidget({ queries: brokenQueries, dates });
+    const brokenReader = new CannabisDoseLogReader({
+      dates,
+      queryPages: () => { throw new Error('query explosion'); },
+    });
+    const brokenWidget = new RecentDosesWidget({ doseLogReader: brokenReader });
 
     // Should not throw
     await brokenWidget.render(dv, container);

@@ -1,6 +1,7 @@
 // @ts-check
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { TodayBoardWidget } from '../../src/widgets/TodayBoardWidget.js';
+import { TAGS } from '../../src/constants/tags.js';
 import { createTestI18n } from '../helpers/i18n.js';
 
 function createMockQueries() {
@@ -24,6 +25,7 @@ function createMockDates() {
       d.setDate(d.getDate() - n);
       return d.toISOString().slice(0, 10);
     }),
+    allowancePeriod: vi.fn(() => ({ start: "2026-05-24", end: "2026-06-23", label: "24 May → 23 Jun" })),
     weekStartISO: vi.fn(() => "2026-06-08"),
     pageDateISO: vi.fn((p) => p.created || "2026-06-10"),
     streakEndingToday: vi.fn(() => 0),
@@ -48,6 +50,12 @@ function createMockDerive() {
 function createMockCannabisCap() {
   return {
     CANNABIS_MONTHLY_CAP_FLOWER_G: 60,
+    doseLogReader: {
+      pages: vi.fn(() => []),
+      allowancePages: vi.fn((pages) => pages),
+      totals: vi.fn(() => ({ oilMl: 0, flowerG: 0 })),
+      lastDoseLabel: vi.fn(() => 'never'),
+    },
     render: vi.fn(async () => {}),
   };
 }
@@ -84,7 +92,6 @@ describe("TodayBoardWidget", () => {
     tq.safePagesByTag = vi.fn(() => []);
     tq.dayISOSet = vi.fn(() => new Set(["2026-06-10"]));
     tq.streakEndingToday = vi.fn(() => 3);
-    tq.last7Strip = vi.fn(() => "●●●○○○○");
 
     const widget = new TodayBoardWidget({
       queries: tq,
@@ -97,6 +104,229 @@ describe("TodayBoardWidget", () => {
     expect(container.textContent).toContain("Sleep");
     expect(container.textContent).toContain("Morning");
     expect(container.textContent).toContain("Wind-Down");
+  });
+
+  describe("interactive day circles", () => {
+    it("filled circles show hover info for logged days", async () => {
+      const tq = createMockQueries();
+      tq.safePagesByTag = vi.fn(() => []);
+      tq.dayISOSet = vi.fn(() => new Set(["2026-06-10"]));
+
+      const widget = new TodayBoardWidget({
+        queries: tq,
+        dates: createMockDates(),
+        derive: createMockDerive(),
+        cannabisCapWidget: createMockCannabisCap(),
+      });
+
+      await widget.render({}, container);
+
+      const allSpans = container.querySelectorAll("span");
+      const filledCircle = /** @type {HTMLElement|undefined} */ (
+        Array.from(allSpans).find(
+          (el) => el.title && el.title.startsWith("2026-06-10")
+        )
+      );
+      expect(filledCircle).toBeTruthy();
+      expect(/** @type {HTMLElement} */ (filledCircle).title).toContain("logged");
+    });
+
+    it("empty circles are clickable (cursor pointer)", async () => {
+      const tq = createMockQueries();
+      tq.safePagesByTag = vi.fn(() => []);
+      tq.dayISOSet = vi.fn(() => new Set(["2026-06-10"]));
+
+      const widget = new TodayBoardWidget({
+        queries: tq,
+        dates: createMockDates(),
+        derive: createMockDerive(),
+        cannabisCapWidget: createMockCannabisCap(),
+      });
+
+      await widget.render({}, container);
+
+      const allSpans = container.querySelectorAll("span");
+      const dayCircleContainers = Array.from(allSpans).filter(
+        (el) => el.style.display === "inline-flex"
+          && el.style.fontFamily.includes("monospace")
+      );
+      expect(dayCircleContainers.length).toBe(5);
+
+      for (const containerEl of dayCircleContainers) {
+        const circles = /** @type {HTMLCollection} */ (containerEl.children);
+        expect(circles.length).toBe(7);
+        const lastCircle = /** @type {HTMLElement} */ (circles[6]);
+        expect(lastCircle.textContent).toBe("\u25cf");
+        expect(lastCircle.style.cursor).not.toBe("pointer");
+        for (let i = 0; i < 6; i++) {
+          const circle = /** @type {HTMLElement} */ (circles[i]);
+          expect(circle.textContent).toBe("\u25cb");
+          expect(circle.style.cursor).toBe("pointer");
+        }
+      }
+    });
+
+    it("empty circles pass correct fileClassName to openEntryModal", async () => {
+      const openEntryModal = vi.fn();
+      const win = /** @type {Window & { TrackerEngine?: { plugin: { openEntryModal: Function } } }} */ (window);
+      const originalTrackerEngine = win.TrackerEngine;
+      win.TrackerEngine = { plugin: { openEntryModal } };
+
+      const tq = createMockQueries();
+      tq.safePagesByTag = vi.fn(() => []);
+      tq.dayISOSet = vi.fn(() => new Set(["2026-06-10"]));
+
+      const widget = new TodayBoardWidget({
+        queries: tq,
+        dates: createMockDates(),
+        derive: createMockDerive(),
+        cannabisCapWidget: createMockCannabisCap(),
+      });
+
+      await widget.render({}, container);
+
+      const allSpans = container.querySelectorAll("span");
+      const dayCircleContainer = /** @type {HTMLElement|undefined} */ (
+        Array.from(allSpans).find(
+          (el) => el.style.display === "inline-flex"
+            && el.style.fontFamily.includes("monospace")
+        )
+      );
+      expect(dayCircleContainer).toBeTruthy();
+
+      const circles = /** @type {HTMLCollection} */ (/** @type {HTMLElement} */ (dayCircleContainer).children);
+      expect(circles.length).toBe(7);
+
+      /** @type {HTMLElement} */ (circles[0]).click();
+      expect(openEntryModal).toHaveBeenCalledTimes(1);
+      expect(openEntryModal).toHaveBeenCalledWith(
+        expect.objectContaining({
+          fileClassName: "Daily Sleep Tracker",
+          initialValues: expect.objectContaining({ date: "2026-06-04" }),
+        })
+      );
+
+      win.TrackerEngine = originalTrackerEngine;
+    });
+
+    it("empty circles call openEntryModal with the exact day's date", async () => {
+      const openEntryModal = vi.fn();
+      const win = /** @type {Window & { TrackerEngine?: { plugin: { openEntryModal: Function } } }} */ (window);
+      const originalTrackerEngine = win.TrackerEngine;
+      win.TrackerEngine = { plugin: { openEntryModal } };
+
+      const tq = createMockQueries();
+      tq.safePagesByTag = vi.fn(() => []);
+      tq.dayISOSet = vi.fn(() => new Set(["2026-06-10"]));
+
+      const widget = new TodayBoardWidget({
+        queries: tq,
+        dates: createMockDates(),
+        derive: createMockDerive(),
+        cannabisCapWidget: createMockCannabisCap(),
+      });
+
+      await widget.render({}, container);
+
+      const allSpans = container.querySelectorAll("span");
+      const dayCircleContainer = /** @type {HTMLElement|undefined} */ (
+        Array.from(allSpans).find(
+          (el) => el.style.display === "inline-flex"
+            && el.style.fontFamily.includes("monospace")
+        )
+      );
+      expect(dayCircleContainer).toBeTruthy();
+
+      const circles = /** @type {HTMLCollection} */ (/** @type {HTMLElement} */ (dayCircleContainer).children);
+      expect(circles.length).toBe(7);
+
+      /** @type {HTMLElement} */ (circles[3]).click();
+      expect(openEntryModal).toHaveBeenCalledTimes(1);
+      expect(openEntryModal).toHaveBeenCalledWith(
+        expect.objectContaining({
+          initialValues: expect.objectContaining({ date: "2026-06-07" }),
+        })
+      );
+
+      /** @type {HTMLElement} */ (circles[0]).click();
+      expect(openEntryModal).toHaveBeenCalledTimes(2);
+      const secondCall = openEntryModal.mock.calls[1][0];
+      expect(secondCall.initialValues.date).toBe("2026-06-04");
+
+      win.TrackerEngine = originalTrackerEngine;
+    });
+
+    it("filled circles open tracker file on click", async () => {
+      const tq = createMockQueries();
+      const sleepPage = makePage(
+        "sleep/2026-06-10.md", "2026-06-10", 100, "2026-06-10",
+        { hours_slept: 7.5, quality: "restful" }
+      );
+      tq.safePagesByTag = vi.fn((_dv, tag) => {
+        if (tag === "#type/sleep") return [sleepPage];
+        return [];
+      });
+      tq.dayISOSet = vi.fn(() => new Set(["2026-06-10"]));
+
+      const openLinkText = vi.fn();
+      const originalApp = globalThis.app;
+      globalThis.app = /** @type {any} */ ({ workspace: { openLinkText } });
+
+      const widget = new TodayBoardWidget({
+        queries: tq,
+        dates: createMockDates(),
+        derive: createMockDerive(),
+        cannabisCapWidget: createMockCannabisCap(),
+      });
+
+      await widget.render({}, container);
+
+      const allSpans = container.querySelectorAll("span");
+      const filledCircle = /** @type {HTMLElement|undefined} */ (
+        Array.from(allSpans).find(
+          (el) => el.title && el.title.includes("2026-06-10")
+        )
+      );
+      expect(filledCircle).toBeTruthy();
+      expect(/** @type {HTMLElement} */ (filledCircle).style.cursor).toBe("pointer");
+
+      /** @type {HTMLElement} */ (filledCircle).click();
+      expect(openLinkText).toHaveBeenCalledTimes(1);
+      expect(openLinkText).toHaveBeenCalledWith("sleep/2026-06-10.md", "", false);
+
+      globalThis.app = originalApp;
+    });
+
+    it("shows entry details in filled circle hover for sleep tracker", async () => {
+      const tq = createMockQueries();
+      const sleepPage = makePage(
+        "sleep/2026-06-10.md", "2026-06-10", 100, "2026-06-10",
+        { hours_slept: 7.5, quality: "restful" }
+      );
+      tq.safePagesByTag = vi.fn((_dv, tag) => {
+        if (tag === "#type/sleep") return [sleepPage];
+        return [];
+      });
+      tq.dayISOSet = vi.fn(() => new Set(["2026-06-10"]));
+
+      const widget = new TodayBoardWidget({
+        queries: tq,
+        dates: createMockDates(),
+        derive: createMockDerive(),
+        cannabisCapWidget: createMockCannabisCap(),
+      });
+
+      await widget.render({}, container);
+
+      const allSpans = container.querySelectorAll("span");
+      const detailCircle = /** @type {HTMLElement|undefined} */ (
+        Array.from(allSpans).find(
+          (el) => el.title && el.title.includes("7.5h")
+        )
+      );
+      expect(detailCircle).toBeTruthy();
+      expect(/** @type {HTMLElement} */ (detailCircle).title).toContain("quality: restful");
+    });
   });
 
   it("renders headline teasers when sleep data available", async () => {
@@ -147,6 +377,57 @@ describe("TodayBoardWidget", () => {
     await widget.render({}, container);
     expect(ccWidget.render).toHaveBeenCalled();
     expect(container.textContent).toContain("Cannabis");
+  });
+
+  it("passes preloaded cannabis pages into the compact cannabis widget", async () => {
+    const dosePages = [makePage("cannabis/2026-06-10.md", "2026-06-10")];
+    const tq = createMockQueries();
+    tq.safePagesByTag = vi.fn((_dv, tag) => {
+      if (tag === TAGS.CANNABIS) return dosePages;
+      return [];
+    });
+    const ccWidget = createMockCannabisCap();
+    ccWidget.doseLogReader.pages = vi.fn(() => dosePages);
+    ccWidget.doseLogReader.allowancePages = vi.fn((pages) => pages);
+
+    const render = vi.fn(async (_container, _mode, opts) => {
+      expect(opts.pages).toBe(dosePages);
+    });
+
+    const widget = new TodayBoardWidget({
+      queries: tq,
+      dates: createMockDates(),
+      derive: createMockDerive(),
+      cannabisCapWidget: { ...ccWidget, render },
+    });
+
+    await widget.render({}, container);
+
+    expect(render).toHaveBeenCalled();
+  });
+
+  it("falls back to never when the cannabis last-dose label is undefined", async () => {
+    const tq = createMockQueries();
+    tq.lastEntryLabel = vi.fn(() => undefined);
+
+    const widget = new TodayBoardWidget({
+      queries: tq,
+      dates: createMockDates(),
+      derive: createMockDerive(),
+      cannabisCapWidget: createMockCannabisCap(),
+    });
+
+    await widget.render({}, container);
+
+    const cannabisHeading = Array.from(container.querySelectorAll("h4")).find(
+      (el) => el.textContent?.includes("Cannabis treatment")
+    );
+    expect(cannabisHeading).toBeTruthy();
+
+    const cannabisCard = cannabisHeading.parentElement;
+    expect(cannabisCard).toBeTruthy();
+    expect(cannabisCard.textContent).toContain("Last dose: never");
+    expect(cannabisCard.textContent).not.toContain("undefined");
   });
 
   it("renders events section", async () => {

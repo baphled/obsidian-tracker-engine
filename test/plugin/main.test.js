@@ -541,6 +541,39 @@ describe('TrackerEnginePlugin', () => {
       expect(typeof w.render).toBe('function');
       expect(typeof w._viz.hasCharts).toBe('function');
     });
+
+    it('wires monthly-board with a MonthlyReview instance', async () => {
+      plugin.app.plugins = {
+        plugins: {
+          dataview: { api: { pages: vi.fn(() => []) } },
+        },
+      };
+      await plugin.onload();
+      const w = plugin.getDashboardWidget('monthly-board');
+      expect(w).not.toBeNull();
+      expect(typeof w.render).toBe('function');
+      expect(plugin._dashboardDeps.monthlyReview).toBeInstanceOf(Engine.MonthlyReview);
+      expect(plugin._dashboardDeps.yearlyReview).toBeInstanceOf(Engine.YearlyReview);
+      expect(plugin._dashboardDeps.thresholdStore.get('CANNABIS_ALLOWANCE_CYCLE_END_DAY')).toBe(23);
+      expect(w._review).toBe(plugin._dashboardDeps.monthlyReview);
+      expect(typeof w._viz.hasCharts).toBe('function');
+    });
+
+    it('wires yearly-board with a YearlyReview instance', async () => {
+      plugin.app.plugins = {
+        plugins: {
+          dataview: { api: { pages: vi.fn(() => []) } },
+        },
+      };
+      await plugin.onload();
+      const w = plugin.getDashboardWidget('yearly-board');
+      expect(w).not.toBeNull();
+      expect(typeof w.render).toBe('function');
+      expect(plugin._dashboardDeps.monthlyReview).toBeInstanceOf(Engine.MonthlyReview);
+      expect(plugin._dashboardDeps.yearlyReview).toBeInstanceOf(Engine.YearlyReview);
+      expect(w._review).toBe(plugin._dashboardDeps.yearlyReview);
+      expect(typeof w._viz.hasCharts).toBe('function');
+    });
   });
 
   // ─── DEFAULT_SETTINGS ───────────────────────────────────────────────

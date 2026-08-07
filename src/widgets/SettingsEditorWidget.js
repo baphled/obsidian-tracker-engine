@@ -89,6 +89,7 @@ export class SettingsEditorWidget {
     const humanLabels = {
       cannabis_oil_cap_ml: 'Cannabis Oil Cap (ml)',
       cannabis_flower_cap_g: 'Cannabis Flower Cap (g)',
+      cannabis_allowance_cycle_end_day: 'Cannabis Allowance Cycle End Day',
       cannabis_oil_price_per_ml: 'Oil Price per ml (£)',
       cannabis_flower_price_per_g: 'Flower Price per g (£)',
       default_dashboard_window: 'Default Dashboard Window (days)',

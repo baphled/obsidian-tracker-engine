@@ -9,8 +9,8 @@
  * Select, Input) open a modal picker on click, matching CapturedTableComponent
  * behaviour.
  *
- * When an entry doesn't exist for the relevant day, the widget auto-creates
- * one (via openEntryModal or Templater) and shows a brief status indicator.
+ * When an entry doesn't exist for the relevant day, the widget shows an
+ * explicit Create button instead of mutating the vault during render.
  * A backfill input beneath each section allows creating entries for arbitrary
  * past dates.
  *
@@ -84,12 +84,6 @@ export class PhaseChecklistWidget {
     /** @private */ this._i18n = i18n;
     /** @private */ this._fileClassReader = fileClassReader || null;
 
-    /**
-     * Tracks "tag:isoDate" keys that have already attempted auto-creation,
-     * preventing duplicate creation on re-render.
-     * @private @type {Set<string>}
-     */
-    this._autoCreateAttempted = new Set();
   }
 
   // --- Section definitions -------------------------------------------------
@@ -109,7 +103,6 @@ export class PhaseChecklistWidget {
         templateName: '\u{1f4a4} Daily Sleep Tracker',
         nightBefore: true,
         fields: [
-          { name: 'hours_slept', label: 'Hours slept', type: 'Number' },
           { name: 'restedness', label: 'Restedness (0-5)', type: 'Number' },
           { name: 'quality', label: 'Quality', type: 'Select', options: ['restful', 'mixed', 'fragmented', 'poor'] },
           { name: 'sleep_mood', label: 'Mood', type: 'Select', options: ['positive', 'neutral', 'negative'] },
@@ -210,10 +203,9 @@ export class PhaseChecklistWidget {
    * Render the routines checklist into a container. All sections are always
    * rendered regardless of time of day.
    *
-   * @param {Object} _dv — Dataview API (unused but kept for signature parity)
-   * @param {HTMLElement} container — DOM element to render into
-   * @param {Object} [opts] — Reserved for backward compatibility. The
-   *   legacy `phaseOverride` property is accepted but ignored.
+   * @param {Object} _dv - Dataview API (unused but kept for signature parity)
+   * @param {HTMLElement} container - DOM element to render into
+    * @param {Object} [opts] - Options object.
    */
   render(_dv, container, opts = {}) {
     const t = this._i18n.t.bind(this._i18n);
@@ -230,6 +222,22 @@ export class PhaseChecklistWidget {
     this._renderBanner(root, t);
 
     const sections = this._allSections();
+    if (opts && opts.phaseOverride) {
+      const PHASE_SECTION_FILTER = {
+        morning: (label) => label.includes('Sleep') || label.includes('Morning'),
+        evening: (label) => label.includes('Wind-Down'),
+      };
+      const filterFn = PHASE_SECTION_FILTER[opts.phaseOverride];
+      if (filterFn) {
+        while (sections.length) sections.pop();
+        for (const section of this._allSections()) {
+          if (filterFn(section.label)) sections.push(section);
+        }
+      } else {
+        sections.length = 0;
+      }
+    }
+
     for (const section of sections) {
       this._renderSection(root, section, todayISO, yesterdayISO, t);
     }
@@ -324,103 +332,13 @@ export class PhaseChecklistWidget {
     if (entry) {
       this._renderChecklist(card, entry, section, t);
     } else {
-      this._renderAutoCreate(card, section, targetISO, t);
+      this._renderCreateButton(card, section, t);
     }
 
     // Backfill row is always available, even when an entry exists.
     this._renderBackfillRow(card, section, t);
 
     root.appendChild(card);
-  }
-
-  // --- Auto-create ---------------------------------------------------------
-
-  /**
-   * Render an auto-create status placeholder and fire creation in the
-   * background. If creation succeeds the status updates to "Entry created";
-   * if it fails (no obsAdapter, no Templater, template missing, etc.) the
-   * status is replaced by the standard create button as a fallback.
-   *
-   * Each section+date combination is only auto-created once per widget
-   * instance to prevent duplicate creation on re-render.
-   *
-   * @param {HTMLElement} card
-   * @param {SectionDescriptor} section
-   * @param {string} targetISO
-   * @param {Function} t
-   */
-  _renderAutoCreate(card, section, targetISO, t) {
-    // No obsAdapter at all — auto-create is impossible; show button/hint now.
-    if (!this._obs) {
-      this._renderCreateButton(card, section, t);
-      return;
-    }
-
-    // Guard: only attempt once per section+date to avoid duplicate creation.
-    const key = `${section.tag}:${targetISO}`;
-    if (this._autoCreateAttempted.has(key)) {
-      this._renderCreateButton(card, section, t);
-      return;
-    }
-    this._autoCreateAttempted.add(key);
-
-    const statusEl = document.createElement('div');
-    statusEl.textContent = '\u23f3 Creating entry...';
-    statusEl.style.cssText = 'margin: 6px 0; font-size: 0.85em; opacity: 0.7; font-style: italic;';
-    card.appendChild(statusEl);
-
-    // Fire and forget — render is not blocked by creation.
-    this._autoCreateEntry(section).then((ok) => {
-      if (ok) {
-        statusEl.textContent = '\u2713 Entry created';
-        if (typeof this._obs.notify === 'function') {
-          this._obs.notify(t('widget.phase_checklist.created', { tracker: section.templateName }));
-        }
-      } else {
-        // Creation failed — replace status with create button fallback.
-        statusEl.remove();
-        this._renderCreateButton(card, section, t);
-      }
-    });
-  }
-
-  /**
-   * Auto-create an entry for the given section using the same creation logic
-   * as the create button: openEntryModal (plugin) first, then Templater.
-   *
-   * @param {SectionDescriptor} section
-   * @returns {Promise<boolean>} — true if creation was triggered, false on failure
-   */
-  async _autoCreateEntry(section) {
-    if (!this._obs) return false;
-
-    try {
-      const fileClassName = section.templateName;
-      const plugin = typeof window !== 'undefined'
-        ? /** @type {any} */ (window).TrackerEngine?.plugin
-        : null;
-
-      if (plugin && typeof plugin.openEntryModal === 'function' && fileClassName) {
-        plugin.openEntryModal({ fileClassName });
-        return true;
-      }
-
-      const vault = this._obs.vault;
-      const templater = this._obs.templater;
-      if (!vault || !templater || typeof templater.create_new_note_from_template !== 'function') {
-        return false;
-      }
-
-      const templatePath = `templates/${section.templateName}.md`;
-      const templateFile = vault.getAbstractFileByPath(templatePath);
-      if (!templateFile) return false;
-
-      await templater.create_new_note_from_template(templateFile, null, undefined, true);
-      return true;
-    } catch (err) {
-      console.error('[PhaseChecklistWidget] auto-create failed:', err);
-      return false;
-    }
   }
 
   // --- Backfill ------------------------------------------------------------

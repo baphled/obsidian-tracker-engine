@@ -13,16 +13,19 @@
  */
 
 import { TAGS } from "../constants/tags.js";
-import { THRESHOLDS } from "../constants/thresholds.js";
+import { PARAMS } from "../constants/params.js";
 import { PhaseChecklistWidget } from "./PhaseChecklistWidget.js";
+import { fileClassNameForTag } from "../plugin/capture/TrackerTypePicker.js";
 
 export class TodayBoardWidget {
   /**
    * @param {Object} deps
-   * @param {Object} deps.queries  - TrackerQueries-like
-   * @param {Object} deps.dates    - TrackerDates-like
-   * @param {Object} deps.derive   - TrackerDerive-like
-   * @param {Object} deps.cannabisCapWidget - CannabisCapWidget instance
+ * @param {Object} deps.queries  - TrackerQueries-like
+ * @param {Object} deps.dates    - TrackerDates-like
+ * @param {Object} deps.derive   - TrackerDerive-like
+ * @param {Object} deps.cannabisCapWidget - CannabisCapWidget instance
+ * @param {Object} deps.doseLogReader - CannabisDoseLogReader seam
+ * @param {Object} [deps.settings] - SettingsStore-like (for allowance cycle)
  * @param {Object} [deps.modals] - TrackerModals-like (for PhaseChecklistWidget)
  * @param {Object} [deps.obsAdapter] - ObsidianAdapter instance (for PhaseChecklistWidget)
  * @param {Object} [deps.fsAdapter] - FileSystemAdapter instance (for PhaseChecklistWidget)
@@ -30,16 +33,17 @@ export class TodayBoardWidget {
  * @param {Object} [deps.fileClassReader] - FileClassReader instance (for PhaseChecklistWidget)
    */
   constructor(deps) {
-    /** @private */ this._queries = deps.queries;
-    /** @private */ this._dates = deps.dates;
-    /** @private */ this._derive = deps.derive;
-    /** @private */ this._cannabisCap = deps.cannabisCapWidget;
+    this._queries = deps.queries;
+    this._dates = deps.dates;
+    this._derive = deps.derive;
+    this._cannabisCap = deps.cannabisCapWidget;
+    this._doseLogReader = deps.doseLogReader || (deps.cannabisCapWidget && deps.cannabisCapWidget.doseLogReader) || null;
+    this._settings = deps.settings || null;
+    this._hiddenFoundations = new Set();
 
-    /** @private */ this._i18n = deps.i18n || null;
+    this._i18n = deps.i18n || null;
 
-    // Optional - PhaseChecklistWidget integration
     const hasPhaseChecklistDeps = deps.i18n && deps.queries && deps.dates;
-    /** @private */
     this._phaseChecklist = hasPhaseChecklistDeps
       ? new PhaseChecklistWidget({
           i18n: deps.i18n,
@@ -56,7 +60,7 @@ export class TodayBoardWidget {
   /**
    * Render the today board into the container.
    *
-   * @param {Object} dv — Dataview API
+ * @param {Object} dv - Dataview API
    * @param {HTMLElement} container
    * @param {Object} [opts]
    */
@@ -65,7 +69,8 @@ export class TodayBoardWidget {
     const td = this._dates;
     const tderive = this._derive;
     const app = globalThis.app;
-    const CANNABIS_MONTHLY_CAP_FLOWER_G = this._cannabisCap.CANNABIS_MONTHLY_CAP_FLOWER_G || THRESHOLDS.CANNABIS_FLOWER_CAP_G;
+    const CANNABIS_MONTHLY_CAP_FLOWER_G = this._resolveCannabisFlowerCap();
+    const allowanceCycleEndDay = this._resolveAllowanceCycleEndDay(opts);
 
     const now = new Date();
     const todayISO = td.todayISO();
@@ -114,6 +119,7 @@ export class TodayBoardWidget {
       burn:     "3. Resources/Health/Calories/🔥 Daily Burn Dashboard",
       regulation: "3. Resources/Health/Mental Health Modalities/Quick Regulation Dashboard",
       panic:    "3. Resources/Health/Mental Health Modalities/Panic Debrief Dashboard",
+      supplement: "1. Projects/Personal Development/Trackers/Health/Supplements",
       checkin:  "🧭 Check-in Dashboard",
     };
 
@@ -171,8 +177,8 @@ export class TodayBoardWidget {
     const minute = now.getMinutes();
     let phase = "night";
     if (hour >= 5 && hour < 12) phase = "morning";
-    else if (hour >= THRESHOLDS.PHASE_DAY_HOUR && hour < THRESHOLDS.PHASE_EVENING_HOUR) phase = "day";
-    else if ((hour >= THRESHOLDS.PHASE_EVENING_HOUR && hour < THRESHOLDS.PHASE_NIGHT_HOUR) || (hour === THRESHOLDS.PHASE_NIGHT_HOUR && minute < 30)) phase = "evening";
+      else if (hour >= PARAMS.PHASE_DAY_HOUR && hour < PARAMS.PHASE_EVENING_HOUR) phase = "day";
+      else if ((hour >= PARAMS.PHASE_EVENING_HOUR && hour < PARAMS.PHASE_NIGHT_HOUR) || (hour === PARAMS.PHASE_NIGHT_HOUR && minute < 30)) phase = "evening";
 
     const PHASE_CONFIG = {
       morning: {
@@ -265,25 +271,26 @@ export class TodayBoardWidget {
       const MIN_N = 3;
       const sleepMap = tderive.dateMapNumber(dv, "type/sleep", "hours_slept", "first");
       const rec = tderive.windowMeanFromMap(sleepMap, td.daysAgoISO(2), td.todayISO());
-      const pri = tderive.windowMeanFromMap(sleepMap, td.daysAgoISO(THRESHOLDS.FORECAST_PRIOR_LOOKBACK_DAYS), td.daysAgoISO(3));
+      const pri = tderive.windowMeanFromMap(sleepMap, td.daysAgoISO(PARAMS.FORECAST_PRIOR_LOOKBACK_DAYS), td.daysAgoISO(3));
       if (rec.n >= MIN_N && pri.n >= MIN_N && rec.avg !== null && pri.avg !== null) {
         const delta = rec.avg - pri.avg;
-        if (delta <= -THRESHOLDS.TREND_DELTA_SLEEP) teasers.push(`📉 Sleep trending down (${rec.avg.toFixed(1)}h vs ${pri.avg.toFixed(1)}h)`);
-        else if (delta >= THRESHOLDS.TREND_DELTA_SLEEP) teasers.push(`📈 Sleep trending up (${rec.avg.toFixed(1)}h vs ${pri.avg.toFixed(1)}h)`);
+        if (delta <= -PARAMS.TREND_DELTA_SLEEP) teasers.push(`📉 Sleep trending down (${rec.avg.toFixed(1)}h vs ${pri.avg.toFixed(1)}h)`);
+        else if (delta >= PARAMS.TREND_DELTA_SLEEP) teasers.push(`📈 Sleep trending up (${rec.avg.toFixed(1)}h vs ${pri.avg.toFixed(1)}h)`);
         else teasers.push(`📊 Sleep steady (~${rec.avg.toFixed(1)}h)`);
       }
 
-      const dosePagesAll = tq.safePagesByTag(dv, TAGS.CANNABIS);
-      let flowerG = 0;
-      for (const p of dosePagesAll) {
-        const iso = td.pageDateISO(p);
-        if (iso && iso.startsWith(monthPrefix)) {
-          flowerG += tderive.cannabisCapContribution(p);
-        }
-      }
-      const proj = tderive.projectMonthEnd(flowerG, todayISO);
-      if (proj && proj.dayOfMonth >= 3 && flowerG > 0) {
-        teasers.push(`🌿 ~${proj.projected.toFixed(0)}g flower projected this month / ${CANNABIS_MONTHLY_CAP_FLOWER_G}g`);
+      const dosePagesAll = this._doseLogReader.pages(dv);
+      const allowancePages = this._doseLogReader.allowancePages(dosePagesAll, todayISO, allowanceCycleEndDay);
+      const allowanceTotals = this._doseLogReader.totals(allowancePages, tderive);
+      const flowerG = allowanceTotals.flowerG;
+      const allowancePeriod = td.allowancePeriod(todayISO, allowanceCycleEndDay);
+      const periodStartMs = Date.parse(`${allowancePeriod.start}T00:00:00`);
+      const periodEndMs = Date.parse(`${allowancePeriod.end}T00:00:00`);
+      const periodDays = Math.max(1, Math.floor((periodEndMs - periodStartMs) / 86400000) + 1);
+      const daysElapsed = Math.max(1, Math.floor((Date.parse(`${todayISO}T00:00:00`) - periodStartMs) / 86400000) + 1);
+      const projected = flowerG > 0 ? (flowerG / daysElapsed) * periodDays : 0;
+      if (daysElapsed >= 3 && flowerG > 0) {
+        teasers.push(`🌿 ~${projected.toFixed(0)}g flower projected by allowance end / ${CANNABIS_MONTHLY_CAP_FLOWER_G}g`);
       }
 
       if (teasers.length) {
@@ -309,12 +316,18 @@ export class TodayBoardWidget {
         .filter((p) => !hasTag(p, TAGS.NIGHT_ROUTINE));
       const morningPages = tq.safePagesByTag(dv, TAGS.MORNING_ROUTINE);
       const windDownPages = tq.safePagesByTag(dv, TAGS.NIGHT_ROUTINE);
+      const stateCheckPages = tq.safePagesByTag(dv, TAGS.STATE_CHECK);
+      const supplementPages = tq.safePagesByTag(dv, TAGS.SUPPLEMENT);
 
       const foundations = [
-        { label: "💤 Sleep", pages: sleepPages, dash: DASH.sleep, nightBefore: true, showExtras: true },
-        { label: "🌞 Morning", pages: morningPages, dash: DASH.checkin, dashLabel: "Check-in" },
-        { label: "🌙 Wind-Down", pages: windDownPages, dash: DASH.checkin, dashLabel: "Check-in" },
+        { tag: TAGS.SLEEP, label: "💤 Sleep", pages: sleepPages, dash: DASH.sleep, nightBefore: true, showExtras: true },
+        { tag: TAGS.MORNING_ROUTINE, label: "🌞 Morning", pages: morningPages, dash: DASH.checkin, dashLabel: "Check-in" },
+        { tag: TAGS.NIGHT_ROUTINE, label: "🌙 Wind-Down", pages: windDownPages, dash: DASH.checkin, dashLabel: "Check-in" },
+        { tag: TAGS.STATE_CHECK, label: "📊 Daily State", pages: stateCheckPages, dash: DASH.checkin, dashLabel: "Check-in" },
+        { tag: TAGS.SUPPLEMENT, label: "💊 Supplements", pages: supplementPages, dash: DASH.supplement, dashLabel: "Dashboard" },
       ];
+
+      const filteredFoundations = foundations;
 
       const card = widgetCard("🏛 Foundations", "Daily anchors — rhythm tracking", "foundation");
       const grid = widgetGrid();
@@ -325,11 +338,12 @@ export class TodayBoardWidget {
         return null;
       };
 
-      for (const t of foundations) {
+      for (const t of filteredFoundations) {
+        if (this._hiddenFoundations.has(t.tag)) continue;
+
         const set = dayISOSet(t.pages);
         const done = isLogged(t, set);
         const s = streak(set);
-        const strip = last7Strip(set);
         const status = done
           ? (t.nightBefore ? "✅ last night" : "✅ today")
           : (t.nightBefore ? "⚠️ last night missing" : "⚠️ missing");
@@ -337,7 +351,10 @@ export class TodayBoardWidget {
 
         const labelEl = rowCell((isSpotlight ? "★ " : "") + t.label, { bold: true });
         if (isSpotlight) { labelEl.style.fontWeight = "700"; labelEl.style.color = "var(--text-accent)"; }
-        grid.appendChild(labelEl);
+
+        const row = document.createElement("div");
+        row.style.display = "contents";
+        row.appendChild(labelEl);
 
         const metric = document.createElement("div");
         metric.style.cssText = "display: flex; gap: 10px; align-items: center; flex-wrap: wrap;";
@@ -359,16 +376,96 @@ export class TodayBoardWidget {
         }
 
         metric.appendChild(rowCell(`streak ${s}`, { muted: true }));
-        const stripEl = document.createElement("span");
-        stripEl.textContent = strip;
-        stripEl.style.cssText = "white-space: nowrap; font-family: var(--font-monospace, monospace); letter-spacing: 0.1em;";
-        stripEl.title = "Last 7 days — leftmost = 6 days ago, rightmost = today";
-        metric.appendChild(stripEl);
-        grid.appendChild(metric);
+
+        const pageByISO = new Map();
+        for (const p of t.pages) {
+          const iso = td.pageDateISO(p);
+          if (iso) pageByISO.set(iso, p);
+        }
+
+        const dayCircles = document.createElement("span");
+        dayCircles.style.cssText = "white-space: nowrap; font-family: var(--font-monospace, monospace); display: inline-flex; gap: 1px; align-items: center;";
+        dayCircles.title = "Leftmost = 6 days ago, rightmost = today";
+
+        const baseMs = Date.parse(todayISO + "T00:00:00");
+        const oneDay = 86400000;
+        for (let i = 6; i >= 0; i--) {
+          const d = new Date(baseMs - i * oneDay);
+          const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+          const hasEntry = set.has(iso);
+          const circle = document.createElement("span");
+          circle.textContent = hasEntry ? "\u25cf" : "\u25cb";
+
+          if (hasEntry) {
+            const page = pageByISO.get(iso);
+            if (page && t.showExtras) {
+              const info = [];
+              const hours = page.hours_slept;
+              if (typeof hours === "number") info.push(`${hours}h`);
+              else if (typeof hours === "string" && hours.trim()) info.push(`${hours}h`);
+              const quality = page.quality;
+              if (typeof quality === "string" && quality.trim()) info.push(`quality: ${quality}`);
+              if (info.length) {
+                circle.title = `${iso}: ${info.join(" · ")}`;
+              } else {
+                circle.title = `${iso}: logged`;
+              }
+            } else {
+              circle.title = `${iso}: logged`;
+            }
+            if (page) {
+              circle.style.cursor = "pointer";
+              circle.addEventListener("click", async (e) => {
+                e.stopPropagation();
+                try {
+                  await app.workspace.openLinkText(page.file.path, "", false);
+                } catch (err) {
+                  console.error("[today:openEntry]", err);
+                }
+              });
+            }
+          } else {
+            circle.style.cursor = "pointer";
+            circle.addEventListener("click", async (e) => {
+              e.stopPropagation();
+              try {
+                const fileClassName = fileClassNameForTag(t.tag);
+                const plugin = typeof window !== "undefined"
+                  ? /** @type {any} */ (window).TrackerEngine?.plugin
+                  : null;
+                if (plugin && typeof plugin.openEntryModal === "function" && fileClassName) {
+                  plugin.openEntryModal({ fileClassName, initialValues: { date: iso } });
+                }
+              } catch (err) {
+                console.error("[today:createEntry]", err);
+              }
+            });
+          }
+
+          dayCircles.appendChild(circle);
+        }
+        metric.appendChild(dayCircles);
+        row.appendChild(metric);
 
         const linkCell = document.createElement("div");
+        if (done) {
+          const hideBtn = document.createElement("button");
+          hideBtn.type = "button";
+          hideBtn.textContent = "✕";
+          hideBtn.title = "Hide this foundation";
+          hideBtn.style.cssText = "opacity: 0.5; cursor: pointer; font-size: 0.8em; background: none; border: none; padding: 0; margin-right: 6px;";
+          hideBtn.addEventListener("click", (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            this._hiddenFoundations.add(t.tag);
+            row.style.display = "none";
+          });
+          linkCell.appendChild(hideBtn);
+        }
         linkCell.appendChild(dashLink(t.dashLabel || "dashboard", t.dash, { title: `Open ${t.label} detail`, muted: true }));
-        grid.appendChild(linkCell);
+        row.appendChild(linkCell);
+
+        grid.appendChild(row);
       }
       card.appendChild(grid);
       widgetMap.foundations = card;
@@ -443,17 +540,18 @@ export class TodayBoardWidget {
 
     // ═══ 3. Cannabis ══════════════════════════════════════════════════════
     try {
+      const dosePages = this._doseLogReader.pages(dv);
       const card = widgetCard("🌿 Cannabis treatment", "Clinical priority — prescribed treatment", "clinical", {
         target: DASH.cannabis, title: "Open the Cannabis Dose Log Dashboard",
       });
-      await this._cannabisCap.render(card, "compact", { i18n: this._i18n });
+      await this._cannabisCap.render(card, "compact", { i18n: this._i18n, pages: dosePages });
 
-      const dosePages = tq.safePagesByTag(dv, TAGS.CANNABIS);
       const monthCount = countThisMonth(dosePages);
       const weekCount = countThisWeek(dosePages);
+      const lastDoseLabel = this._doseLogReader.lastDoseLabel(dosePages);
       const summary = document.createElement("div");
       summary.style.cssText = "font-size: 0.9em; opacity: 0.85; margin-top: 4px;";
-      summary.textContent = `Last dose: ${lastLabel(dosePages)} · ${weekCount} sessions this week · ${monthCount} this month`;
+      summary.textContent = `Last dose: ${lastDoseLabel} · ${weekCount} sessions this week · ${monthCount} this month`;
       card.appendChild(summary);
       widgetMap.cannabis = card;
     } catch (err) {
@@ -497,5 +595,38 @@ export class TodayBoardWidget {
     }
 
     container.appendChild(root);
+  }
+
+  /**
+   * Resolve the allowance-cycle end day from settings.
+   * @param {Object} [opts]
+   * @returns {number}
+   */
+  _resolveAllowanceCycleEndDay(opts) {
+    const store = (opts && opts.settingsStore) || this._settings;
+    if (!store || store.initialized !== true || typeof store.get !== 'function') {
+      return 23;
+    }
+
+    const value = store.get('cannabis_allowance_cycle_end_day');
+    return typeof value === 'number' && Number.isFinite(value) ? value : 23;
+  }
+
+  /**
+   * Resolve the flower cap from the nested cannabis widget or settings.
+   * @returns {number}
+   */
+  _resolveCannabisFlowerCap() {
+    const store = this._cannabisCap && this._cannabisCap._settings ? this._cannabisCap._settings : this._settings;
+    if (store && store.initialized === true && typeof store.get === 'function') {
+      const value = store.get('cannabis_flower_cap_g');
+      if (typeof value === 'number' && Number.isFinite(value)) return value;
+    }
+
+    if (this._cannabisCap && typeof this._cannabisCap.CANNABIS_MONTHLY_CAP_FLOWER_G === 'number') {
+      return this._cannabisCap.CANNABIS_MONTHLY_CAP_FLOWER_G;
+    }
+
+    return 60;
   }
 }

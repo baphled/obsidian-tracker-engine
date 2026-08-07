@@ -135,6 +135,45 @@ class TrackerDates {
     return out;
   }
 
+  /**
+   * Allowance period ending on `cycleEndDay` (default 23), expressed in the
+   * user's local ISO date frame.
+   * @param {string} refISO
+   * @param {number} [cycleEndDay=23]
+   * @returns {{ start: string, end: string, label: string }}
+   */
+  allowancePeriod(refISO, cycleEndDay = 23) {
+    const ref = typeof refISO === "string" && /^\d{4}-\d{2}-\d{2}$/.test(refISO)
+      ? refISO
+      : this.todayISO();
+    const parsed = new Date(Date.parse(`${ref}T00:00:00`));
+    if (Number.isNaN(parsed.getTime())) {
+      return { start: ref, end: ref, label: ref };
+    }
+
+    const year = parsed.getFullYear();
+    const month = parsed.getMonth();
+    const day = parsed.getDate();
+    const startDay = cycleEndDay + 1;
+
+    const start = day > cycleEndDay
+      ? this._localISO(new Date(year, month, startDay))
+      : this._localISO(new Date(year, month - 1, startDay));
+    const end = day > cycleEndDay
+      ? this._localISO(new Date(year, month + 1, cycleEndDay))
+      : this._localISO(new Date(year, month, cycleEndDay));
+
+    const startDate = new Date(Date.parse(`${start}T00:00:00`));
+    const endDate = new Date(Date.parse(`${end}T00:00:00`));
+    const months = [
+      "Jan", "Feb", "Mar", "Apr", "May", "Jun",
+      "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+    ];
+    const label = `${startDate.getDate()} ${months[startDate.getMonth()]} → ${endDate.getDate()} ${months[endDate.getMonth()]}`;
+
+    return { start, end, label };
+  }
+
   // Monday-start week boundary for the week CONTAINING `refISO`.
   weekStartISO(refISO) {
     const ref = refISO || this.todayISO();

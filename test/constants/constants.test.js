@@ -1,11 +1,11 @@
 // @ts-check
 import { describe, it, expect } from 'vitest';
 import { TAGS } from '../../src/constants/tags.js';
-import { THRESHOLDS } from '../../src/constants/thresholds.js';
+import { PARAMS } from '../../src/constants/params.js';
 import { ADAPTER_PREFIXES } from '../../src/constants/messages.js';
 import {
   TAGS as TAGS_BARREL,
-  THRESHOLDS as THRESHOLDS_BARREL,
+  PARAMS as PARAMS_BARREL,
   ADAPTER_PREFIXES as ADAPTER_PREFIXES_BARREL,
 } from '../../src/constants/index.js';
 
@@ -48,17 +48,16 @@ describe('TAGS', () => {
   });
 });
 
-describe('THRESHOLDS', () => {
+describe('PARAMS', () => {
   it('all top-level values are numbers or known non-number types', () => {
     const NON_NUMBER_KEYS = new Set([
       'HYDRATION_VOLUMES',
       'HYDRATION_KCAL_PER_100ML',
       'WIND_DOWN_RESTFUL_PATTERN',
-      'CANNABIS_PRODUCTS',
     ]);
-    for (const [key, value] of Object.entries(THRESHOLDS)) {
+    for (const [key, value] of Object.entries(PARAMS)) {
       if (NON_NUMBER_KEYS.has(key)) {
-        // HYDRATION_VOLUMES and CANNABIS_PRODUCTS are frozen objects/arrays,
+        // HYDRATION_VOLUMES is a frozen object,
         // WIND_DOWN_RESTFUL_PATTERN is a regex source string
         expect(typeof value === 'object' || typeof value === 'string', `${key} should be object or string`).toBe(true);
       } else {
@@ -67,52 +66,40 @@ describe('THRESHOLDS', () => {
     }
   });
 
-  it('has the correct sleep threshold values', () => {
-    expect(THRESHOLDS.SLEEP_SHORT_H).toBe(6);
-    expect(THRESHOLDS.SLEEP_TARGET_H).toBe(7.5);
-    expect(THRESHOLDS.MORNING_CUTOFF_MINUTES).toBe(660);
-  });
-
   it('has the correct HYDRATION_VOLUMES values', () => {
-    expect(THRESHOLDS.HYDRATION_VOLUMES.sip).toBe(50);
-    expect(THRESHOLDS.HYDRATION_VOLUMES.pint).toBe(568);
+    expect(PARAMS.HYDRATION_VOLUMES.sip).toBe(50);
+    expect(PARAMS.HYDRATION_VOLUMES.pint).toBe(568);
   });
 
   it('has the correct regulation and recovery values', () => {
-    expect(THRESHOLDS.REGULATION_PER_EVENT).toBe(2);
-    expect(THRESHOLDS.REGULATION_TOTAL_CAP).toBe(3);
-    expect(THRESHOLDS.SLEEP_DEBT_CLEAR_PER_NIGHT).toBe(1.5);
-    expect(THRESHOLDS.HYDRATION_TARGET_ML).toBe(2000);
+    expect(PARAMS.REGULATION_PER_EVENT).toBe(2);
+    expect(PARAMS.REGULATION_TOTAL_CAP).toBe(3);
+    expect(PARAMS.SLEEP_DEBT_CLEAR_PER_NIGHT).toBe(1.5);
   });
 
   it('HYDRATION_VOLUMES is frozen', () => {
-    expect(Object.isFrozen(THRESHOLDS.HYDRATION_VOLUMES)).toBe(true);
+    expect(Object.isFrozen(PARAMS.HYDRATION_VOLUMES)).toBe(true);
   });
 
-  it('THRESHOLDS is frozen', () => {
-    expect(Object.isFrozen(THRESHOLDS)).toBe(true);
+  it('PARAMS is frozen', () => {
+    expect(Object.isFrozen(PARAMS)).toBe(true);
   });
 
-  it('cannot mutate THRESHOLDS', () => {
+  it('cannot mutate PARAMS', () => {
     expect(() => {
       // @ts-ignore — intentional mutation attempt to verify freeze
-      THRESHOLDS.SLEEP_SHORT_H = 8;
+      PARAMS.REGULATION_PER_EVENT = 8;
     }).toThrow(TypeError);
   });
 
-  it('CANNABIS_PRODUCTS is a frozen array', () => {
-    expect(Array.isArray(THRESHOLDS.CANNABIS_PRODUCTS)).toBe(true);
-    expect(Object.isFrozen(THRESHOLDS.CANNABIS_PRODUCTS)).toBe(true);
-  });
-
   it('WIND_DOWN_RESTFUL_PATTERN is a string', () => {
-    expect(typeof THRESHOLDS.WIND_DOWN_RESTFUL_PATTERN).toBe('string');
+    expect(typeof PARAMS.WIND_DOWN_RESTFUL_PATTERN).toBe('string');
   });
 
   it('cannot mutate HYDRATION_VOLUMES', () => {
     expect(() => {
       // @ts-ignore — intentional mutation attempt to verify freeze
-      THRESHOLDS.HYDRATION_VOLUMES.sip = 100;
+      PARAMS.HYDRATION_VOLUMES.sip = 100;
     }).toThrow(TypeError);
   });
 });
@@ -154,8 +141,8 @@ describe('constants barrel export (index.js)', () => {
     expect(TAGS_BARREL).toBeDefined();
   });
 
-  it('exports THRESHOLDS from the barrel', () => {
-    expect(THRESHOLDS_BARREL).toBeDefined();
+  it('exports PARAMS from the barrel', () => {
+    expect(PARAMS_BARREL).toBeDefined();
   });
 
   it('exports ADAPTER_PREFIXES from the barrel', () => {
@@ -166,8 +153,8 @@ describe('constants barrel export (index.js)', () => {
     expect(TAGS_BARREL).toBe(TAGS);
   });
 
-  it('barrel THRESHOLDS is the same reference as the source THRESHOLDS', () => {
-    expect(THRESHOLDS_BARREL).toBe(THRESHOLDS);
+  it('barrel PARAMS is the same reference as the source PARAMS', () => {
+    expect(PARAMS_BARREL).toBe(PARAMS);
   });
 
   it('barrel ADAPTER_PREFIXES is the same reference as the source ADAPTER_PREFIXES', () => {

@@ -38,7 +38,7 @@
         ? 'number'
         : descriptor.type === 'Boolean'
           ? 'boolean'
-          : name.endsWith('_time')
+          : name === 'bedtime' || name.endsWith('_time')
             ? 'time'
           : 'text';
 </script>

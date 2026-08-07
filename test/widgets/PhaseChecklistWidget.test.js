@@ -152,7 +152,7 @@ describe('PhaseChecklistWidget', () => {
   });
 
   afterEach(() => {
-    delete window.TrackerEngine;
+    Reflect.deleteProperty(window, 'TrackerEngine');
   });
 
   describe('construction', () => {
@@ -186,15 +186,36 @@ describe('PhaseChecklistWidget', () => {
     });
   });
 
-  describe('always-on rendering', () => {
-    it('renders all sections regardless of phaseOverride', () => {
+  describe('phase filtering', () => {
+    it('renders sleep and morning sections for morning phaseOverride', () => {
       const widget = new PhaseChecklistWidget({ i18n, queries: makeQueries(), dates: makeDates() });
-      widget.render({}, container, { phaseOverride: 'off' });
-      // phaseOverride is ignored — all 3 sections always render
+      widget.render({}, container, { phaseOverride: 'morning' });
+
       expect(container.textContent).toContain("Today's Routines");
       expect(container.textContent).toContain('Last Night');
       expect(container.textContent).toContain('Morning Routine');
+      expect(container.textContent).not.toContain('Wind-Down');
+    });
+
+    it('renders only wind-down for evening phaseOverride', () => {
+      const widget = new PhaseChecklistWidget({ i18n, queries: makeQueries(), dates: makeDates() });
+      widget.render({}, container, { phaseOverride: 'evening' });
+
+      expect(container.textContent).toContain("Today's Routines");
+      expect(container.textContent).not.toContain('Last Night');
+      expect(container.textContent).not.toContain('Morning Routine');
       expect(container.textContent).toContain('Wind-Down');
+    });
+
+    it('renders no sections for off phaseOverride', () => {
+      const widget = new PhaseChecklistWidget({ i18n, queries: makeQueries(), dates: makeDates() });
+      widget.render({}, container, { phaseOverride: 'off' });
+
+      expect(container.textContent).toContain("Today's Routines");
+      expect(container.textContent).not.toContain('Last Night');
+      expect(container.textContent).not.toContain('Morning Routine');
+      expect(container.textContent).not.toContain('Wind-Down');
+      expect(container.querySelectorAll('button')).toHaveLength(0);
     });
 
     it('renders all sections with no phaseOverride at all', () => {
@@ -216,9 +237,8 @@ describe('PhaseChecklistWidget', () => {
       expect(container.textContent).toContain('Wind-Down');
     });
 
-    it('shows auto-create status and backfill buttons when no entries exist', async () => {
+    it('renders create buttons and backfill buttons when no entries exist', async () => {
       const obs = makeObsAdapter();
-      // Provide a vault that returns a template file
       obs.vault.getAbstractFileByPath = vi.fn((path) => path ? { path, name: path.split('/').pop() } : null);
       const widget = new PhaseChecklistWidget({
         i18n,
@@ -230,24 +250,26 @@ describe('PhaseChecklistWidget', () => {
       });
       widget.render({}, container);
 
-      // Each section shows auto-create status initially
-      expect(container.textContent).toContain('Creating entry...');
+      await new Promise((r) => setTimeout(r, 0));
+      expect(obs.templater.create_new_note_from_template).not.toHaveBeenCalled();
 
-      // Each section has a backfill button (3 sections = 3 backfill buttons)
       const buttons = container.querySelectorAll('button');
-      expect(buttons.length).toBe(3);
-      expect(buttons[0].textContent).toContain('Create');
-      expect(buttons[1].textContent).toContain('Create');
-      expect(buttons[2].textContent).toContain('Create');
+      expect(buttons.length).toBe(6);
+      expect(buttons[0].textContent).toContain('Daily Sleep Tracker');
+      expect(buttons[1].textContent).toBe('Create');
+      expect(buttons[2].textContent).toContain('Morning Routine');
+      expect(buttons[3].textContent).toBe('Create');
+      expect(buttons[4].textContent).toContain('Wind-Down Routine');
+      expect(buttons[5].textContent).toBe('Create');
 
-      // Let microtasks settle — auto-create resolves
       await new Promise((r) => setTimeout(r, 0));
     });
 
-    it('auto-creates Morning Routine through the plugin modal on render', async () => {
+    it('opens the plugin modal from the create button for missing entries', async () => {
       const openEntryModal = vi.fn();
-      window.TrackerEngine = { plugin: { openEntryModal } };
+      Reflect.set(window, 'TrackerEngine', { plugin: { openEntryModal } });
       const obs = makeObsAdapter();
+      obs.vault.getAbstractFileByPath = vi.fn((path) => path ? { path, name: path.split('/').pop() } : null);
 
       const widget = new PhaseChecklistWidget({
         i18n,
@@ -259,12 +281,48 @@ describe('PhaseChecklistWidget', () => {
       });
       widget.render({}, container);
 
-      // Auto-create fires synchronously for all 3 sections via openEntryModal
-      expect(openEntryModal).toHaveBeenCalledWith({ fileClassName: '🌞 Morning Routine' });
-      expect(openEntryModal).toHaveBeenCalledWith({ fileClassName: '💤 Daily Sleep Tracker' });
-      expect(openEntryModal).toHaveBeenCalledWith({ fileClassName: '🌙 Wind-Down Routine' });
-      // Templater path not reached when plugin.openEntryModal is available
+      expect(openEntryModal).not.toHaveBeenCalled();
       expect(obs.templater.create_new_note_from_template).not.toHaveBeenCalled();
+
+      const buttons = container.querySelectorAll('button');
+      expect(buttons.length).toBe(6);
+      expect(buttons[0].textContent).toContain('Daily Sleep Tracker');
+      expect(buttons[1].textContent).toBe('Create');
+      expect(buttons[2].textContent).toContain('Morning Routine');
+      expect(buttons[3].textContent).toBe('Create');
+      expect(buttons[4].textContent).toContain('Wind-Down Routine');
+      expect(buttons[5].textContent).toBe('Create');
+
+      buttons[0].click();
+      expect(openEntryModal).toHaveBeenCalledTimes(1);
+      expect(openEntryModal).toHaveBeenCalledWith(
+        expect.objectContaining({ fileClassName: '💤 Daily Sleep Tracker' })
+      );
+    });
+
+    it('does not create missing checklist entries during repeated renders', async () => {
+      const obs = makeObsAdapter();
+      obs.vault.getAbstractFileByPath = vi.fn((path) => path ? { path, name: path.split('/').pop() } : null);
+
+      const deps = {
+        i18n,
+        queries: makeQueries(),
+        dates: makeDates(),
+        modals: makeModals(),
+        obsAdapter: obs,
+        fsAdapter: makeFsAdapter(),
+      };
+
+      const firstWidget = new PhaseChecklistWidget(deps);
+      firstWidget.render({}, document.createElement('div'));
+
+      const secondWidget = new PhaseChecklistWidget(deps);
+      secondWidget.render({}, document.createElement('div'));
+
+      await new Promise((r) => setTimeout(r, 0));
+
+      expect(obs.templater.create_new_note_from_template).not.toHaveBeenCalled();
+      expect(obs.notify).not.toHaveBeenCalledWith(expect.stringContaining('created'));
     });
 
     it('shows progress text when sleep entry exists', () => {
@@ -280,8 +338,7 @@ describe('PhaseChecklistWidget', () => {
       const widget = new PhaseChecklistWidget({ i18n, queries, dates });
       widget.render({}, container, { phaseOverride: 'morning' });
 
-      // Sleep section should show progress (1/13 done — just trouble_falling_asleep)
-      expect(container.textContent).toContain('1/13 done');
+      expect(container.textContent).toContain('1/12 done');
     });
 
     it('shows checkboxes for Boolean fields when entry exists', () => {
@@ -340,8 +397,9 @@ describe('PhaseChecklistWidget', () => {
       widget.render({}, container, { phaseOverride: 'morning' });
 
       // Should show values
-      expect(container.textContent).toContain('7.5');
       expect(container.textContent).toContain('restful');
+      expect(container.textContent).not.toContain('7.5');
+      expect(container.querySelector('[data-field-name="hours_slept"]')).toBeNull();
     });
 
     it('derives hours_slept when editing bedtime via section-derivedFields', async () => {
@@ -375,9 +433,15 @@ describe('PhaseChecklistWidget', () => {
       const allSpans = container.querySelectorAll('span');
       const bedtimeSpan = Array.from(allSpans).find((s) => s.textContent === 'Bedtime');
       expect(bedtimeSpan).not.toBeNull();
+      if (!bedtimeSpan) {
+        throw new Error('Bedtime span not found');
+      }
 
       // Click the parent row (the click listener is on the row div)
       const row = bedtimeSpan.parentElement;
+      if (!row) {
+        throw new Error('Bedtime row not found');
+      }
       row.click();
       await new Promise((resolve) => setTimeout(resolve, 50));
 
@@ -415,7 +479,7 @@ describe('PhaseChecklistWidget', () => {
 
       // Should find sleep section with progress
       expect(container.textContent).toContain('Sleep');
-      expect(container.textContent).toContain('1/13 done');
+      expect(container.textContent).toContain('1/12 done');
     });
   });
 
@@ -433,12 +497,14 @@ describe('PhaseChecklistWidget', () => {
         i18n, queries: makeQueries(), dates: makeDates(), obsAdapter: obs, fsAdapter: makeFsAdapter(),
       });
       widget.render({}, container);
-      // 3 sections = 3 backfill buttons
       const buttons = container.querySelectorAll('button');
-      expect(buttons.length).toBe(3);
-      expect(buttons[0].textContent).toContain('Create');
-      expect(buttons[1].textContent).toContain('Create');
-      expect(buttons[2].textContent).toContain('Create');
+      expect(buttons.length).toBe(6);
+      expect(buttons[0].textContent).toContain('Daily Sleep Tracker');
+      expect(buttons[1].textContent).toBe('Create');
+      expect(buttons[2].textContent).toContain('Morning Routine');
+      expect(buttons[3].textContent).toBe('Create');
+      expect(buttons[4].textContent).toContain('Wind-Down Routine');
+      expect(buttons[5].textContent).toBe('Create');
     });
 
     it('shows progress and checkboxes when wind-down entry exists', () => {
@@ -498,32 +564,6 @@ describe('PhaseChecklistWidget', () => {
 
       const widget = new PhaseChecklistWidget({ i18n, queries, dates });
       expect(() => widget.render({}, container, { phaseOverride: 'morning' })).not.toThrow();
-    });
-  });
-
-  describe('always-on behavior', () => {
-    it('renders all sections with generic banner regardless of phaseOverride', () => {
-      const widget = new PhaseChecklistWidget({ i18n, queries: makeQueries(), dates: makeDates() });
-      widget.render({}, container, { phaseOverride: 'morning' });
-      expect(container.textContent).toContain("Today's Routines");
-      expect(container.textContent).toContain('Last Night');
-      expect(container.textContent).toContain('Morning Routine');
-      expect(container.textContent).toContain('Wind-Down');
-    });
-
-    it('phaseOverride evening is ignored — all sections still render', () => {
-      const widget = new PhaseChecklistWidget({ i18n, queries: makeQueries(), dates: makeDates() });
-      widget.render({}, container, { phaseOverride: 'evening' });
-      expect(container.textContent).toContain("Today's Routines");
-      expect(container.textContent).toContain('Morning Routine');
-    });
-
-    it('phaseOverride off is ignored — all sections still render', () => {
-      const widget = new PhaseChecklistWidget({ i18n, queries: makeQueries(), dates: makeDates() });
-      widget.render({}, container, { phaseOverride: 'off' });
-      expect(container.textContent).toContain('Last Night');
-      expect(container.textContent).toContain('Morning Routine');
-      expect(container.textContent).toContain('Wind-Down');
     });
   });
 

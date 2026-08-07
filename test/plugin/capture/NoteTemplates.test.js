@@ -164,7 +164,9 @@ const MOCK_TRACKER_CONFIGS = {
       const tpl = getTemplate('Prescription Order Log', 'type/prescription-order');
       expect(tpl.timeField).toBeNull();
       expect(tpl.tags).toContain('type/prescription-order');
-      expect(tpl.placeholderFields).toEqual(['received_date', 'cost_gbp']);
+      expect(tpl.placeholderFields).toEqual(['status', 'received_date', 'amount_left', 'cost_gbp']);
+      expect(tpl.fallbackFields?.map((field) => field.name)).toEqual(['status', 'received_date', 'amount_left', 'cost_gbp']);
+      expect(tpl.formConfig?.defaults).toMatchObject({ status: 'ordered' });
     });
 
     it('returns observed_time for Observation Log', () => {

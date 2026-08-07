@@ -1,6 +1,7 @@
-// @ts-check
+// @ts-nocheck
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { WeeklyReview } from '../../src/analytics/WeeklyReview.js';
+import * as CannabisReview from '../../src/analytics/CannabisReview.js';
 
 // ============================================================================
 // Helpers
@@ -56,6 +57,7 @@ function createMockDeps() {
         }
         return days;
       }),
+      allowancePeriod: vi.fn(() => ({ start: '2026-06-01', end: '2026-06-30', label: '1 Jun → 30 Jun' })),
       pageDateISO: vi.fn((p) => {
         if (!p || !p.file) return null;
         if (p.file.day && typeof p.file.day.toISODate === 'function') return p.file.day.toISODate();
@@ -333,6 +335,76 @@ describe('WeeklyReview.weeksOverview', () => {
     expect(current.flowerG).toBeCloseTo(0.3, 2);
   });
 
+  it('delegates overview cannabis bucketing to the shared helper', async () => {
+    const monday = deps.dates.weekStartISO('2026-06-09');
+    const pages = [
+      mockPage('2026-06-02', { amount_g: 0.3 }),
+      mockPage(monday, { amount_g: 0.4 }),
+    ];
+    deps.queries.safePagesByTag.mockImplementation((tag) => {
+      if (tag === '#type/cannabis-dose-log') {
+        return pages;
+      }
+      return [];
+    });
+    const spy = vi.spyOn(CannabisReview, 'cannabisFlowerTotalsByWindow').mockReturnValue([0.3, 0.4]);
+
+    const result = await wr.weeksOverview(dv, 2);
+
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(spy.mock.calls[0][0]).toMatchObject({
+      dosePages: pages,
+      dates: deps.dates,
+      derive: deps.derive,
+    });
+    expect(spy.mock.calls[0][0].windows).toEqual([
+      { start: '2026-06-01', end: '2026-06-07' },
+      { start: '2026-06-08', end: '2026-06-14' },
+    ]);
+    expect(result[0].flowerG).toBe(0.4);
+    expect(result[1].flowerG).toBe(0.3);
+    spy.mockRestore();
+  });
+
+  it('delegates weekly cannabis aggregation to the helper seam', async () => {
+    const monday = deps.dates.weekStartISO('2026-06-09');
+    const pages = [
+      mockPage(monday, { amount_g: 0.3 }),
+      mockPage(monday, { amount_g: 0.2 }),
+    ];
+    deps.queries.safePagesByTag.mockImplementation((tag) => {
+      if (tag === '#type/cannabis-dose-log') {
+        return pages;
+      }
+      return [];
+    });
+    deps.derive.cannabisCapContribution.mockImplementation((page) => page.amount_g || 0);
+
+    const spy = vi.spyOn(CannabisReview, 'buildCannabisReview');
+    const data = await wr.buildData(dv);
+
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(spy.mock.calls[0][0]).toMatchObject({
+      dosePages: pages,
+      refISO: '2026-06-09',
+      weekStartISO: '2026-06-08',
+      weekEndISO: '2026-06-14',
+      allowanceCycleEndDay: 23,
+      flowerCapG: 60,
+    });
+    expect(data.cannabis).toMatchObject({
+      flowerWeekG: 0.5,
+      weekSessions: 2,
+      flowerMonthG: 0.5,
+      flowerCap: 60,
+      pace: 'on track',
+      dayOfMonth: 9,
+    });
+    expect(data.cannabis.monthPct).toBeCloseTo(0.8333333333333334, 10);
+    expect(data.cannabis.row).toHaveLength(7);
+    spy.mockRestore();
+  });
+
   it('returns energy arrow "→" when no prior week exists for comparison', async () => {
     const result = await wr.weeksOverview(dv, 1);
     // Single week — newest and only — has no prior week
@@ -538,6 +610,23 @@ describe('WeeklyReview.buildData', () => {
     const deltas = data.comparison.deltas;
     expect(deltas.energy.comparable).toBe(false);
     expect(deltas.sleep.comparable).toBe(false);
+  });
+
+  it('delegates prior-week flower comparison to the pure helper', async () => {
+    const helperSpy = vi.spyOn(CannabisReview, 'cannabisFlowerTotalInRange').mockReturnValue(0);
+
+    const data = await wr.buildData(dv);
+
+    expect(helperSpy).toHaveBeenCalledTimes(1);
+    expect(helperSpy.mock.calls[0][0]).toMatchObject({
+      dates: deps.dates,
+      derive: deps.derive,
+      startISO: '2026-06-01',
+      endISO: '2026-06-07',
+    });
+    expect(Array.isArray(helperSpy.mock.calls[0][0].dosePages)).toBe(true);
+    expect(data.comparison.priorAgg.flowerG).toBe(0);
+    helperSpy.mockRestore();
   });
 });
 

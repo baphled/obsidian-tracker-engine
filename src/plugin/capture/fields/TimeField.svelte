@@ -32,7 +32,7 @@
     ? String(storedInitial)
     : '';
 
-  if (value === '') {
+  if (value === '' && name !== 'bedtime') {
     value = currentTime();
     store.set(name, value);
   }

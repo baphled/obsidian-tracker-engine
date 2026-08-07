@@ -1,7 +1,7 @@
 // @ts-nocheck
-import { THRESHOLDS } from "../constants/thresholds.js";
 import { TIMEOUTS } from "../constants/timeouts.js";
 import { TAGS } from "../constants/tags.js";
+import { buildCannabisReview, cannabisFlowerTotalInRange, cannabisFlowerTotalsByWindow } from "./CannabisReview.js";
 /**
  * WeeklyReview — a pure DATA ENGINE for the dynamic Week lens.
  *
@@ -50,6 +50,7 @@ export class WeeklyReview {
    * @param {Object} opts.derive — TrackerDerive instance
    * @param {Object} opts.correlations — TrackerCorrelations instance (optional)
    * @param {number} opts.flowerCapG — TrackerWidgets.CANNABIS_MONTHLY_CAP_FLOWER_G
+   * @param {Object} [opts.thresholdStore] — optional ThresholdStore instance
    * @param {Object} [opts.capacity] — TrackerCapacity instance (optional)
    */
   constructor(opts) {
@@ -62,8 +63,17 @@ export class WeeklyReview {
     this._derive = opts.derive;
     /** @type {Object|null} */
     this._correlations = opts.correlations || null;
+    /** @type {Object|null} */
+    this._thresholdStore = opts.thresholdStore || null;
+    const thresholdStore = opts.thresholdStore;
     /** @type {number} */
-    this._flowerCapG = typeof opts.flowerCapG === "number" ? opts.flowerCapG : THRESHOLDS.CANNABIS_FLOWER_CAP_G;
+    this._flowerCapG = typeof opts.flowerCapG === "number"
+      ? opts.flowerCapG
+      : (thresholdStore?.get("CANNABIS_FLOWER_CAP_G") ?? 60);
+    /** @type {number} */
+    this._allowanceCycleEndDay = typeof thresholdStore?.get === "function"
+      ? (thresholdStore.get("CANNABIS_ALLOWANCE_CYCLE_END_DAY") ?? 23)
+      : 23;
     /** @type {Object|null} */
     this._capacity = opts.capacity || null;
 
@@ -86,7 +96,13 @@ export class WeeklyReview {
     this.PRED_MIN_N = typeof t.predMinN === 'number' ? t.predMinN : 2;
     // Fallback cap if the injected flower cap is somehow unavailable.
     /** @type {number} */
-    this.FALLBACK_FLOWER_CAP_G = THRESHOLDS.CANNABIS_FLOWER_CAP_G;
+    this.FALLBACK_FLOWER_CAP_G = 60;
+    /** @type {number} */
+    this._weeklyReviewMaxLookbackDays = thresholdStore?.get("WEEKLY_REVIEW_MAX_LOOKBACK_DAYS");
+    /** @type {number} */
+    this._forecastHorizonDays = thresholdStore?.get("FORECAST_HORIZON_DAYS");
+    /** @type {number} */
+    this._weeklyReviewSliceLimit = thresholdStore?.get("WEEKLY_REVIEW_SLICE_LIMIT");
 
     // -- Supporting trackers (the dimensions the core weekly view ignores) -----
     // Each: how to weekly-aggregate one tracker the same way the dashboards do —
@@ -191,7 +207,16 @@ export class WeeklyReview {
     const sleepSum = windows.map(() => 0);
     const sleepDaySet = windows.map(() => new Set()); // one night per day (min)
     const sleepDayVal = windows.map(() => new Map()); // dayISO -> min hours that day
-    const flowerG = windows.map(() => 0);
+    const flowerG = (() => {
+      try {
+        return cannabisFlowerTotalsByWindow({
+          dosePages: this._queries.safePagesByTag(TAGS.CANNABIS),
+          dates: this._dates,
+          derive: this._derive,
+          windows,
+        });
+      } catch (_) { return windows.map(() => 0); }
+    })();
     const regEvents = windows.map(() => 0);
     const stateTally = windows.map(() => ({ calm: 0, edge: 0, hard: 0 }));
 
@@ -230,15 +255,6 @@ export class WeeklyReview {
       // Fold per-day mins into a per-week sum + day set.
       for (let w = 0; w < windows.length; w++) {
         for (const [d, h] of sleepDayVal[w]) { sleepSum[w] += h; sleepDaySet[w].add(d); }
-      }
-    } catch (_) { /* leave zeros */ }
-
-    // Cannabis flower g: role-aware cap contribution per dose, summed per week.
-    try {
-      for (const p of this._queries.safePagesByTag(TAGS.CANNABIS)) {
-        const w = winIndex(dateOf(p));
-        if (w < 0) continue;
-        flowerG[w] += this._derive.cannabisCapContribution(p);
       }
     } catch (_) { /* leave zeros */ }
 
@@ -646,55 +662,19 @@ export class WeeklyReview {
       };
     } catch (_) { /* leave null */ }
 
-    // --- Cannabis (week flower + month-to-date vs cap + month-end pace) ---
+    // --- Cannabis (week flower + allowance-period vs cap + pace) ---
     try {
-      const flowerCap = this._flowerCapG || this.FALLBACK_FLOWER_CAP_G;
-      const monthPrefix = refISO.slice(0, 7);
       const dosePages = this._copy(this._queries.safePagesByTag(TAGS.CANNABIS));
-
-      // Per-day flower g this week (actual only — you cannot predict future doses;
-      // future days show "pending", incomplete past days simply read 0 for what
-      // was logged, which IS the actual so-far figure).
-      const perDayFlower = new Map();
-      let flowerWeekG = 0;
-      let weekSessions = 0;
-      let flowerMonthG = 0;
-      for (const p of dosePages) {
-        const d = dateOf(p);
-        if (!d) continue;
-        const contrib = this._derive.cannabisCapContribution(p);
-        if (d.startsWith(monthPrefix)) flowerMonthG += contrib;
-        if (inWeek(d)) {
-          perDayFlower.set(d, (perDayFlower.get(d) || 0) + contrib);
-          flowerWeekG += contrib;
-          weekSessions++;
-        }
-      }
-      const flowerRow = weekDays.map((d) => {
-        if (d > refISO) return { date: d, kind: "future", value: null }; // pending — events unpredictable
-        return { date: d, kind: "actual", value: perDayFlower.get(d) || 0 };
+      data.cannabis = buildCannabisReview({
+        dosePages,
+        dates: this._dates,
+        derive: this._derive,
+        refISO,
+        weekStartISO,
+        weekEndISO,
+        allowanceCycleEndDay: this._allowanceCycleEndDay,
+        flowerCapG: this._flowerCapG,
       });
-
-      // Month-end projection — the SAME engine the dashboards use. This is the
-      // legitimate cannabis "prediction": pace, not a fabricated per-day dose.
-      // Paced from the selected week's boundary (refISO), not the live today.
-      const proj = this._derive.projectMonthEnd(flowerMonthG, refISO);
-      if (flowerMonthG > 0 || weekSessions > 0) {
-        const projected = proj ? proj.projected : null;
-        let pace = "n/a";
-        if (projected !== null) pace = projected <= flowerCap ? "on track" : "over pace";
-        data.cannabis = {
-          row: flowerRow,
-          flowerWeekG,
-          weekSessions,
-          flowerMonthG,
-          flowerCap,
-          monthPct: flowerCap > 0 ? (flowerMonthG / flowerCap) * 100 : null,
-          projected,
-          pace,
-          dayOfMonth: proj ? proj.dayOfMonth : null,
-        };
-      }
     } catch (_) { /* leave null */ }
 
     // --- AuDHD trait moments (domain x valence, intensity) — COLLECTED ---
@@ -769,7 +749,7 @@ export class WeeklyReview {
         // window won't reach it, so we request enough days to cover the gap then
         // window to this week. Cap the look-back so a very old week stays cheap.
         const gap = this._daySpan(weekStartISO, realTodayISO); // >=1; days from this Mon to real today
-        const lookback = Math.min(THRESHOLDS.WEEKLY_REVIEW_MAX_LOOKBACK_DAYS, Math.max(this.CAPACITY_HISTORY_DAYS, gap));
+        const lookback = Math.min(this._weeklyReviewMaxLookbackDays, Math.max(this.CAPACITY_HISTORY_DAYS, gap));
         const hist = this._safe(() => this._capacity.history(dv, lookback)) || [];
 
         // Index newest-> by date, keep only in-week days, then order Mon-Sun.
@@ -783,7 +763,7 @@ export class WeeklyReview {
           // has none (every day <= ref), and the engine forecasts from REAL today.
           if (isCurrentWeek && typeof this._capacity.forecast === "function") {
             const comingInWeek = weekDays.filter((d) => d > refISO).length;
-            const fc = this._safe(() => this._capacity.forecast(dv, Math.max(THRESHOLDS.FORECAST_HORIZON_DAYS, comingInWeek)));
+            const fc = this._safe(() => this._capacity.forecast(dv, Math.max(this._forecastHorizonDays, comingInWeek)));
             const scenarios = fc && Array.isArray(fc.scenarios) ? fc.scenarios : [];
             const persists = scenarios.length ? scenarios[scenarios.length - 1] : null;
             if (persists && Array.isArray(persists.days)) {
@@ -958,8 +938,8 @@ export class WeeklyReview {
         data.observation = {
           count: obsPages.length,
           // Cap the surfaced list so a chatty week doesn't bloat the board.
-          entries: entries.slice(0, THRESHOLDS.WEEKLY_REVIEW_SLICE_LIMIT),
-          more: Math.max(0, entries.length - THRESHOLDS.WEEKLY_REVIEW_SLICE_LIMIT),
+          entries: entries.slice(0, this._weeklyReviewSliceLimit),
+          more: Math.max(0, entries.length - this._weeklyReviewSliceLimit),
         };
       }
     } catch (_) { /* leave null */ }
@@ -981,12 +961,14 @@ export class WeeklyReview {
       const priorEnergy = this._derive.windowMeanFromMap(energyMap, priorStart, priorEnd);
       const priorSleep = this._derive.windowMeanFromMap(sleepMap, priorStart, priorEnd);
 
-      let priorFlowerG = 0, priorReg = 0, priorPanic = 0;
-      try {
-        for (const p of this._queries.safePagesByTag(TAGS.CANNABIS)) {
-          if (inPrior(dateOf(p))) priorFlowerG += this._derive.cannabisCapContribution(p);
-        }
-      } catch (_) { /* leave 0 */ }
+      const priorFlowerG = cannabisFlowerTotalInRange({
+        dosePages: this._queries.safePagesByTag(TAGS.CANNABIS),
+        dates: this._dates,
+        derive: this._derive,
+        startISO: priorStart,
+        endISO: priorEnd,
+      });
+      let priorReg = 0, priorPanic = 0;
       try {
         for (const p of this._queries.safePagesByTag(TAGS.QUICK_LOG)) {
           if (inPrior(dateOf(p))) priorReg++;

@@ -6,6 +6,7 @@ import { MockFileSystemAdapter } from '../mocks/MockFileSystemAdapter.js';
 const SETTINGS_NOTE = `---
 cannabis_oil_cap_ml: 30
 cannabis_flower_cap_g: 60
+cannabis_allowance_cycle_end_day: 23
 cannabis_oil_price_per_ml: 3.99
 cannabis_flower_price_per_g: 7.99
 default_dashboard_window: 14
@@ -40,6 +41,7 @@ describe('SettingsStore', () => {
     expect(store.initialized).toBe(true);
     expect(store.get('cannabis_oil_cap_ml')).toBe(30);
     expect(store.get('cannabis_flower_cap_g')).toBe(60);
+    expect(store.get('cannabis_allowance_cycle_end_day')).toBe(23);
   });
 
   it('returns settings from the note with proper types', async () => {
@@ -55,6 +57,7 @@ describe('SettingsStore', () => {
     const all = store.all();
     expect(all.cannabis_oil_cap_ml).toBe(30);
     expect(all.cannabis_flower_cap_g).toBe(60);
+    expect(all.cannabis_allowance_cycle_end_day).toBe(23);
     expect(all.default_dashboard_window).toBe(14);
   });
 

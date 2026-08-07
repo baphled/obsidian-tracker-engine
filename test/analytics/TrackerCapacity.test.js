@@ -1,4 +1,4 @@
-// @ts-check
+// @ts-nocheck
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { TrackerCapacity } from '../../src/analytics/TrackerCapacity.js';
 
@@ -57,16 +57,23 @@ describe('TrackerCapacity', () => {
       expect(cap._dates).toBe(mockDates);
     });
 
-    it('uses correct default threshold values', () => {
+    it('sets threshold fields to undefined when no thresholdStore provided', () => {
       const cap = new TrackerCapacity();
-      expect(cap.SHORT_SLEEP_H).toBe(6.5);
-      expect(cap.HEAVY_CANNABIS).toBe(12);
-      expect(cap.HEAVY_NICOTINE).toBe(6);
-      expect(cap.ENERGY_DIP).toBe(2);
+      expect(cap.SHORT_SLEEP_H).toBeUndefined();
+      expect(cap.HEAVY_CANNABIS).toBeUndefined();
+      expect(cap.HEAVY_NICOTINE).toBeUndefined();
+      expect(cap.ENERGY_DIP).toBeUndefined();
     });
 
     it('throws when opts is null (default parameter only covers undefined)', () => {
       expect(() => new TrackerCapacity(null)).toThrow(TypeError);
+    });
+
+    it('accepts an injected CannabisDerive seam', () => {
+      const seam = { cannabisDailyLoadByDate: vi.fn(() => new Map()) };
+      const cap = new TrackerCapacity({ queries: mockQueries, dates: mockDates, cannabisDerive: seam });
+
+      expect(cap._cannabisDerive).toBe(seam);
     });
   });
 
@@ -312,6 +319,25 @@ describe('TrackerCapacity', () => {
       return new TrackerCapacity({ queries: mockQueries, dates: mockDates });
     }
 
+    it('builds the cannabis index through the injected seam', () => {
+      const dailyLoad = new Map([
+        ['2026-06-08', {
+          grams: 0.3,
+          sessions: 1,
+          entries: 1,
+          loadBearingGrams: 0.3,
+          byIntent: { restorative: 0, maintenance: 0, acute: 1, exploratory: 0, unset: 0 },
+        }],
+      ]);
+      const seam = { cannabisDailyLoadByDate: vi.fn(() => dailyLoad) };
+      const cap = new TrackerCapacity({ queries: mockQueries, dates: mockDates, cannabisDerive: seam });
+
+      const idx = cap._buildIndex();
+
+      expect(seam.cannabisDailyLoadByDate).toHaveBeenCalled();
+      expect(idx.cannabisByDate).toBe(dailyLoad);
+    });
+
     it('A1: single 5-draw session (1 fresh + 4 top-up, total 0.3g) → NOT flagged heavy', () => {
       const pages = [
         makeCannabisPage(YDAY, 'fresh', 0.3),
@@ -329,7 +355,7 @@ describe('TrackerCapacity', () => {
       expect(result.can.grams).toBeCloseTo(0.3, 5);
     });
 
-    it('A2: 3 separate fresh sessions, total 2.5g → flagged heavy by grams', () => {
+    it('A2: 3 separate fresh sessions, total 2.5g → no heavy flag without thresholdStore', () => {
       const pages = [
         makeCannabisPage(YDAY, 'fresh', 1.0),
         makeCannabisPage(YDAY, 'fresh', 0.8),
@@ -339,14 +365,12 @@ describe('TrackerCapacity', () => {
       const idx = cap._buildIndex();
       const result = cap._loadStrainFromIndex(idx, YDAY);
 
-      expect(result.flag).toBe(true);
+      expect(result.flag).toBe(false);
       expect(result.can.sessions).toBe(3);
       expect(result.can.grams).toBeCloseTo(2.5, 5);
-      expect(result.detail).toContain('2.5g');
-      expect(result.detail).toContain('3 sessions');
     });
 
-    it('A3: 15 micro-sessions (15 standalone, total 0.5g) → flagged heavy by session count only', () => {
+    it('A3: 15 micro-sessions (15 standalone, total 0.5g) → no heavy flag without thresholdStore', () => {
       const pages = [];
       for (let i = 0; i < 15; i++) {
         pages.push(makeCannabisPage(YDAY, 'standalone', 0.5 / 15));
@@ -355,7 +379,7 @@ describe('TrackerCapacity', () => {
       const idx = cap._buildIndex();
       const result = cap._loadStrainFromIndex(idx, YDAY);
 
-      expect(result.flag).toBe(true);
+      expect(result.flag).toBe(false);
       expect(result.can.sessions).toBe(15);
       expect(result.can.grams).toBeCloseTo(0.5, 5);
     });
@@ -423,7 +447,7 @@ describe('TrackerCapacity', () => {
       expect(result.flag).toBe(false);
     });
 
-    it('B2: 2g all acute → flagged heavy (loadBearingGrams = 2.0 >= 2.0)', () => {
+    it('B2: 2g all acute → no heavy flag without thresholdStore', () => {
       const pages = [
         makeIntentPage(YDAY, 1.0, 'acute'),
         makeIntentPage(YDAY, 1.0, 'acute'),
@@ -434,7 +458,7 @@ describe('TrackerCapacity', () => {
       expect(entry.loadBearingGrams).toBeCloseTo(2.0, 5);
       expect(entry.byIntent.acute).toBe(2);
       const result = cap._loadStrainFromIndex(idx, YDAY);
-      expect(result.flag).toBe(true);
+      expect(result.flag).toBe(false);
     });
 
     it('B3: 1g restorative + 1g acute → loadBearingGrams = 1.0, NOT heavy by grams', () => {

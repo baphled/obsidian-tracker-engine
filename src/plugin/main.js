@@ -29,6 +29,7 @@ import { registerCreateTrackerCommand } from './commands/create-tracker.js';
 import { DEFAULT_SETTINGS, loadSettings, saveSettings } from './settings.js';
 import { FileSystemAdapter } from '../adapters/FileSystemAdapter.js';
 import { FileClassReader } from '../components/FileClassReader.js';
+import { TAGS } from '../constants/tags.js';
 
 /**
  * Locale messages map for i18n injection.
@@ -141,6 +142,8 @@ export default class TrackerEnginePlugin extends Plugin {
 
     /** @private @type {Object|null} */
     this._settings = null;
+    /** @type {Object|null} */
+    this._settingsStore = null;
   }
 
   /**
@@ -149,6 +152,18 @@ export default class TrackerEnginePlugin extends Plugin {
    */
   async onload() {
     this._settings = await this._loadSettings();
+
+    try {
+      const fsAdapter = new FileSystemAdapter();
+      this._settingsStore = new Engine.SettingsStore({
+        fsAdapter,
+        settingsPath: this._settings?.settingsPath || DEFAULT_SETTINGS.settingsPath,
+      });
+      await this._settingsStore.init();
+    } catch (err) {
+      console.warn('[TrackerEnginePlugin] settings note init failed:', err);
+      this._settingsStore = null;
+    }
 
     const ExplorerViewCtor = this._explorerViewCtor || ExplorerView;
     this.registerView('tracker-engine-explorer', (leaf) => new ExplorerViewCtor(leaf));
@@ -215,6 +230,10 @@ export default class TrackerEnginePlugin extends Plugin {
       const view = new ComposableView({
         fileClassReader,
         patternResolver,
+        fsAdapter,
+        obsAdapter,
+        CapturedTableComponent,
+        TrackerModals,
         trackerViewFactory: () => new TrackerView({
           fileClassReader,
           fieldRenderer,
@@ -230,14 +249,17 @@ export default class TrackerEnginePlugin extends Plugin {
         if (dv && dv.container) {
           const el = document.createElement('div');
           el.style.cssText = 'padding: 8px; border-left: 3px solid var(--text-error); opacity: 0.85;';
-          el.textContent = '\u26A0 Could not render tracker view \u2014 see console for details.';
+          el.textContent = '\u26A0 Could not render view \u2014 see console for details.';
           dv.container.appendChild(el);
         }
       }
     };
 
-    /**
-     * Open the entry-capture modal with optional pre-selected tracker,
+
+
+
+
+    /** with optional pre-selected tracker,
      * destination folder, and seeded initial values.
      *
      * @param {Object} [opts]
@@ -343,11 +365,38 @@ export default class TrackerEnginePlugin extends Plugin {
      * @param {string} fileClassName — e.g. "Cannabis Dose Log"
      * @returns {{ options: Function, fields: Function, range: Function, type: Function, tag: Function, manifest: Function, derive: Object }}
      */
-    this.trackerHelper = function (fileClassName) {
+    this.trackerHelper = function (fileClassName, settings) {
       const { FileSystemAdapter, FileClassReader, TrackerDerive } = Engine;
       const fsAdapter = new FileSystemAdapter();
       const reader = new FileClassReader({ fsAdapter, trackerConfigs: this._settings?.trackerConfigs || DEFAULT_SETTINGS.trackerConfigs });
-      const derive = new TrackerDerive();
+      const derive = new TrackerDerive({ fileClassReader: reader });
+      const s = settings || this._settings || {};
+
+      // Wrap derive methods with settings-aware overrides so Templater
+      // wizard templates get user-configured values instead of hardcoded
+      // PARAMS defaults. Explicit overrides passed by callers still win.
+      {
+        const _caffeine = derive.caffeineMgForSource.bind(derive);
+        derive.caffeineMgForSource = (source, caffeineMg) => _caffeine(source, caffeineMg ?? s.caffeineMg);
+        const _exercise = derive.exerciseCaloriesBurned.bind(derive);
+        derive.exerciseCaloriesBurned = (args, weightKgOverride, scaleOverrides) => _exercise(
+          args, weightKgOverride ?? s.defaultWeightKg, scaleOverrides ?? {
+            low: s.exerciseMetLow,
+            moderate: s.exerciseMetModerate,
+            high: s.exerciseMetHigh,
+          },
+        );
+        const _hydration = derive.hydrationCaloriesForType.bind(derive);
+        derive.hydrationCaloriesForType = (type, volume, kcalOverrides, volOverrides) => _hydration(type, volume, kcalOverrides ?? {
+          water: s.hydrationKcalWater,
+          dilute: s.hydrationKcalDilute,
+          juice: s.hydrationKcalJuice,
+          tea: s.hydrationKcalTea,
+          coffee: s.hydrationKcalCoffee,
+          milk: s.hydrationKcalMilk,
+          "soft drink": s.hydrationKcalSoftDrink,
+        }, volOverrides);
+      }
 
       return {
         /**
@@ -773,9 +822,9 @@ await this._exposeGlobal();
    * @param {string} name — Widget short name, matching the pattern used by the
    *   old `WidgetLoader.load("name")` convention:
    *   `today-board`, `inventory`, `to-log-complete`, `forecast`,
-   *   `state-comparison`, `day-overview`, `weekly-board`,
-   *   `sleep-cannabis-correlation`, `audhd-leverage`, `capacity-dashboard`,
-   *   `quick-capture`.
+   *   `state-comparison`, `day-overview`, `weekly-board`, `monthly-board`,
+   *   `yearly-board`, `sleep-cannabis-correlation`, `audhd-leverage`,
+   *   `capacity-dashboard`, `quick-capture`.
    * @returns {Object|null} — A widget instance with a `.render(dv, container, opts)`
    *   method, or `null` if the name is unknown or shared deps could not be
    *   initialised (Dataview unavailable).
@@ -787,20 +836,27 @@ await this._exposeGlobal();
     const d = this._dashboardDeps;
     if (!d) return null;
 
-    const {
-      dates, derive, queries, modals, files,
-      correlations, viz, weeklyReview, capacity, format,
-      fsAdapter, obsAdapter, i18n, dvAdapter, schema, fileClassReader,
-    } = d;
+      const {
+        dates, derive, queries, modals, files,
+        correlations, viz, weeklyReview, monthlyReview, yearlyReview, capacity, format,
+        fsAdapter, obsAdapter, i18n, dvAdapter, schema, fileClassReader,
+      } = d;
 
     switch (name) {
       case 'today-board': {
+        const CannabisDoseLogReader = Engine.CannabisDoseLogReader;
         const CannabisCapWidget = Engine.CannabisCapWidget;
+        const doseLogReader = new CannabisDoseLogReader({
+          dates,
+          queryPages: (dv) => queries.safePagesByTag(dv, TAGS.CANNABIS),
+        });
         return new Engine.TodayBoardWidget({
           queries,
           dates,
           derive,
-          cannabisCapWidget: new CannabisCapWidget({ dvAdapter, dates, derive, i18n }),
+          doseLogReader,
+          cannabisCapWidget: new CannabisCapWidget({ dvAdapter, dates, derive, i18n, settings: this._settingsStore, doseLogReader }),
+          settings: this._settingsStore,
           modals,
           obsAdapter,
           fsAdapter,
@@ -809,7 +865,7 @@ await this._exposeGlobal();
         });
       }
       case 'inventory':
-        return new Engine.InventoryWidget({ derive, dates, i18n });
+        return new Engine.InventoryWidget({ derive, dates, i18n, settings: this._settingsStore });
       case 'to-log-complete':
         return new Engine.ToLogCompleteWidget({
           queries,
@@ -822,22 +878,32 @@ await this._exposeGlobal();
         return new Engine.ForecastWidget({ derive, queries, dates, i18n });
       case 'state-comparison':
         return new Engine.StateComparisonWidget({ derive, queries, dates });
-      case 'day-overview':
+      case 'day-overview': {
+        const dayDoseLogReader = new Engine.CannabisDoseLogReader({
+          dates,
+          queryPages: (dv) => queries.safePagesByTag(dv, TAGS.CANNABIS),
+        });
         return new Engine.DayOverviewWidget({
           queries,
           dates,
           modals,
           files,
           derive,
+          doseLogReader: dayDoseLogReader,
           i18n,
           notify: {
             notify: (msg) => {
-              try { new (require('obsidian').Notice)(msg); } catch (_) { /* ignore */ }
+              try { new (require('obsidian').Notice)(msg); } catch (_) { }
             },
           },
         });
+      }
       case 'weekly-board':
         return new Engine.WeeklyBoardWidget({ weeklyReview, viz, i18n });
+      case 'monthly-board':
+        return new Engine.MonthlyBoardWidget({ monthlyReview, viz, i18n });
+      case 'yearly-board':
+        return new Engine.YearlyBoardWidget({ yearlyReview, viz, i18n });
       case 'sleep-cannabis-correlation':
         return new Engine.SleepCannabisCorrelationWidget({ correlations, dates, i18n });
       case 'audhd-leverage':
@@ -850,6 +916,26 @@ await this._exposeGlobal();
         return new Engine.QuickCaptureWidget({
           capture: new Engine.TemplaterCapture({ obsAdapter, i18n }),
         });
+      case 'tracker-dashboard': {
+        const configStore = new Engine.ConfigStore({
+          trackerConfigs: this._settings?.trackerConfigs || DEFAULT_SETTINGS.trackerConfigs,
+        });
+        // ConfigStore.init() is purely synchronous — merges settings + defaults, no I/O
+        configStore.init();
+        const widget = new Engine.TrackerDashboardWidget();
+        const ctx = {
+          configStore,
+          dvAdapter: d.dvAdapter,
+          trackerDates: d.dates,
+          i18n: d.i18n,
+          openEntry: async (path) => {
+            try { await this.app.workspace.openLinkText(path, '', false); } catch (_) {}
+          },
+        };
+        return {
+          render: (dv, container, opts) => widget.render(container, ctx),
+        };
+      }
       default:
         console.warn(`[TrackerEnginePlugin] Unknown dashboard widget: "${name}"`);
         return null;
@@ -899,16 +985,23 @@ await this._exposeGlobal();
       fsAdapter,
       trackerConfigs: this._settings?.trackerConfigs || DEFAULT_SETTINGS.trackerConfigs,
     });
+    const thresholdStore = new Engine.ThresholdStore({
+      settingsStore: this._settingsStore,
+      pluginSettings: this._settings || {},
+      fileClassReader,
+    });
 
     const dates = new Engine.TrackerDates();
-    const derive = new Engine.TrackerDerive();
+    const derive = new Engine.TrackerDerive({ fileClassReader });
     const queries = new Engine.TrackerQueries({ dvAdapter, fsAdapter });
     const schema = new Engine.TrackerSchema();
     const modals = new Engine.TrackerModals({ obsAdapter, i18n });
     const files = new Engine.TrackerFiles({ fsAdapter, i18n });
     const correlations = new Engine.TrackerCorrelations();
-    const capacity = new Engine.TrackerCapacity({ queries, dates });
-    const weeklyReview = new Engine.WeeklyReview({ queries, dates, derive, correlations, capacity });
+    const capacity = new Engine.TrackerCapacity({ queries, dates, thresholdStore });
+    const weeklyReview = new Engine.WeeklyReview({ queries, dates, derive, correlations, capacity, thresholdStore });
+    const monthlyReview = new Engine.MonthlyReview({ queries, dates, derive, correlations, capacity, thresholdStore });
+    const yearlyReview = new Engine.YearlyReview({ queries, dates, derive, capacity, thresholdStore });
 
     return {
       dates,
@@ -919,7 +1012,10 @@ await this._exposeGlobal();
       correlations,
       viz: new Engine.TrackerViz(),
       weeklyReview,
+      monthlyReview,
+      yearlyReview,
       capacity,
+      thresholdStore,
       format: Engine.TrackerFormat,
       fsAdapter,
       obsAdapter,
@@ -947,12 +1043,25 @@ await this._exposeGlobal();
    * @private
    */
   _buildDeriveFns() {
-    const derive = new Engine.TrackerDerive();
+    const derive = new Engine.TrackerDerive({ fileClassReader: this._dashboardDeps?.fileClassReader });
+    const s = this._settings || {};
     return {
       caffeineMgForSource: (source) => derive.caffeineMgForSource(source),
-      exerciseCaloriesBurned: (args) => derive.exerciseCaloriesBurned(args),
+      exerciseCaloriesBurned: (args) => derive.exerciseCaloriesBurned(args, s.defaultWeightKg, {
+        low: s.exerciseMetLow,
+        moderate: s.exerciseMetModerate,
+        high: s.exerciseMetHigh,
+      }),
       alcoholUnits: (vals) => derive.alcoholUnits(vals?.volume_ml, vals?.abv_pct),
-      hydrationCaloriesForType: (args) => derive.hydrationCaloriesForType(args?.type, args?.volume),
+      hydrationCaloriesForType: (args) => derive.hydrationCaloriesForType(args?.type, args?.volume, {
+        water: s.hydrationKcalWater,
+        dilute: s.hydrationKcalDilute,
+        juice: s.hydrationKcalJuice,
+        tea: s.hydrationKcalTea,
+        coffee: s.hydrationKcalCoffee,
+        milk: s.hydrationKcalMilk,
+        "soft drink": s.hydrationKcalSoftDrink,
+      }),
     };
   }
 }

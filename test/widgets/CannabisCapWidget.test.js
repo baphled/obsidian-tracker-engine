@@ -3,6 +3,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { CannabisCapWidget } from '../../src/widgets/CannabisCapWidget.js';
 import { TrackerDates } from '../../src/atoms/TrackerDates.js';
 import { MockDataviewAdapter } from '../mocks/MockDataviewAdapter.js';
+import { CannabisDoseLogReader } from '../../src/components/CannabisDoseLogReader.js';
 
 /**
  * Build a mock dose page object.
@@ -20,6 +21,13 @@ function dosePage(overrides) {
   return { ...base, ...overrides };
 }
 
+function createDoseLogReader(dates, dv) {
+  return new CannabisDoseLogReader({
+    dates,
+    queryPages: () => dv.pages('#type/cannabis-dose-log'),
+  });
+}
+
 describe('CannabisCapWidget', () => {
   /** @type {CannabisCapWidget} */
   let widget;
@@ -27,13 +35,16 @@ describe('CannabisCapWidget', () => {
   let dv;
   /** @type {TrackerDates} */
   let dates;
+  /** @type {CannabisDoseLogReader} */
+  let reader;
   /** @type {HTMLDivElement} */
   let container;
 
   beforeEach(() => {
     dv = new MockDataviewAdapter();
     dates = new TrackerDates();
-    widget = new CannabisCapWidget({ dvAdapter: dv, dates });
+    reader = createDoseLogReader(dates, dv);
+    widget = new CannabisCapWidget({ dvAdapter: dv, dates, doseLogReader: reader });
     container = document.createElement('div');
   });
 
@@ -76,6 +87,28 @@ describe('CannabisCapWidget', () => {
         '[CannabisCapWidget] Dataview adapter unavailable; rendering empty cannabis cap state.',
       );
       warnSpy.mockRestore();
+    });
+
+    it('uses preloaded pages in compact mode instead of querying Dataview again', async () => {
+      const pages = [
+        dosePage({ route: 'flower', amount_g: 1.0 }),
+        dosePage({ route: 'oil', amount_ml: 2.0 }),
+      ];
+      const dvQuery = vi.fn(() => {
+        throw new Error('unexpected Dataview query');
+      });
+      const preloadedWidget = new CannabisCapWidget({
+        dvAdapter: { pages: dvQuery },
+        dates,
+        doseLogReader: new CannabisDoseLogReader({ dates, queryPages: () => [] }),
+      });
+
+      await expect(preloadedWidget.render(container, 'compact', { pages })).resolves.toBeUndefined();
+
+      expect(dvQuery).not.toHaveBeenCalled();
+      expect(container.querySelector('pre')).not.toBeNull();
+      expect(container.textContent).toContain('Oil');
+      expect(container.textContent).toContain('Flower');
     });
 
     it('renders a pre element with consumption data', async () => {
@@ -152,7 +185,7 @@ describe('CannabisCapWidget', () => {
     it('applies settings overrides when initialised', async () => {
       const mockSettings = {
         initialized: true,
-        get: (/** @type {string} */ key) => {
+        get: (key) => {
           if (key === 'cannabis_oil_cap_ml') return 50;
           if (key === 'cannabis_flower_cap_g') return 100;
           return null;
@@ -161,6 +194,7 @@ describe('CannabisCapWidget', () => {
       const w = new CannabisCapWidget({
         dvAdapter: dv,
         dates,
+        doseLogReader: reader,
         settings: mockSettings,
       });
 
@@ -170,9 +204,46 @@ describe('CannabisCapWidget', () => {
       expect(w.CANNABIS_MONTHLY_CAP_OIL_ML).toBe(50);
       expect(w.CANNABIS_MONTHLY_CAP_FLOWER_G).toBe(100);
     });
+
+    it('uses the allowance cycle end day from settings', async () => {
+      const mockSettings = {
+        initialized: true,
+        get: (key) => {
+          if (key === 'cannabis_allowance_cycle_end_day') return 15;
+          return null;
+        },
+      };
+      const w = new CannabisCapWidget({ dvAdapter: dv, dates, doseLogReader: reader, settings: mockSettings });
+      dates.todayISO = () => '2026-06-20';
+      dv._setPageResult('#type/cannabis-dose-log', [
+        dosePage({ route: 'flower', amount_g: 1.0, file: { name: '2026-06-20 Dose.md', day: { toISODate: () => '2026-06-20' } } }),
+        dosePage({ route: 'flower', amount_g: 9.0, file: { name: '2026-06-15 Dose.md', day: { toISODate: () => '2026-06-15' } } }),
+      ]);
+
+      await w.render(container, 'compact', { settingsStore: mockSettings });
+
+      expect(container.textContent).toContain('1.0/');
+      expect(container.textContent).not.toContain('10.0');
+    });
   });
 
   describe('render — home-line mode', () => {
+    it('falls back to never when lastLabel returns undefined', async () => {
+      const flakyDates = new TrackerDates();
+      flakyDates.lastLabel = vi.fn(() => undefined);
+      widget = new CannabisCapWidget({ dvAdapter: dv, dates: flakyDates, doseLogReader: createDoseLogReader(flakyDates, dv) });
+
+      const today = flakyDates.todayISO();
+      dv._setPageResult('#type/cannabis-dose-log', [
+        dosePage({ file: { name: `${today} Dose.md`, day: { toISODate: () => today } } }),
+      ]);
+
+      await widget.render(container, 'home-line');
+
+      expect(container.textContent).not.toContain('undefined');
+      expect(container.textContent).toContain('last dose: never');
+    });
+
     it('renders the single-line Home.md section-3 card', async () => {
       const today = dates.todayISO();
       dv._setPageResult('#type/cannabis-dose-log', [

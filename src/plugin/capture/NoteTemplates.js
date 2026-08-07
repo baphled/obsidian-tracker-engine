@@ -250,10 +250,16 @@ const TEMPLATES = {
   'Prescription Order Log': {
     titlePrefix: '📦 Prescription Order Log',
     tags: trackerTags('type/prescription-order', 'topic/cannabis'),
-    placeholderFields: ['received_date', 'cost_gbp'],
+    placeholderFields: ['status', 'received_date', 'amount_left', 'cost_gbp'],
     structuralFields: [],
     timeField: null,
     body: (t) => observationsBody(t, 'PrescriptionOrderLog'),
+    fallbackFields: [
+      { name: 'status', label: 'Order status', type: 'Select', options: ['ordered', 'delivered', 'depleted', 'cancelled'] },
+      { name: 'received_date', label: 'Received date', type: 'Input' },
+      { name: 'amount_left', label: 'Amount left', type: 'Number', range: { min: 0, max: 1000, step: 0.01 } },
+      { name: 'cost_gbp', label: 'Cost (£)', type: 'Number', range: { min: 0, max: 10000, step: 0.01 } },
+    ],
     formConfig: {
       defaults: {
         status: 'ordered',

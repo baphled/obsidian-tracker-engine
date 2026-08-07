@@ -1,6 +1,8 @@
 // @ts-check
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { DayOverviewWidget } from '../../src/widgets/DayOverviewWidget.js';
+import { CannabisDoseLogReader } from '../../src/components/CannabisDoseLogReader.js';
+import { TrackerDates } from '../../src/atoms/TrackerDates.js';
 import { createTestI18n } from '../helpers/i18n.js';
 
 const i18n = createTestI18n();
@@ -121,10 +123,9 @@ describe("DayOverviewWidget", () => {
     const eventEarly = makePage("c/early.md", "early.md", 100, "2026-06-09", {
       dose_time: "09:15", amount_g: 0.15, route: "flower",
     });
-
-    tq.safePagesByTag = vi.fn((_dv, tagExpr) => {
-      if (tagExpr === "#type/cannabis-dose-log") return [eventEarly, eventLate];
-      return [];
+    const doseLogReader = new CannabisDoseLogReader({
+      dates: new TrackerDates(),
+      queryPages: vi.fn(() => [eventEarly, eventLate]),
     });
 
     const widget = new DayOverviewWidget({
@@ -133,6 +134,7 @@ describe("DayOverviewWidget", () => {
       modals: createMockModals(),
       files: createMockFiles(),
       derive: { ACTION_LOG_SPECS: [spec] },
+      doseLogReader,
       notify: createMockNotify(),
     });
 
@@ -242,10 +244,9 @@ describe("DayOverviewWidget", () => {
     const oilPage = makePage("c/o1.md", "o1.md", 100, "2026-06-09", {
       route: "oil", amount_ml: 0.5,
     });
-
-    tq.safePagesByTag = vi.fn((_dv, tagExpr) => {
-      if (tagExpr === "#type/cannabis-dose-log") return [flowerPage, oilPage];
-      return [];
+    const doseLogReader = new CannabisDoseLogReader({
+      dates: new TrackerDates(),
+      queryPages: vi.fn(() => [flowerPage, oilPage]),
     });
 
     const widget = new DayOverviewWidget({
@@ -254,13 +255,52 @@ describe("DayOverviewWidget", () => {
       modals: createMockModals(),
       files: createMockFiles(),
       derive: { ACTION_LOG_SPECS: [] },
+      doseLogReader,
       notify: createMockNotify(),
     });
 
     await widget.render({}, container, "2026-06-09", { i18n });
     // Cannabis appears in the timeline with per-dose detail
     expect(container.textContent).toContain("🌿");
-    expect(container.textContent).toContain("0.12g");
+    expect(container.textContent).toContain("0.1g");
     expect(container.textContent).toContain("0.5ml");
+  });
+
+  it("uses CannabisDoseLogReader for cannabis timeline and summary data", async () => {
+    const tq = createMockQueries();
+    tq.safePagesByTag = vi.fn((_dv, tagExpr) => {
+      if (tagExpr === "#type/cannabis-dose-log") {
+        throw new Error("DayOverviewWidget should not query cannabis directly");
+      }
+      return [];
+    });
+
+    const dates = new TrackerDates();
+    const reader = new CannabisDoseLogReader({
+      dates,
+      queryPages: vi.fn(() => [
+        makePage("c/f1.md", "f1.md", 100, "2026-06-09", {
+          route: "flower", product: "Lemon Haze", amount_g: 0.12, dose_time: "09:15",
+        }),
+        makePage("c/o1.md", "o1.md", 100, "2026-06-09", {
+          route: "oil", product: "Full Spectrum", amount_ml: 0.5, dose_time: "14:30",
+        }),
+      ]),
+    });
+
+    const widget = new DayOverviewWidget({
+      queries: tq,
+      dates: createMockDates(),
+      modals: createMockModals(),
+      files: createMockFiles(),
+      derive: { ACTION_LOG_SPECS: [] },
+      doseLogReader: reader,
+      notify: createMockNotify(),
+    });
+
+    await widget.render({}, container, "2026-06-09", { i18n });
+    expect(container.textContent).toContain("Lemon Haze · 0.1g");
+    expect(container.textContent).toContain("Full Spectrum · 0.5ml");
+    expect(container.textContent).toContain("0.12 g flower · 0.5 ml oil");
   });
 });

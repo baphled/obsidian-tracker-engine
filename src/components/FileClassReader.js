@@ -1,5 +1,6 @@
 // @ts-check
 import { ConfigDefaults } from '../atoms/ConfigDefaults.js';
+import { CANNABIS_TRACKER_FILE_CLASS } from '../compat/TrackerDefinitions.js';
 
 /**
  * FileClassReader — single source of truth for field options and ranges.
@@ -39,6 +40,7 @@ function emojiByBaseName(trackerConfigs = {}) {
   _emojiByBaseName = {};
   // Must mirror FILECLASS_NAME_OVERRIDES in TrackerTypePicker.js
   const nameOverrides = {
+    'type/cannabis-dose-log': CANNABIS_TRACKER_FILE_CLASS,
     'type/prescription-order': 'Prescription Order Log',
     'type/state-check-log': 'State Check',
     'type/sleep': 'Daily Sleep Tracker',
@@ -88,18 +90,6 @@ export function setCustomEmojiMap(emojiMap) {
 export function clearEmojiCache() {
   _emojiByBaseName = null;
 }
-
-/** @type {Object<string, string>} */
-const nameOverrides = {
-  'type/prescription-order': 'Prescription Order Log',
-  'type/state-check-log': 'State Check',
-  'type/sleep': 'Daily Sleep Tracker',
-  'type/night-routine': 'Wind-Down Routine',
-  'type/self-care': 'Self-Care Tracker',
-  'type/calorie-tracker': 'Daily Burn Tracker',
-  'type/quick-log': 'Quick Regulation Log',
-  'self-care/panic': 'Panic Debrief',
-};
 
 export class FileClassReader {
   /**

@@ -4,6 +4,9 @@
 
 ### Changed
 
+- Weekly-board cannabis live-path fix: the deployed copy path was in `WeeklyBoardWidget` + `WeeklyReview`, and this note supersedes earlier fixes that missed the deployed copy. Missing cap now falls back to `60`, missing/blank pace falls back to `n/a`, and `monthPct` is recomputed from the fallback cap.
+- Foundations day circles in `src/widgets/TodayBoardWidget.js` now behave as exact-day entry affordances: empty circles stay clickable, open the existing `openEntryModal` path with `fileClassName` plus `initialValues.date = iso`, and therefore seed the modal with the exact day from the clicked circle. Filled circles keep the hover/title convention (`${iso}: logged` or `${iso}: ${hours}h · quality: ...` when extras are available).
+- `TrackerDerive` now keys its `dv.pages()` cache by the Dataview instance via a `WeakMap`, so cached results no longer leak across tests when mock `dv` objects are recreated. This fixes stale cross-test data and keeps the existing per-`dv` TTL cache behaviour intact.
 - Fixed the captured-table number input modal crash: the runtime stack trace showed `NumberInputModal.onOpen` dereferencing `this._i18n.t(...)`, but `this` was the modal instance rather than `TrackerModals`. In `src/components/TrackerModals.js`, `askNumber()` now safely captures the outer `i18n`, falls back to `Cancel`, `Save`, and `Enter a number` when i18n is absent, and preserves translated behaviour when i18n is present. Added regression coverage in `test/components/TrackerModals.test.js` and verified the fix with `npm test` and `npm run build:plugin` before deployment to `/home/baphled/vaults/Personal/.obsidian/plugins/tracker-engine/`.
 - EntryWriter now serialises canonical frontmatter with `tags:` as a YAML block list, keeps metadata ordering stable, and filters internal store keys (including coloned keys) out of frontmatter.
 - `CascadeDefaults` now cascades `session_role`, including `session_role:options`, defaulting to `standalone` except for ABV re-vape flows, and clears dose amounts for `top-up` and `re-vape` roles.
@@ -14,6 +17,12 @@
 
 ### Verified
 
+- Verified with targeted Vitest coverage in `test/widgets/WeeklyBoardWidget.test.js` and `test/analytics/WeeklyReview.test.js`.
+- Deployed the current plugin changes to the Personal Obsidian vault at `/home/baphled/vaults/Personal/.obsidian/plugins/tracker-engine/` after `npm run build:plugin`, `VAULT_PATH=/home/baphled/vaults/Personal bash scripts/deploy.sh --dry-run`, and `VAULT_PATH=/home/baphled/vaults/Personal bash scripts/deploy.sh`; verification confirmed `main.js` and `manifest.json` in the target plugin directory, and the build kept the pre-existing `WidgetLoader.js` direct-eval warning.
+- Focused `test/widgets/TodayBoardWidget.test.js` passed (16 tests), including the empty-circle click path and filled-circle hover/title assertions.
+- `test/plugin/capture/EntryModal.test.js` passed (39 tests), covering modal seeding through `initialValues`.
+- `npm test` passed (106 files, 1932 tests, coverage 86.63% lines).
+- The full suite still emitted pre-existing stderr diagnostics from unrelated resilience tests (for example `DayOverviewWidget`, `TrackerView`, `TrackerDashboard`, `RecentDosesWidget`, `ToLogCompleteWidget`, `CapturedTableComponent`, `TrackerViz`, and `CrossTrackerTimeline`); they remained outside this change scope and did not fail the run.
 - Captured-table number input modal crash fix passed `npm test` and `npm run build:plugin` before deployment to `/home/baphled/vaults/Personal/.obsidian/plugins/tracker-engine/`.
 - 1606 tests passing across 94 files.
 - Build produces all four outputs: ESM, CJS, IIFE, and plugin `main.js`.

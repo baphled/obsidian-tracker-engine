@@ -17,8 +17,39 @@ function mockDv(pages = []) {
   };
 }
 
+function mockCannabisFileClassReader() {
+  return {
+    tracker: () => ({
+      cannabis: {
+        prescription: [
+          { product: 'Blackberry CBG', type: 'flower', status: 'active' },
+          { product: 'Tangerine Boost', type: 'flower', status: 'active' },
+          { product: 'SOMAÍ T10:C10', type: 'oil', status: 'active' },
+          { product: 'Apple Gelato', type: 'flower', status: 'active' },
+        ],
+        productRoute: {
+          'SOMAÍ T10:C10': 'oil',
+          'Blackberry CBG': 'flower',
+          'ABV (re-vape)': 'flower',
+        },
+        productDevice: {
+          'Blackberry CBG': 'PAX Mini',
+          'ABV (re-vape)': 'S&B Craft+',
+        },
+        productSessionRole: {
+          'ABV (re-vape)': 're-vape',
+        },
+        deviceTemp: {
+          'PAX Mini': 'Green ~193°C',
+          'S&B Craft+': '175°C',
+        },
+      },
+    }),
+  };
+}
+
 describe('TrackerDerive', () => {
-  const td = new TrackerDerive();
+  const td = new TrackerDerive({ fileClassReader: mockCannabisFileClassReader() });
 
   it('can be instantiated', () => {
     expect(td).toBeInstanceOf(TrackerDerive);
@@ -96,6 +127,20 @@ describe('TrackerDerive', () => {
     // Backward-compat: entries without session_role must behave exactly as the
     // pre-migration inline sum did.
     expect(td.cannabisCapContribution({ route: 'flower', amount_g: 0.3 })).toBe(0.3);
+  });
+
+  it('delegates Cannabis methods to the injected CannabisDerive seam', () => {
+    const seam = {
+      cannabisCapContribution: vi.fn(() => 1.25),
+      cannabisProductRoute: vi.fn(() => 'flower'),
+    };
+    const derived = new TrackerDerive({ cannabisDerive: seam });
+
+    expect(derived.cannabisCapContribution({ route: 'flower', amount_g: 0.3 })).toBe(1.25);
+    expect(seam.cannabisCapContribution).toHaveBeenCalledWith({ route: 'flower', amount_g: 0.3 });
+
+    expect(derived.cannabisProductRoute('Blackberry CBG')).toBe('flower');
+    expect(seam.cannabisProductRoute).toHaveBeenCalledWith('Blackberry CBG');
   });
 
   it('hydrationVolumeMlMap returns volume mappings', () => {
@@ -462,32 +507,29 @@ it('projectMonthEnd returns null for dayOfMonth <= 0', () => {
 
 // ---- cannabisAvailableProducts -----------------------------------------------
 
-it('cannabisAvailableProducts returns products with stock', () => {
-  const ordered = new Map([
-    ['Blackberry CBG', { g: 5, ml: 0 }],
-    ['SOMA\u00cd T10:C10', { g: 0, ml: 10 }],
-    ['Apple Gelato', { g: 0, ml: 0 }],
+it('CANNABIS_PRESCRIPTION is metadata-backed', () => {
+  expect(td.CANNABIS_PRESCRIPTION).toEqual([
+    { product: 'Blackberry CBG', type: 'flower', status: 'active' },
+    { product: 'Tangerine Boost', type: 'flower', status: 'active' },
+    { product: 'SOMAÍ T10:C10', type: 'oil', status: 'active' },
+    { product: 'Apple Gelato', type: 'flower', status: 'active' },
   ]);
-  vi.spyOn(td, 'cannabisOrderedByProduct').mockReturnValue(ordered);
-  try {
-    const result = td.cannabisAvailableProducts({});
-    expect(result).toEqual(['Blackberry CBG', 'SOMA\u00cd T10:C10']);
-  } finally {
-    vi.restoreAllMocks();
-  }
+});
+
+it('cannabisAvailableProducts returns products with stock', () => {
+  const seam = { cannabisAvailableProducts: vi.fn(() => ['Blackberry CBG', 'SOMA\u00cd T10:C10']) };
+  const derived = new TrackerDerive({ cannabisDerive: seam });
+
+  expect(derived.cannabisAvailableProducts({})).toEqual(['Blackberry CBG', 'SOMA\u00cd T10:C10']);
+  expect(seam.cannabisAvailableProducts).toHaveBeenCalledWith({});
 });
 
 it('cannabisAvailableProducts returns empty when no stock', () => {
-  const ordered = new Map([
-    ['Apple Gelato', { g: 0, ml: 0 }],
-  ]);
-  vi.spyOn(td, 'cannabisOrderedByProduct').mockReturnValue(ordered);
-  try {
-    const result = td.cannabisAvailableProducts({});
-    expect(result).toEqual([]);
-  } finally {
-    vi.restoreAllMocks();
-  }
+  const seam = { cannabisAvailableProducts: vi.fn(() => []) };
+  const derived = new TrackerDerive({ cannabisDerive: seam });
+
+  expect(derived.cannabisAvailableProducts({})).toEqual([]);
+  expect(seam.cannabisAvailableProducts).toHaveBeenCalledWith({});
 });
 
 // ---- weeklyEnergyTrend -------------------------------------------------------

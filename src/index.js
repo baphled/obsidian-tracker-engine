@@ -18,6 +18,7 @@ export { ConfigDefaults } from './atoms/ConfigDefaults.js';
 export { TrackerSchema } from './atoms/TrackerSchema.js';
 export { TrackerFormat, renderEmptyState } from './atoms/TrackerFormat.js';
 export { TrackerDates } from './atoms/TrackerDates.js';
+export { CannabisDerive } from './atoms/CannabisDerive.js';
 export { TrackerDerive } from './atoms/TrackerDerive.js';
 export { TrackerCorrelations } from './atoms/TrackerCorrelations.js';
 export { TrackerViz } from './atoms/TrackerViz.js';
@@ -31,11 +32,13 @@ export { FileSystemAdapter } from './adapters/FileSystemAdapter.js';
 // ─── Components ───────────────────────────────────────────────────────────
 export { ConfigStore } from './components/ConfigStore.js';
 export { SettingsStore } from './components/SettingsStore.js';
+export { ThresholdStore } from './components/ThresholdStore.js';
 export { TrackerQueries } from './components/TrackerQueries.js';
 export { CapturedTableComponent } from './components/CapturedTableComponent.js';
 export { TrackerFiles } from './components/TrackerFiles.js';
 export { TrackerModals } from './components/TrackerModals.js';
 export { FileClassReader } from './components/FileClassReader.js';
+export { CannabisDoseLogReader } from './components/CannabisDoseLogReader.js';
 export { TrackerFieldRenderer } from './components/TrackerFieldRenderer.js';
 export { TrackerView } from './components/TrackerView.js';
 export { WidgetRegistry } from './components/WidgetRegistry.js';
@@ -51,8 +54,8 @@ export { WidgetLoader } from './components/WidgetLoader.js';
 export { TemplaterCapture } from './components/TemplaterCapture.js';
 
 // ─── Widgets ──────────────────────────────────────────────────────────────
-export { CannabisCapWidget } from './widgets/CannabisCapWidget.js';
 export { InsightsWidget } from './widgets/InsightsWidget.js';
+export { CannabisCapWidget } from './widgets/CannabisCapWidget.js';
 export { NewEntryButtonWidget } from './widgets/NewEntryButtonWidget.js';
 export { ObservationButtonWidget } from './widgets/ObservationButtonWidget.js';
 export { TodayWidget } from './widgets/TodayWidget.js';
@@ -67,21 +70,26 @@ export { DayOverviewWidget } from './widgets/DayOverviewWidget.js';
 export { TimelineWidget } from './widgets/TimelineWidget.js';
 export { TodayBoardWidget } from './widgets/TodayBoardWidget.js';
 export { WeeklyBoardWidget } from './widgets/WeeklyBoardWidget.js';
+export { MonthlyBoardWidget } from './widgets/MonthlyBoardWidget.js';
+export { YearlyBoardWidget } from './widgets/YearlyBoardWidget.js';
 export { ForecastWidget } from './widgets/ForecastWidget.js';
 export { StateComparisonWidget } from './widgets/StateComparisonWidget.js';
 export { WhatHelpedWidget } from './widgets/WhatHelpedWidget.js';
 export { CapacityDashboardWidget } from './widgets/CapacityDashboardWidget.js';
 export { CapacityReadWidget } from './widgets/CapacityReadWidget.js';
-export { SleepCannabisCorrelationWidget } from './widgets/SleepCannabisCorrelationWidget.js';
 export { AuDHDLeverageWidget } from './widgets/AuDHDLeverageWidget.js';
+export { SleepCannabisCorrelationWidget } from './widgets/SleepCannabisCorrelationWidget.js';
 export { QuickCaptureWidget } from './widgets/QuickCaptureWidget.js';
 export { DailyLogsWidget } from './widgets/DailyLogsWidget.js';
 export { RecentDosesWidget } from './widgets/RecentDosesWidget.js';
 export { PhaseChecklistWidget } from './widgets/PhaseChecklistWidget.js';
 export { InventoryWidget } from './widgets/InventoryWidget.js';
+export { TrackerDashboardWidget } from './widgets/TrackerDashboardWidget.js';
 
 // ─── Analytics ──────────────────────────────────────────────────────────
 export { WeeklyReview } from './analytics/WeeklyReview.js';
+export { MonthlyReview } from './analytics/MonthlyReview.js';
+export { YearlyReview } from './analytics/YearlyReview.js';
 export { TrackerCapacity } from './analytics/TrackerCapacity.js';
 
 // ─── i18n ─────────────────────────────────────────────────────────────────

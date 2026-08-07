@@ -10,7 +10,7 @@
  */
 
 import { TAGS } from "../constants/tags.js";
-import { THRESHOLDS } from "../constants/thresholds.js";
+import { PARAMS } from "../constants/params.js";
 
 import { TIMEOUTS } from "../constants/timeouts.js";
 
@@ -99,8 +99,8 @@ export class ToLogCompleteWidget {
       const minute = now.getMinutes();
       let phase = "night";
       if (hour >= 5 && hour < 12) phase = "morning";
-      else       if (hour >= THRESHOLDS.PHASE_DAY_HOUR && hour < THRESHOLDS.PHASE_EVENING_HOUR) phase = "day";
-      else if ((hour >= THRESHOLDS.PHASE_EVENING_HOUR && hour < THRESHOLDS.PHASE_NIGHT_HOUR) || (hour === THRESHOLDS.PHASE_NIGHT_HOUR && minute < 30)) phase = "evening";
+      else       if (hour >= PARAMS.PHASE_DAY_HOUR && hour < PARAMS.PHASE_EVENING_HOUR) phase = "day";
+      else if ((hour >= PARAMS.PHASE_EVENING_HOUR && hour < PARAMS.PHASE_NIGHT_HOUR) || (hour === PARAMS.PHASE_NIGHT_HOUR && minute < 30)) phase = "evening";
 
       // Tracker definitions — resolved page sets, with cross-tag filtering
       // matching the rest of the dashboard. nightBefore shifts the "logged?"

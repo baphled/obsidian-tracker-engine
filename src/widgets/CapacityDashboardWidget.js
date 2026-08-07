@@ -14,15 +14,15 @@
  * @module
  */
 
-import { THRESHOLDS } from "../constants/thresholds.js";
+import { PARAMS } from "../constants/params.js";
 import { TIMEOUTS } from "../constants/timeouts.js";
 
 export class CapacityDashboardWidget {
   /**
    * @param {Object} deps
-   * @param {Object} deps.capacity — TrackerCapacity-like (has read, history, forecast, recoveryPath)
-   * @param {Object} deps.dates    — TrackerDates-like (has todayISO, weekStartISO, daysAgoISO)
-   * @param {Object} [deps.i18n] — LocalisationAdapter instance
+ * @param {Object} deps.capacity - TrackerCapacity-like (has read, history, forecast, recoveryPath)
+ * @param {Object} deps.dates    - TrackerDates-like (has todayISO, weekStartISO, daysAgoISO)
+ * @param {Object} [deps.i18n] - LocalisationAdapter instance
    */
   constructor(deps) {
     if (!deps || !deps.capacity || !deps.dates) {
@@ -101,7 +101,7 @@ export class CapacityDashboardWidget {
     try {
       root.appendChild(sectionHead(t('capacity_dashboard.last_4_weeks')));
 
-      const hist = cap.history(dv, THRESHOLDS.CAPACITY_HISTORY_DAYS) || [];
+      const hist = cap.history(dv, 28) || [];
       const byDate = new Map();
       for (const h of hist) byDate.set(h.date, h);
 
@@ -170,7 +170,7 @@ export class CapacityDashboardWidget {
           const cell = document.createElement("div");
           const future = dayISO > td.todayISO();
           const energy = rec && typeof rec.energy === "number" ? rec.energy : null;
-          cell.style.cssText = "height: " + THRESHOLDS.CELL_HEIGHT_PX + "px; display: flex; align-items: center; justify-content: center; border-radius: 2px; background: " + (future ? "transparent" : p.cell) + "; border: 1px solid var(--background-modifier-border); " + (future ? "opacity: 0.25;" : "") + " font-size: 0.74em; font-weight: 600; color: #fff;";
+          cell.style.cssText = "height: " + PARAMS.CELL_HEIGHT_PX + "px; display: flex; align-items: center; justify-content: center; border-radius: 2px; background: " + (future ? "transparent" : p.cell) + "; border: 1px solid var(--background-modifier-border); " + (future ? "opacity: 0.25;" : "") + " font-size: 0.74em; font-weight: 600; color: #fff;";
           // Number = the day's mean State Check energy; blank cell = none logged
           // (so a coloured-but-blank cell shows where energy is missing).
           if (!future && energy !== null) cell.textContent = String(Math.round(energy));
@@ -206,7 +206,7 @@ export class CapacityDashboardWidget {
 
       // Per-day "why" — the signals behind each strained day, so the grid
       // explains itself (mobile-visible, no hover needed). Strained = low/moderate.
-      const strained = hist.filter((h) => h.level === "low" || h.level === "moderate").slice(0, THRESHOLDS.STRAINED_HISTORY_LIMIT);
+      const strained = hist.filter((h) => h.level === "low" || h.level === "moderate").slice(0, PARAMS.STRAINED_HISTORY_LIMIT);
       if (strained.length) {
         root.appendChild(sectionHead(t('capacity_dashboard.why_strained')));
         const ul = document.createElement("ul");

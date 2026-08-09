@@ -18,7 +18,36 @@
 import { TAGS } from "../constants/tags.js";
 import { THRESHOLDS } from "../constants/thresholds.js";
 
-/** @type {{ debugLogging: boolean, themeMode: string, engineLogLevel: string, trackerBasePath: string, fileClassPath: string, recentDaysCount: number, cannabisCapGrams: number, entryMode: string, defaultLens: string, showCompletionBadge: boolean, insightsLookbackDays: number, mobileCompactMode: boolean, configPath: string, settingsPath: string, widgetConfigs: Object<string, any>, enableAutoRefresh: boolean, autoRefreshInterval: number, capacity_shortSleepH: number, capacity_heavyCannabis: number, capacity_heavyNicotine: number, capacity_energyDip: number, capacity_historyDays: number, snapshot_tdee: number, snapshot_sleepThreshold: number, snapshot_hydrationMl: number, weeklyReview_predWindowDays: number, weeklyReview_predMinN: number, weeklyReview_minEnergyDays: number, weeklyReview_minSleepNights: number, trackerConfigs: Object<string, { label: string, icon: string, folder: string, required: string[], active: boolean, template: string, group: string, fileClassName: string }>, trackerGroups: Object[] }} */
+/**
+ * Per-tracker configuration entry.
+ *
+ * Core fields (required on every entry):
+ * @property {string} label — human-readable label shown in the picker UI
+ * @property {string} icon — emoji prefix for the tracker
+ * @property {string} folder — vault folder path where notes are created
+ * @property {string[]} required — frontmatter fields that must be present
+ * @property {boolean} active — whether the tracker appears in the picker
+ * @property {string} template — reserved for future template-path override
+ * @property {string} group — category id used for picker grouping
+ * @property {string} fileClassName — vault FileClass display name (with emoji prefix)
+ *
+ * Extended optional fields (consumed by buildTemplates / SmartDefaultsRegistry):
+ * @property {string} [topicTag] — secondary tag such as "topic/cannabis"
+ * @property {string|null} [timeField] — frontmatter time field name, null for no time field
+ * @property {string} [bodySnippet] — named snippet key in BodySnippets registry
+ * @property {'timestamp'|'date'} [filenameMode] — title/alias date granularity
+ * @property {Object<string, *>} [formDefaults] — static default values for the capture form
+ * @property {string} [formSmartDefaults] — named key in SmartDefaultsRegistry for dynamic defaults
+ * @property {Object<string, { when: string, equals: * }>} [formVisibility] — field visibility rules
+ * @property {Array<{name: string, label: string, type: string, options?: string[], range?: Object}>} [fallbackFields] — inline field definitions when no FileClass exists
+ * @property {string} [bodyExtras] — extra markdown appended after the standard body snippet
+ *
+ * @typedef {Object} TrackerConfig
+ */
+
+/**
+ * @type {{ debugLogging: boolean, themeMode: string, engineLogLevel: string, trackerBasePath: string, fileClassPath: string, recentDaysCount: number, cannabisCapGrams: number, entryMode: string, defaultLens: string, showCompletionBadge: boolean, insightsLookbackDays: number, mobileCompactMode: boolean, configPath: string, settingsPath: string, widgetConfigs: Object<string, any>, enableAutoRefresh: boolean, autoRefreshInterval: number, capacity_shortSleepH: number, capacity_heavyCannabis: number, capacity_heavyNicotine: number, capacity_energyDip: number, capacity_historyDays: number, snapshot_tdee: number, snapshot_sleepThreshold: number, snapshot_hydrationMl: number, weeklyReview_predWindowDays: number, weeklyReview_predMinN: number, weeklyReview_minEnergyDays: number, weeklyReview_minSleepNights: number, trackerConfigs: Object<string, TrackerConfig>, trackerGroups: Object[] }}
+ */
 export const DEFAULT_SETTINGS = Object.freeze({
   // ─── General ──────────────────────────────────────────────────────────────
   debugLogging: false,
@@ -50,7 +79,27 @@ export const DEFAULT_SETTINGS = Object.freeze({
       active: true,
       template: "",
       group: "substances",
-      fileClassName: "🌿 Cannabis Dose Log"
+      fileClassName: "🌿 Cannabis Dose Log",
+      topicTag: "topic/cannabis",
+      timeField: "dose_time",
+      bodySnippet: "cannabis",
+      formDefaults: { route: 'flower' },
+      formSmartDefaults: "cannabisLastDose",
+      fallbackFields: [
+        { name: 'product', label: 'Product', type: 'Select', options: [] },
+        { name: 'device', label: 'Device', type: 'Select', options: [] },
+        { name: 'route', label: 'Route', type: 'Select', options: ['flower', 'oil'] },
+        { name: 'amount_g', label: 'Amount (g)', type: 'Number', range: { min: 0, max: 5, step: 0.01 } },
+        { name: 'amount_ml', label: 'Amount (ml)', type: 'Number', range: { min: 0, max: 1000, step: 0.1 } },
+        { name: 'temp', label: 'Temperature', type: 'Input' },
+      ],
+      bodyExtras: [
+        '',
+        '> [!example]- 🔧 Edit raw (escape hatch — bypass forms)',
+        '> Use this only if you need to fix a single field without re-running the modal. All values are in the Properties panel at the top of the note.',
+        '> ',
+        '> Or use Metadata Menu: right-click → Metadata Menu → Update value',
+      ].join('\n'),
     },
     "type/nicotine-log": {
       label: "Nicotine",
@@ -60,7 +109,11 @@ export const DEFAULT_SETTINGS = Object.freeze({
       active: true,
       template: "",
       group: "substances",
-      fileClassName: "🚬 Nicotine Log"
+      fileClassName: "🚬 Nicotine Log",
+      topicTag: "topic/nicotine",
+      timeField: "consumed_time",
+      bodySnippet: "observations",
+      formDefaults: { form: 'spray' },
     },
     "type/caffeine-log": {
       label: "Caffeine",
@@ -70,7 +123,11 @@ export const DEFAULT_SETTINGS = Object.freeze({
       active: true,
       template: "",
       group: "substances",
-      fileClassName: "☕ Caffeine Log"
+      fileClassName: "☕ Caffeine Log",
+      topicTag: "topic/caffeine",
+      timeField: "consumed_time",
+      bodySnippet: "observations",
+      formDefaults: { source: 'coffee' },
     },
     "type/supplement-log": {
       label: "Supplement",
@@ -80,7 +137,11 @@ export const DEFAULT_SETTINGS = Object.freeze({
       active: true,
       template: "",
       group: "health-vitals",
-      fileClassName: "💊 Supplement Log"
+      fileClassName: "💊 Supplement Log",
+      topicTag: "topic/supplements",
+      timeField: "consumed_time",
+      bodySnippet: "observations",
+      formSmartDefaults: "supplementLast",
     },
     "type/prescription-order": {
       label: "Prescription Order",
@@ -90,7 +151,17 @@ export const DEFAULT_SETTINGS = Object.freeze({
       active: true,
       template: "",
       group: "health-vitals",
-      fileClassName: "📦 Prescription Order Log"
+      fileClassName: "📦 Prescription Order Log",
+      topicTag: "topic/cannabis",
+      timeField: null,
+      bodySnippet: "observations",
+      formDefaults: { status: 'ordered' },
+      fallbackFields: [
+        { name: 'status', label: 'Order status', type: 'Select', options: ['ordered', 'delivered', 'depleted', 'cancelled'] },
+        { name: 'received_date', label: 'Received date', type: 'Input' },
+        { name: 'amount_left', label: 'Amount left', type: 'Number', range: { min: 0, max: 1000, step: 0.01 } },
+        { name: 'cost_gbp', label: 'Cost (£)', type: 'Number', range: { min: 0, max: 10000, step: 0.01 } },
+      ],
     },
     "type/observation-log": {
       label: "Observation",
@@ -100,7 +171,10 @@ export const DEFAULT_SETTINGS = Object.freeze({
       active: true,
       template: "",
       group: "observations",
-      fileClassName: "📓 Observation Log"
+      fileClassName: "📓 Observation Log",
+      topicTag: "topic/observations",
+      timeField: "observed_time",
+      bodySnippet: "detail",
     },
     "type/food-log": {
       label: "Food",
@@ -110,7 +184,11 @@ export const DEFAULT_SETTINGS = Object.freeze({
       active: true,
       template: "",
       group: "health-vitals",
-      fileClassName: "🍞 Food Log"
+      fileClassName: "🍞 Food Log",
+      topicTag: "topic/food",
+      timeField: "consumed_time",
+      bodySnippet: "observations",
+      formSmartDefaults: "foodLast",
     },
     "type/alcohol-log": {
       label: "Alcohol",
@@ -120,7 +198,10 @@ export const DEFAULT_SETTINGS = Object.freeze({
       active: true,
       template: "",
       group: "substances",
-      fileClassName: "🍷 Alcohol Log"
+      fileClassName: "🍷 Alcohol Log",
+      topicTag: "topic/alcohol",
+      timeField: "consumed_time",
+      bodySnippet: "observations",
     },
     "type/sleep": {
       label: "Sleep",
@@ -130,7 +211,24 @@ export const DEFAULT_SETTINGS = Object.freeze({
       active: true,
       template: "",
       group: "health-vitals",
-      fileClassName: "💤 Daily Sleep Tracker"
+      fileClassName: "💤 Daily Sleep Tracker",
+      bodySnippet: "sleep",
+      timeField: null,
+      fallbackFields: [
+        { name: 'hours_slept', label: 'Hours slept', type: 'Number' },
+        { name: 'restedness', label: 'Morning restedness (0-5)', type: 'Number' },
+        { name: 'quality', label: 'Sleep quality', type: 'Select', options: ['restful', 'mixed', 'fragmented', 'poor'] },
+        { name: 'sleep_mood', label: 'Sleep Mood', type: 'Select', options: ['positive', 'neutral', 'negative'] },
+        { name: 'bedtime', label: 'Bedtime', type: 'Input' },
+        { name: 'wake_time', label: 'Wake time', type: 'Input' },
+        { name: 'trouble_falling_asleep', label: 'Trouble falling asleep', type: 'Boolean' },
+        { name: 'trouble_staying_asleep', label: 'Trouble staying asleep', type: 'Boolean' },
+        { name: 'vivid_dreams', label: 'Vivid dreams', type: 'Boolean' },
+        { name: 'stress_before_bed', label: 'Stress before bed', type: 'Boolean' },
+        { name: 'physical_discomfort', label: 'Physical discomfort', type: 'Boolean' },
+        { name: 'noise_light_disturbance', label: 'Noise/light disturbance', type: 'Boolean' },
+        { name: 'screens_before_bed', label: 'Screens before bed', type: 'Boolean' },
+      ],
     },
     "type/hydration-log": {
       label: "Hydration",
@@ -140,7 +238,11 @@ export const DEFAULT_SETTINGS = Object.freeze({
       active: true,
       template: "",
       group: "health-vitals",
-      fileClassName: "💧 Hydration Log"
+      fileClassName: "💧 Hydration Log",
+      topicTag: "topic/hydration",
+      timeField: "consumed_time",
+      bodySnippet: "observations",
+      formDefaults: { type: 'water' },
     },
     "type/exercise-log": {
       label: "Exercise",
@@ -150,7 +252,10 @@ export const DEFAULT_SETTINGS = Object.freeze({
       active: true,
       template: "",
       group: "health-vitals",
-      fileClassName: "💪 Exercise Log"
+      fileClassName: "💪 Exercise Log",
+      topicTag: "topic/exercise",
+      timeField: "exercise_time",
+      bodySnippet: "observations",
     },
     "type/audhd-log": {
       label: "AuDHD",
@@ -160,7 +265,10 @@ export const DEFAULT_SETTINGS = Object.freeze({
       active: true,
       template: "",
       group: "neurodivergent",
-      fileClassName: "🧩 AuDHD Log"
+      fileClassName: "🧩 AuDHD Log",
+      topicTag: "topic/audhd",
+      timeField: "check_time",
+      bodySnippet: "observations",
     },
     "type/state-check-log": {
       label: "State Check",
@@ -170,7 +278,21 @@ export const DEFAULT_SETTINGS = Object.freeze({
       active: true,
       template: "",
       group: "health-vitals",
-      fileClassName: "📊 State Check"
+      fileClassName: "📊 State Check",
+      topicTag: "topic/state-check",
+      timeField: "check_time",
+      bodySnippet: "observations",
+      formDefaults: { mode: 'Quick state', energy_source: 'logged' },
+      formVisibility: {
+        sensations: { when: 'mode', equals: 'Effect check-in' },
+        phase: { when: 'mode', equals: 'Effect check-in' },
+        linked_dose: { when: 'mode', equals: 'Effect check-in' },
+        somatic_location: { when: 'mode', equals: '__never__' },
+        somatic_quality: { when: 'mode', equals: '__never__' },
+        somatic_intensity: { when: 'mode', equals: '__never__' },
+        mood: { when: 'mode', equals: '__never__' },
+        focus: { when: 'mode', equals: '__never__' },
+      },
     },
     "type/morning-routine": {
       label: "Morning Routine",
@@ -180,7 +302,24 @@ export const DEFAULT_SETTINGS = Object.freeze({
       active: true,
       template: "",
       group: "routines",
-      fileClassName: "🌞 Morning Routine"
+      fileClassName: "🌞 Morning Routine",
+      timeField: null,
+      bodySnippet: "observations",
+      fallbackFields: [
+        { name: 'wake_no_phone', label: 'No phone first thing', type: 'Boolean' },
+        { name: 'slow_breaths', label: 'Slow breaths', type: 'Boolean' },
+        { name: 'water', label: 'Water', type: 'Boolean' },
+        { name: 'brush_teeth', label: 'Brush teeth', type: 'Boolean' },
+        { name: 'light_move', label: 'Light movement', type: 'Boolean' },
+        { name: 'stillness', label: 'Stillness', type: 'Boolean' },
+        { name: 'daylight', label: 'Daylight exposure', type: 'Boolean' },
+        { name: 'shower', label: 'Shower', type: 'Boolean' },
+        { name: 'review_priorities', label: 'Review priorities', type: 'Boolean' },
+        { name: 'scan_calendar', label: 'Scan calendar', type: 'Boolean' },
+        { name: 'set_intention', label: 'Set intention', type: 'Boolean' },
+        { name: 'music', label: 'Music', type: 'Boolean' },
+        { name: 'connect', label: 'Connect with someone', type: 'Boolean' },
+      ],
     },
     "type/energy-restoration": {
       label: "Energy Restoration",
@@ -190,7 +329,25 @@ export const DEFAULT_SETTINGS = Object.freeze({
       active: true,
       template: "",
       group: "routines",
-      fileClassName: "🔋 Energy Restoration"
+      fileClassName: "🔋 Energy Restoration",
+      timeField: null,
+      bodySnippet: "observations",
+      formDefaults: { recovery_pocket_protected: false },
+      fallbackFields: [
+        { name: 'sleep', label: 'Sleep hours', type: 'Number' },
+        { name: 'wake_capacity', label: 'Wake capacity (0-10)', type: 'Number' },
+        { name: 'internal_state_wide', label: 'Internal state: wide', type: 'Boolean' },
+        { name: 'internal_state_narrow', label: 'Internal state: narrow', type: 'Boolean' },
+        { name: 'internal_state_flickering', label: 'Internal state: flickering', type: 'Boolean' },
+        { name: 'internal_state_opaque', label: 'Internal state: opaque', type: 'Boolean' },
+        { name: 'first_stabiliser_water', label: 'Stabiliser: water', type: 'Boolean' },
+        { name: 'first_stabiliser_walk', label: 'Stabiliser: walk', type: 'Boolean' },
+        { name: 'first_stabiliser_stretch', label: 'Stabiliser: stretch', type: 'Boolean' },
+        { name: 'first_stabiliser_silence', label: 'Stabiliser: silence', type: 'Boolean' },
+        { name: 'first_stabiliser_other', label: 'Stabiliser: other', type: 'Boolean' },
+        { name: 'recovery_pocket_protected', label: 'Recovery pocket protected', type: 'Boolean' },
+        { name: 'final_capacity', label: 'Final capacity (0-10)', type: 'Number' },
+      ],
     },
     "type/night-routine": {
       label: "Wind-Down",
@@ -200,7 +357,26 @@ export const DEFAULT_SETTINGS = Object.freeze({
       active: true,
       template: "",
       group: "routines",
-      fileClassName: "🌙 Wind-Down Routine"
+      fileClassName: "🌙 Wind-Down Routine",
+      timeField: null,
+      bodySnippet: "observations",
+      filenameMode: "date",
+      fallbackFields: [
+        { name: 'light_tidy', label: 'Light tidy', type: 'Boolean' },
+        { name: 'prep_tomorrow', label: 'Prep tomorrow', type: 'Boolean' },
+        { name: 'regulating_drink', label: 'Regulating drink', type: 'Boolean' },
+        { name: 'warm_light', label: 'Warm light', type: 'Boolean' },
+        { name: 'stop_scroll', label: 'Stop scroll', type: 'Boolean' },
+        { name: 'calming_input', label: 'Calming input', type: 'Boolean' },
+        { name: 'gentle_move', label: 'Gentle movement', type: 'Boolean' },
+        { name: 'breathing', label: 'Breathing', type: 'Boolean' },
+        { name: 'offload_jot', label: 'Offload jot', type: 'Boolean' },
+        { name: 'brush_teeth_wind', label: 'Brush teeth', type: 'Boolean' },
+        { name: 'phone_away', label: 'Phone away', type: 'Boolean' },
+        { name: 'lights_dimmed', label: 'Lights dimmed', type: 'Boolean' },
+        { name: 'comfort_check', label: 'Comfort check', type: 'Boolean' },
+        { name: 'goodnight_cue', label: 'Goodnight cue', type: 'Boolean' },
+      ],
     },
     "type/mental-floss": {
       label: "Mental Floss",
@@ -210,7 +386,9 @@ export const DEFAULT_SETTINGS = Object.freeze({
       active: true,
       template: "",
       group: "routines",
-      fileClassName: "🧹 Mental Floss"
+      fileClassName: "🧹 Mental Floss",
+      timeField: null,
+      bodySnippet: "observations",
     },
     "type/self-care": {
       label: "Self-Care",
@@ -220,7 +398,9 @@ export const DEFAULT_SETTINGS = Object.freeze({
       active: true,
       template: "",
       group: "routines",
-      fileClassName: "🌱 Self-Care Tracker"
+      fileClassName: "🌱 Self-Care Tracker",
+      timeField: null,
+      bodySnippet: "observations",
     },
     "type/calorie-tracker": {
       label: "Daily Burn",
@@ -230,7 +410,10 @@ export const DEFAULT_SETTINGS = Object.freeze({
       active: true,
       template: "",
       group: "health-vitals",
-      fileClassName: "🔥 Daily Burn Tracker"
+      fileClassName: "🔥 Daily Burn Tracker",
+      timeField: null,
+      bodySnippet: "observations",
+      formDefaults: { caffeine_limited_after_2pm: true },
     },
     "type/quick-log": {
       label: "Regulation",
@@ -240,7 +423,10 @@ export const DEFAULT_SETTINGS = Object.freeze({
       active: true,
       template: "",
       group: "regulation",
-      fileClassName: "🧠 Quick Regulation Log"
+      fileClassName: "🧠 Quick Regulation Log",
+      timeField: "check_time",
+      bodySnippet: "observations",
+      formDefaults: { outcome: '' },
     },
     "self-care/panic": {
       label: "Panic Debrief",

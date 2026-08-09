@@ -13,6 +13,16 @@
  */
 
 import { ConfigDefaults } from '../../atoms/ConfigDefaults.js';
+import * as BodySnippets from './BodySnippets.js';
+
+const _observations = BodySnippets.get('observations');
+const observationsBody = (title) => _observations(title);
+const _detail = BodySnippets.get('detail');
+const detailBody = (title, _renderClass, detailHeading, detailText) =>
+  _detail(title, { detailHeading, detailText });
+const cannabisBody = BodySnippets.get('cannabis');
+const sleepBody = BodySnippets.get('sleep');
+const genericBody = BodySnippets.get('generic');
 
 /**
  * Shared canonical tags across all health trackers.
@@ -28,52 +38,6 @@ const HEALTH_TAGS = ['resources/health'];
  */
 function trackerTags(primaryTag, topicTag) {
   return [primaryTag, 'type/tracker', topicTag, ...HEALTH_TAGS];
-}
-
-/**
- * Build the standard body with an Observations section (used by most trackers).
- * @param {string} title
- * @param {string} renderClass - CustomJS class to call .render(dv) on
- * @returns {string}
- */
-function observationsBody(title, renderClass) {
-  return [
-    `# ${title}`,
-    '',
-    '```dataviewjs',
-    'app.plugins.plugins["tracker-engine"].renderView(dv);',
-    '```',
-    '',
-    '## 📝 Observations',
-    '',
-    '➕ Capture a free-form observation in the 📓 Observation Log — pre-linked to this entry, queryable and correlatable (no longer trapped in this note).',
-    '',
-    '```dataviewjs',
-    'app.plugins.plugins["tracker-engine"].renderObservationButton(dv, dv.container);',
-    '```',
-  ].join('\n');
-}
-
-/**
- * Build the standard body without Observations section (Observation Log uses Detail).
- * @param {string} title
- * @param {string} renderClass
- * @param {string} detailHeading
- * @param {string} detailText
- * @returns {string}
- */
-function detailBody(title, renderClass, detailHeading, detailText) {
-  return [
-    `# ${title}`,
-    '',
-    '```dataviewjs',
-    'app.plugins.plugins["tracker-engine"].renderView(dv);',
-    '```',
-    '',
-    `## ${detailHeading}`,
-    '',
-    detailText,
-  ].join('\n');
 }
 
 /**
@@ -96,62 +60,13 @@ const CANNABIS_STRUCTURAL = [];
 
 /**
  * Build the Cannabis Dose Log body markdown with "Edit raw" callout.
- * @param {string} title
- * @returns {string}
+ * Delegates to BodySnippets('cannabis') via the const above.
  */
-function cannabisBody(title) {
-  return [
-    `# ${title}`,
-    '',
-    '```dataviewjs',
-    'app.plugins.plugins["tracker-engine"].renderView(dv);',
-    '```',
-    '',
-    '## 📝 Observations',
-    '',
-    '➕ Capture a free-form observation in the 📓 Observation Log — pre-linked to this entry, queryable and correlatable (no longer trapped in this note).',
-    '',
-    '```dataviewjs',
-    'app.plugins.plugins["tracker-engine"].renderObservationButton(dv, dv.container);',
-    '```',
-    '',
-    '> [!example]- 🔧 Edit raw (escape hatch — bypass forms)',
-    '> Use this only if you need to fix a single field without re-running the modal. All values are in the Properties panel at the top of the note.',
-    '> ',
-    '> Or use Metadata Menu: right-click → Metadata Menu → Update value',
-  ].join('\n');
-}
 
 /**
  * Build the Sleep body with safety signals callout.
- * @param {string} title
- * @returns {string}
+ * Delegates to BodySnippets('sleep') via the const above.
  */
-function sleepBody(title) {
-  return [
-    `# ${title}`,
-    '',
-    '```dataviewjs',
-    'app.plugins.plugins["tracker-engine"].renderView(dv);',
-    '```',
-    '',
-    '## 📝 Observations',
-    '',
-    '➕ Capture a free-form observation in the 📓 Observation Log — pre-linked to this entry, queryable and correlatable (no longer trapped in this note).',
-    '',
-    '```dataviewjs',
-    'app.plugins.plugins["tracker-engine"].renderObservationButton(dv, dv.container);',
-    '```',
-    '',
-    '> [!warning]- 🚨 Safety signals (weekly check, not daily)',
-    '> Run during weekly review. If any have been present this week → cease MC + contact Releaf.',
-    '> - [ ] Reduced need for sleep (and feeling fine for days)',
-    '> - [ ] Racing thoughts — quantitative shift',
-    '> - [ ] Elevated or irritable mood',
-    '> - [ ] Increased impulsivity',
-    '> - [ ] Paranoia or unusual beliefs',
-  ].join('\n');
-}
 
 /**
  * @typedef {Object} NoteTemplate
@@ -578,17 +493,5 @@ function genericTags(tag) {
 
 /**
  * Generic body using the plugin's composable renderer.
- * @param {string} title
- * @returns {string}
+ * Delegates to BodySnippets('generic') via the const above.
  */
-function genericBody(title) {
-  return [
-    `# ${title}`,
-    '',
-    '```dataviewjs',
-    'const { TrackerEngine } = window;',
-    "const plugin = app.plugins.plugins['tracker-engine'];",
-    'if (plugin) plugin.renderView(dv);',
-    '```',
-  ].join('\n');
-}

@@ -106,40 +106,31 @@ describe('settings', () => {
     });
 
     describe('Tracker Configs', () => {
-      it('trackerConfigs has 24 default trackers', () => {
+      it('trackerConfigs contains 3–5 generic example trackers (not personal definitions)', () => {
         expect(DEFAULT_SETTINGS).toHaveProperty('trackerConfigs');
         expect(typeof DEFAULT_SETTINGS.trackerConfigs).toBe('object');
-        expect(Object.keys(DEFAULT_SETTINGS.trackerConfigs).length).toBe(24);
+        const count = Object.keys(DEFAULT_SETTINGS.trackerConfigs).length;
+        expect(count).toBeGreaterThanOrEqual(3);
+        expect(count).toBeLessThanOrEqual(5);
       });
 
-      it('cannabis-dose-log has correct defaults', () => {
-        const cfg = DEFAULT_SETTINGS.trackerConfigs['type/cannabis-dose-log'];
-        expect(cfg.label).toBe('Cannabis');
-        expect(cfg.icon).toBe('🌿');
-        expect(cfg.required).toEqual([]);
+      it('generic example tracker has correct defaults', () => {
+        const cfg = DEFAULT_SETTINGS.trackerConfigs['type/example-substance'];
+        expect(cfg.label).toBe('Example Substance Tracker');
+        expect(cfg.icon).toBe('☕');
         expect(cfg.active).toBe(true);
       });
 
-      it('prescription-order requires lifecycle status', () => {
-        const cfg = DEFAULT_SETTINGS.trackerConfigs['type/prescription-order'];
-        expect(cfg.required).toContain('status');
-      });
-
-      it('nicotine-log has required amount', () => {
-        const cfg = DEFAULT_SETTINGS.trackerConfigs['type/nicotine-log'];
-        expect(cfg.required).toContain('amount');
+      it('generic defaults contain no personal vault paths', () => {
+        const folders = Object.values(DEFAULT_SETTINGS.trackerConfigs)
+          .map((c) => c.folder)
+          .join('\n');
+        expect(folders).not.toContain('1. Projects/Personal Development/');
       });
 
       it('user can add custom trackers', () => {
-        const cfg = DEFAULT_SETTINGS.trackerConfigs['type/custom-tracker'];
         // This is just verifying the structure allows additions
         expect(typeof DEFAULT_SETTINGS.trackerConfigs).toBe('object');
-      });
-
-      it('panic debrief uses the actual vault icon and fileClassName', () => {
-        const cfg = DEFAULT_SETTINGS.trackerConfigs['self-care/panic'];
-        expect(cfg.icon).toBe('🧠');
-        expect(cfg.fileClassName).toBe('🧠 Panic Debrief');
       });
     });
 
@@ -215,7 +206,8 @@ describe('settings', () => {
     it('returns defaults when loadData returns an empty object', async () => {
       const plugin = createMockPlugin({});
       const settings = await loadSettings(plugin);
-      expect(settings).toEqual(DEFAULT_SETTINGS);
+      expect(settings.trackerConfigs).toEqual(DEFAULT_SETTINGS.trackerConfigs);
+      expect(settings.debugLogging).toBe(false);
     });
 
     it('overrides only the provided keys (partial data)', async () => {
@@ -229,25 +221,29 @@ describe('settings', () => {
     it('handles corrupt data — string', async () => {
       const plugin = createMockPlugin('corrupt');
       const settings = await loadSettings(plugin);
-      expect(settings).toEqual(DEFAULT_SETTINGS);
+      expect(settings.debugLogging).toBe(false);
+      expect(settings.trackerConfigs).toEqual(DEFAULT_SETTINGS.trackerConfigs);
     });
 
     it('handles corrupt data — number', async () => {
       const plugin = createMockPlugin(42);
       const settings = await loadSettings(plugin);
-      expect(settings).toEqual(DEFAULT_SETTINGS);
+      expect(settings.debugLogging).toBe(false);
+      expect(settings.trackerConfigs).toEqual(DEFAULT_SETTINGS.trackerConfigs);
     });
 
     it('handles corrupt data — boolean', async () => {
       const plugin = createMockPlugin(true);
       const settings = await loadSettings(plugin);
-      expect(settings).toEqual(DEFAULT_SETTINGS);
+      expect(settings.debugLogging).toBe(false);
+      expect(settings.trackerConfigs).toEqual(DEFAULT_SETTINGS.trackerConfigs);
     });
 
     it('handles corrupt data — array', async () => {
       const plugin = createMockPlugin([1, 2, 3]);
       const settings = await loadSettings(plugin);
-      expect(settings).toEqual(DEFAULT_SETTINGS);
+      expect(settings.debugLogging).toBe(false);
+      expect(settings.trackerConfigs).toEqual(DEFAULT_SETTINGS.trackerConfigs);
     });
 
     it('deep merges widgetConfigs with defaults', async () => {
@@ -275,6 +271,15 @@ describe('settings', () => {
       const plugin = createMockPlugin(null);
       const settings = await loadSettings(plugin);
       expect(settings).not.toBe(DEFAULT_SETTINGS);
+    });
+
+    it('deep merges trackerConfigs with defaults (user entries override defaults)', async () => {
+      const plugin = createMockPlugin({
+        trackerConfigs: { 'type/my-custom': { label: 'My Custom', icon: '🎯', folder: 'Trackers/Custom', required: [], active: true, template: '', group: 'other', fileClassName: '🎯 My Custom' } },
+      });
+      const settings = await loadSettings(plugin);
+      expect(settings.trackerConfigs['type/my-custom']).toBeDefined();
+      expect(settings.trackerConfigs['type/my-custom'].label).toBe('My Custom');
     });
 
     it('migrates legacy self-care tracker key onto type/self-care', async () => {

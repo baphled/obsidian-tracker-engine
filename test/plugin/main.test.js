@@ -617,10 +617,12 @@ describe('TrackerEnginePlugin', () => {
       );
     });
 
-    it('trackerConfigs has 24 built-in trackers', () => {
+    it('trackerConfigs has 3-5 generic example trackers (personal defs extracted)', () => {
       const defaults = TrackerEnginePlugin.DEFAULT_SETTINGS;
       expect(defaults.trackerConfigs).toBeDefined();
-      expect(Object.keys(defaults.trackerConfigs).length).toBe(24);
+      const count = Object.keys(defaults.trackerConfigs).length;
+      expect(count).toBeGreaterThanOrEqual(3);
+      expect(count).toBeLessThanOrEqual(5);
     });
 
     it('trackerGroups has 8 built-in groups', () => {

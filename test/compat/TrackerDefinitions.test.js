@@ -8,8 +8,20 @@ import {
   isCannabisDoseLogFileClassName,
 } from '../../src/compat/TrackerDefinitions.js';
 import { DEFAULT_SETTINGS } from '../../src/plugin/settings.js';
+import { PERSONAL_TRACKER_DEFINITIONS } from '../../src/plugin/capture/personal-tracker-definitions.js';
 import { getTemplate } from '../../src/plugin/capture/NoteTemplates.js';
 import { fileClassNameForTag, tagForFileClassName } from '../../src/plugin/capture/TrackerTypePicker.js';
+
+/**
+ * Combined tracker configs mirroring NoteTemplates.ALL_TRACKER_CONFIGS.
+ * Personal definitions are merged over the shipping generic defaults so that
+ * compatibility-layer assertions can resolve every tracker (including personal
+ * entries extracted in Phase 5).
+ */
+const ALL_TRACKER_CONFIGS = {
+  ...DEFAULT_SETTINGS.trackerConfigs,
+  ...PERSONAL_TRACKER_DEFINITIONS,
+};
 
 describe('TrackerDefinitions cannabis compatibility layer', () => {
   it('declares the canonical Cannabis identity and defaults once', () => {
@@ -51,7 +63,7 @@ describe('TrackerDefinitions cannabis compatibility layer', () => {
   });
 
   it('matches existing shared plumbing outputs without changing behaviour', () => {
-    expect(DEFAULT_SETTINGS.trackerConfigs[CANNABIS_TRACKER.tag]).toMatchObject({
+    expect(ALL_TRACKER_CONFIGS[CANNABIS_TRACKER.tag]).toMatchObject({
       label: CANNABIS_TRACKER.label,
       icon: CANNABIS_TRACKER.icon,
       folder: CANNABIS_TRACKER.folder,
@@ -71,8 +83,8 @@ describe('TrackerDefinitions cannabis compatibility layer', () => {
     expect(template.formConfig?.defaults).toMatchObject(CANNABIS_TRACKER.staticFormDefaults);
 
     expect(fileClassNameForTag(CANNABIS_TRACKER_TAG)).toBe(CANNABIS_TRACKER_FILE_CLASS);
-    expect(tagForFileClassName(CANNABIS_TRACKER_FILE_CLASS, DEFAULT_SETTINGS.trackerConfigs)).toBe(CANNABIS_TRACKER_TAG);
-    expect(tagForFileClassName(CANNABIS_TRACKER_DISPLAY_FILE_CLASS, DEFAULT_SETTINGS.trackerConfigs)).toBe(CANNABIS_TRACKER_TAG);
+    expect(tagForFileClassName(CANNABIS_TRACKER_FILE_CLASS, ALL_TRACKER_CONFIGS)).toBe(CANNABIS_TRACKER_TAG);
+    expect(tagForFileClassName(CANNABIS_TRACKER_DISPLAY_FILE_CLASS, ALL_TRACKER_CONFIGS)).toBe(CANNABIS_TRACKER_TAG);
     expect(isCannabisDoseLogFileClassName(CANNABIS_TRACKER_FILE_CLASS)).toBe(true);
     expect(isCannabisDoseLogFileClassName(CANNABIS_TRACKER_DISPLAY_FILE_CLASS)).toBe(true);
   });

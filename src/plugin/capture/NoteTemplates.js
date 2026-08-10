@@ -17,9 +17,19 @@
 
 import { buildTemplates } from './TemplateBuilder.js';
 import { DEFAULT_SETTINGS } from '../settings.js';
+import { PERSONAL_TRACKER_DEFINITIONS } from './personal-tracker-definitions.js';
 import * as BodySnippets from './BodySnippets.js';
 
 const genericBody = BodySnippets.get('generic');
+
+/**
+ * Combined tracker configs: generic shipping defaults plus the full personal
+ * set.  User-saved settings always override these at runtime via mergeSettings.
+ */
+const ALL_TRACKER_CONFIGS = {
+  ...DEFAULT_SETTINGS.trackerConfigs,
+  ...PERSONAL_TRACKER_DEFINITIONS,
+};
 
 /**
  * @typedef {Object} NoteTemplate
@@ -42,7 +52,7 @@ const genericBody = BodySnippets.get('generic');
  * trackerConfigs via buildTemplates.
  * @type {Object<string, NoteTemplate>}
  */
-const TEMPLATES = buildTemplates(DEFAULT_SETTINGS.trackerConfigs);
+const TEMPLATES = buildTemplates(ALL_TRACKER_CONFIGS);
 
 /**
  * Get the note template for a tracker type.

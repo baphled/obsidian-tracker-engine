@@ -1,9 +1,15 @@
 // @ts-check
 import { describe, it, expect } from 'vitest';
 import { buildTemplates, TEMPLATES } from '../../../src/plugin/capture/TemplateBuilder.js';
-import { DEFAULT_SETTINGS } from '../../../src/plugin/settings.js';
+import { PERSONAL_TRACKER_DEFINITIONS } from '../../../src/plugin/capture/personal-tracker-definitions.js';
 
-const TRACKER_CONFIGS = DEFAULT_SETTINGS.trackerConfigs;
+/**
+ * The TemplateBuilder tests use the full personal tracker set (24 entries)
+ * to verify structural and body equivalence with the old hardcoded TEMPLATES.
+ * After Phase 5, DEFAULT_SETTINGS only contains generic examples, so we
+ * use PERSONAL_TRACKER_DEFINITIONS directly for these equivalence checks.
+ */
+const TRACKER_CONFIGS = PERSONAL_TRACKER_DEFINITIONS;
 
 const KEYS_TO_TEST = [
   'Cannabis Dose Log',

@@ -93,13 +93,6 @@ export const DEFAULT_SETTINGS = Object.freeze({
         { name: 'amount_ml', label: 'Amount (ml)', type: 'Number', range: { min: 0, max: 1000, step: 0.1 } },
         { name: 'temp', label: 'Temperature', type: 'Input' },
       ],
-      bodyExtras: [
-        '',
-        '> [!example]- 🔧 Edit raw (escape hatch — bypass forms)',
-        '> Use this only if you need to fix a single field without re-running the modal. All values are in the Properties panel at the top of the note.',
-        '> ',
-        '> Or use Metadata Menu: right-click → Metadata Menu → Update value',
-      ].join('\n'),
     },
     "type/nicotine-log": {
       label: "Nicotine",
@@ -155,6 +148,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
       topicTag: "topic/cannabis",
       timeField: null,
       bodySnippet: "observations",
+      placeholderFields: ['status', 'received_date', 'amount_left', 'cost_gbp'],
       formDefaults: { status: 'ordered' },
       fallbackFields: [
         { name: 'status', label: 'Order status', type: 'Select', options: ['ordered', 'delivered', 'depleted', 'cancelled'] },
@@ -175,6 +169,10 @@ export const DEFAULT_SETTINGS = Object.freeze({
       topicTag: "topic/observations",
       timeField: "observed_time",
       bodySnippet: "detail",
+      snippetOpts: {
+        detailHeading: '📝 Detail',
+        detailText: '_Free-write — the full observation. What you noticed, why it stood out, what (if anything) it links to._',
+      },
     },
     "type/food-log": {
       label: "Food",
@@ -188,6 +186,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
       topicTag: "topic/food",
       timeField: "consumed_time",
       bodySnippet: "observations",
+      placeholderFields: ['portion', 'context', 'recipe_uri', 'recipe_name'],
       formSmartDefaults: "foodLast",
     },
     "type/alcohol-log": {
@@ -202,6 +201,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
       topicTag: "topic/alcohol",
       timeField: "consumed_time",
       bodySnippet: "observations",
+      placeholderFields: ['context'],
     },
     "type/sleep": {
       label: "Sleep",
@@ -214,6 +214,14 @@ export const DEFAULT_SETTINGS = Object.freeze({
       fileClassName: "💤 Daily Sleep Tracker",
       bodySnippet: "sleep",
       timeField: null,
+      placeholderFields: [
+        'hours_slept', 'restedness', 'quality',
+        'sleep_mood', 'bedtime', 'wake_time',
+        'trouble_falling_asleep',
+        'trouble_staying_asleep', 'vivid_dreams',
+        'stress_before_bed', 'physical_discomfort',
+        'noise_light_disturbance', 'screens_before_bed',
+      ],
       fallbackFields: [
         { name: 'hours_slept', label: 'Hours slept', type: 'Number' },
         { name: 'restedness', label: 'Morning restedness (0-5)', type: 'Number' },
@@ -242,6 +250,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
       topicTag: "topic/hydration",
       timeField: "consumed_time",
       bodySnippet: "observations",
+      placeholderFields: ['context'],
       formDefaults: { type: 'water' },
     },
     "type/exercise-log": {
@@ -269,6 +278,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
       topicTag: "topic/audhd",
       timeField: "check_time",
       bodySnippet: "observations",
+      placeholderFields: ['trigger'],
     },
     "type/state-check-log": {
       label: "State Check",
@@ -282,6 +292,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
       topicTag: "topic/state-check",
       timeField: "check_time",
       bodySnippet: "observations",
+      placeholderFields: ['mood', 'focus'],
       formDefaults: { mode: 'Quick state', energy_source: 'logged' },
       formVisibility: {
         sensations: { when: 'mode', equals: 'Effect check-in' },
@@ -329,9 +340,10 @@ export const DEFAULT_SETTINGS = Object.freeze({
       active: true,
       template: "",
       group: "routines",
-      fileClassName: "🔋 Energy Restoration",
+      fileClassName: "🔋 Energy Restoration Tracker",
       timeField: null,
       bodySnippet: "observations",
+      placeholderFields: ['notes'],
       formDefaults: { recovery_pocket_protected: false },
       fallbackFields: [
         { name: 'sleep', label: 'Sleep hours', type: 'Number' },
@@ -436,7 +448,9 @@ export const DEFAULT_SETTINGS = Object.freeze({
       active: true,
       template: "",
       group: "regulation",
-      fileClassName: "🧠 Panic Debrief"
+      fileClassName: "🧠 Panic Debrief",
+      timeField: "check_time",
+      bodySnippet: "observations"
     },
     "type/financial-action": {
       label: "Financial Action",

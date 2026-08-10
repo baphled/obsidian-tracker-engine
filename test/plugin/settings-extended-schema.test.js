@@ -170,11 +170,11 @@ describe('settings — extended trackerConfigs schema', () => {
     });
   });
 
-  describe('bodyExtras on cannabis entry', () => {
-    it('cannabis-dose-log has a bodyExtras string', () => {
+  describe('cannabis edit-raw callout', () => {
+    it('cannabis-dose-log delegates callout to bodySnippet (no bodyExtras)', () => {
       const cfg = DEFAULT_SETTINGS.trackerConfigs['type/cannabis-dose-log'];
-      expect(typeof cfg.bodyExtras).toBe('string');
-      expect(cfg.bodyExtras).toContain('Edit raw');
+      expect(cfg.bodySnippet).toBe('cannabis');
+      expect(cfg.bodyExtras).toBeUndefined();
     });
   });
 });

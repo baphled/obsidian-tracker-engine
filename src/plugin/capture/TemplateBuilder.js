@@ -187,6 +187,7 @@ export const TEMPLATES = {
     ],
     formConfig: {
       defaults: { route: 'flower' },
+      smartDefaults: 'cannabisLastDose',
     },
   },
   'Caffeine Log': {
@@ -214,6 +215,7 @@ export const TEMPLATES = {
     structuralFields: [],
     timeField: 'consumed_time',
     body: BodySnippets.get('observations'),
+    formConfig: { smartDefaults: 'supplementLast' },
   },
   'Prescription Order Log': {
     titlePrefix: '📦 Prescription Order Log',
@@ -245,6 +247,7 @@ export const TEMPLATES = {
     structuralFields: [],
     timeField: 'consumed_time',
     body: BodySnippets.get('observations'),
+    formConfig: { smartDefaults: 'foodLast' },
   },
   'Alcohol Log': {
     titlePrefix: '🍷 Alcohol Log',

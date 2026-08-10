@@ -37,7 +37,7 @@ import { THRESHOLDS } from "../constants/thresholds.js";
  * @property {string} [bodySnippet] — named snippet key in BodySnippets registry
  * @property {'timestamp'|'date'} [filenameMode] — title/alias date granularity
  * @property {Object<string, *>} [formDefaults] — static default values for the capture form
- * @property {string} [formSmartDefaults] — named key in SmartDefaultsRegistry for dynamic defaults
+ * @property {Function|string} [formSmartDefaults] — function or named key in SmartDefaultsRegistry for dynamic defaults
  * @property {Object<string, { when: string, equals: * }>} [formVisibility] — field visibility rules
  * @property {Array<{name: string, label: string, type: string, options?: string[], range?: Object}>} [fallbackFields] — inline field definitions when no FileClass exists
  * @property {string} [bodyExtras] — extra markdown appended after the standard body snippet
@@ -84,7 +84,14 @@ export const DEFAULT_SETTINGS = Object.freeze({
       timeField: "dose_time",
       bodySnippet: "cannabis",
       formDefaults: { route: 'flower' },
-      formSmartDefaults: "cannabisLastDose",
+      formSmartDefaults: (_recentDoses, recentEntries) => {
+        const last = recentEntries?.mostRecent?.('type/cannabis-dose-log');
+        if (!last) return {};
+        const out = {};
+        if (last.fields.product) out.product = last.fields.product;
+        if (last.fields.device) out.device = last.fields.device;
+        return out;
+      },
       fallbackFields: [
         { name: 'product', label: 'Product', type: 'Select', options: [] },
         { name: 'device', label: 'Device', type: 'Select', options: [] },
@@ -134,7 +141,14 @@ export const DEFAULT_SETTINGS = Object.freeze({
       topicTag: "topic/supplements",
       timeField: "consumed_time",
       bodySnippet: "observations",
-      formSmartDefaults: "supplementLast",
+      formSmartDefaults: (_recentDoses, recentEntries) => {
+        const last = recentEntries?.mostRecent?.('type/supplement-log');
+        if (!last) return {};
+        const out = {};
+        if (last.fields.supplement) out.supplement = last.fields.supplement;
+        if (last.fields.unit) out.unit = last.fields.unit;
+        return out;
+      },
     },
     "type/prescription-order": {
       label: "Prescription Order",
@@ -187,7 +201,15 @@ export const DEFAULT_SETTINGS = Object.freeze({
       timeField: "consumed_time",
       bodySnippet: "observations",
       placeholderFields: ['portion', 'context', 'recipe_uri', 'recipe_name'],
-      formSmartDefaults: "foodLast",
+      formSmartDefaults: (_recentDoses, recentEntries) => {
+        const last = recentEntries?.mostRecent?.('type/food-log');
+        if (!last) return {};
+        const out = {};
+        if (last.fields.item) out.item = last.fields.item;
+        if (last.fields.recipe_uri) out.recipe_uri = last.fields.recipe_uri;
+        if (last.fields.recipe_name) out.recipe_name = last.fields.recipe_name;
+        return out;
+      },
     },
     "type/alcohol-log": {
       label: "Alcohol",

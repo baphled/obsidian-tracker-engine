@@ -101,5 +101,18 @@ describe('buildTemplates generator (dual-write equivalence)', () => {
       expect(result['Test']).toBeDefined();
       expect(typeof result['Test'].body).toBe('function');
     });
+
+    it('mental-floss tracker (no TEMPLATES entry, no extended config) produces a minimal valid template via buildTemplates fallback', () => {
+      const generated = buildTemplates(TRACKER_CONFIGS);
+      const mentalFloss = generated['Mental Floss'];
+      expect(mentalFloss).toBeDefined();
+      expect(typeof mentalFloss.titlePrefix).toBe('string');
+      expect(mentalFloss.titlePrefix.length).toBeGreaterThan(0);
+      expect(Array.isArray(mentalFloss.tags)).toBe(true);
+      expect(mentalFloss.tags).toContain('type/mental-floss');
+      expect(typeof mentalFloss.body).toBe('function');
+      expect(mentalFloss.body('Test Title')).toContain('# Test Title');
+      expect(mentalFloss.timeField).toBeNull();
+    });
   });
 });

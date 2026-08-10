@@ -12,7 +12,8 @@
  */
 
 import { ConfigDefaults } from '../../atoms/ConfigDefaults.js';
-import { CANNABIS_TRACKER_FILE_CLASS } from '../../compat/TrackerDefinitions.js';
+import { DEFAULT_SETTINGS } from '../settings.js';
+import { PERSONAL_TRACKER_DEFINITIONS } from './personal-tracker-definitions.js';
 
 /**
  * Casing overrides for segments that are acronyms or have irregular casing.
@@ -26,10 +27,15 @@ const CASING_OVERRIDES = {
 /**
  * Explicit FileClass name overrides for trackers where the tag-derived name
  * doesn't match the actual vault FileClass filename (minus emoji prefix).
+ *
+ * Kept as a regression safety-net for callers that pass no trackerConfigs.
+ * The declarative `fileClassName` field on trackerConfigs entries is the
+ * primary source of truth; this map only fills gaps for tags whose configs
+ * are unavailable at lookup time.
  * @type {Object<string, string>}
  */
 const FILECLASS_NAME_OVERRIDES = {
-  'type/cannabis-dose-log': CANNABIS_TRACKER_FILE_CLASS,
+  'type/cannabis-dose-log': 'Cannabis Dose Log',
   'type/prescription-order': 'Prescription Order Log',
   'type/state-check-log': 'State Check',
   'type/sleep': 'Daily Sleep Tracker',
@@ -131,10 +137,41 @@ function titleCaseSegment(segment) {
 }
 
 /**
+ * Resolve a tracker tag to its FileClass name via trackerConfigs.
+ *
+ * Looks up the `fileClassName` field on the config entry first (the single
+ * declarative source of truth), then falls back to the tag-derived title-cased
+ * name.  Returns null when no config is found.
+ *
+ * @param {string} tag — full tracker tag (e.g. "type/cannabis-dose-log")
+ * @param {Object<string, {fileClassName?: string}>} [trackerConfigs] — optional tracker configs
+ * @returns {string|null}
+ */
+function fileClassNameFromConfigs(tag, trackerConfigs) {
+  const cfg = trackerConfigs?.[tag];
+  if (cfg?.fileClassName) {
+    return String(cfg.fileClassName).replace(/^[^\p{L}\p{N}]+/u, '').trim();
+  }
+  return null;
+}
+
+/**
+ * Combined tracker configs used for fallback resolution when callers do not
+ * supply explicit configs.  Mirrors NoteTemplates.ALL_TRACKER_CONFIGS.
+ */
+const ALL_TRACKER_CONFIGS = {
+  ...DEFAULT_SETTINGS.trackerConfigs,
+  ...PERSONAL_TRACKER_DEFINITIONS,
+};
+
+/**
  * Derive the FileClass name from a tracker tag.
  *
  * Strips the "type/" prefix, splits by "-", title-cases each segment
- * (applying acronym overrides), and joins with spaces.
+ * (applying acronym overrides), and joins with spaces.  When trackerConfigs
+ * are available (either passed explicitly or via the combined defaults), the
+ * declarative `fileClassName` field on the config entry takes precedence over
+ * the tag-derived fallback.
  *
  * Examples:
  *   "type/cannabis-dose-log" → "Cannabis Dose Log"
@@ -142,12 +179,15 @@ function titleCaseSegment(segment) {
  *   "type/audhd-log"         → "AuDHD Log"
  *
  * @param {string} tag — the full tracker tag (e.g. "type/cannabis-dose-log")
+ * @param {Object<string, {fileClassName?: string}>} [trackerConfigs] — optional tracker configs from plugin settings
  * @returns {string} — the derived FileClass name
  */
-export function fileClassNameForTag(tag) {
+export function fileClassNameForTag(tag, trackerConfigs) {
   const cleanTag = tag.startsWith('#') ? tag.slice(1) : tag;
+  const fromConfig = fileClassNameFromConfigs(cleanTag, trackerConfigs)
+    || fileClassNameFromConfigs(cleanTag, ALL_TRACKER_CONFIGS);
+  if (fromConfig) return fromConfig;
   const withoutPrefix = cleanTag.startsWith('type/') ? cleanTag.slice(5) : cleanTag;
-  if (FILECLASS_NAME_OVERRIDES[cleanTag]) return FILECLASS_NAME_OVERRIDES[cleanTag];
   return withoutPrefix
     .split('-')
     .map(titleCaseSegment)

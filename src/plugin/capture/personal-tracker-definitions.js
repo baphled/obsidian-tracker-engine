@@ -452,7 +452,7 @@ export const PERSONAL_TRACKER_DEFINITIONS = {
     active: true,
     template: '',
     group: 'financial',
-    fileClassName: '💼 Financial Action',
+    fileClassName: '💼 Financial Action Log',
   },
 
   'type/revenue-pipeline': {
@@ -463,7 +463,7 @@ export const PERSONAL_TRACKER_DEFINITIONS = {
     active: true,
     template: '',
     group: 'financial',
-    fileClassName: '📈 Revenue Pipeline',
+    fileClassName: '📈 Revenue Pipeline Log',
   },
 
   'type/financial-review': {
@@ -474,6 +474,6 @@ export const PERSONAL_TRACKER_DEFINITIONS = {
     active: true,
     template: '',
     group: 'financial',
-    fileClassName: '📋 Weekly Review',
+    fileClassName: '📋 Financial Review Log',
   },
 };

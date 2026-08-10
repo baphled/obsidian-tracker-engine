@@ -18,7 +18,7 @@
  */
 
 import { DEFAULT_SETTINGS } from './settings.js';
-import { CANNABIS_TRACKER, CANNABIS_TRACKER_FILE_CLASS } from '../compat/TrackerDefinitions.js';
+import { PERSONAL_TRACKER_DEFINITIONS } from './capture/personal-tracker-definitions.js';
 
 /**
  * Setting metadata: display label, description, control type, section,
@@ -346,7 +346,7 @@ const SECTIONS = Object.freeze(['General', 'Caffeine Content', 'Trackers', 'Capa
  * @type {Object<string, string[]>}
  */
 const DEFAULT_REQUIRED_OPTIONS = {
-  'type/cannabis-dose-log': [...CANNABIS_TRACKER.required],
+  'type/cannabis-dose-log': PERSONAL_TRACKER_DEFINITIONS['type/cannabis-dose-log']?.required || [],
   'type/nicotine-log': ['amount'],
   'type/caffeine-log': ['mg_estimated'],
   'type/supplement-log': ['supplement', 'amount'],
@@ -378,7 +378,7 @@ const DEFAULT_REQUIRED_OPTIONS = {
  * @type {Object<string, true>}
  */
 const BUILTIN_TRACKERS = {
-  [CANNABIS_TRACKER.tag]: true,
+  'type/cannabis-dose-log': true,
   'type/nicotine-log': true,
   'type/caffeine-log': true,
   'type/supplement-log': true,
@@ -606,35 +606,14 @@ export class SettingsTab {
     /** @type {Object<string, string[]>} */
     const options = {};
     try {
-      // Map tags to FileClass names (from main.js listTrackers logic)
-      const tagToFileClass = {
-        [CANNABIS_TRACKER.tag]: CANNABIS_TRACKER_FILE_CLASS,
-        'type/nicotine-log': 'Nicotine Log',
-        'type/caffeine-log': 'Caffeine Log',
-        'type/supplement-log': 'Supplement Log',
-        'type/prescription-order': 'Prescription Order Log',
-        'type/observation-log': 'Observation Log',
-        'type/food-log': 'Food Log',
-        'type/alcohol-log': 'Alcohol Log',
-        'type/sleep': 'Daily Sleep Tracker',
-        'type/hydration-log': 'Hydration Log',
-        'type/exercise-log': 'Exercise Log',
-        'type/audhd-log': 'AuDHD Log',
-        'type/state-check-log': 'State Check',
-        'type/morning-routine': 'Morning Routine',
-        'type/energy-restoration': 'Energy Restoration',
-        'type/night-routine': 'Wind-Down Routine',
-        'type/mental-floss': 'Mental Floss',
-        'type/self-care': 'Self-Care Tracker',
-        'type/calorie-tracker': 'Daily Burn Tracker',
-        'type/quick-log': 'Quick Regulation Log',
-        'self-care/panic': 'Panic Debrief',
-        'type/financial-action': 'Financial Action',
-        'type/revenue-pipeline': 'Revenue Pipeline',
-        'type/financial-review': 'Weekly Review',
+      const allConfigs = {
+        ...DEFAULT_SETTINGS.trackerConfigs,
+        ...PERSONAL_TRACKER_DEFINITIONS,
       };
 
-      for (const [tag, fileClass] of Object.entries(tagToFileClass)) {
+      for (const [tag, config] of Object.entries(allConfigs)) {
+        if (!config?.fileClassName) continue;
+        const fileClass = String(config.fileClassName).replace(/^[^\p{L}\p{N}]+/u, '').trim();
         try {
           const fields = this._fileClassReader.fields(fileClass);
           const fieldNames = Object.keys(fields);

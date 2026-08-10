@@ -1,6 +1,5 @@
 // @ts-check
 import { ConfigDefaults } from '../atoms/ConfigDefaults.js';
-import { CANNABIS_TRACKER_FILE_CLASS } from '../compat/TrackerDefinitions.js';
 
 /**
  * FileClassReader — single source of truth for field options and ranges.
@@ -30,48 +29,43 @@ let _emojiByBaseName = null;
 let _customEmojiMap = null;
 
 /**
+ * Derive a base name (no emoji prefix) from a tracker config entry, preferring
+ * the declarative `fileClassName` field when present.
+ *
+ * @param {string} tag — tracker tag (e.g. "type/sleep")
+ * @param {{ fileClassName?: string }} config — tracker config entry
+ * @returns {string} — base name with any leading emoji/icon stripped
+ */
+function baseNameFromConfig(tag, config) {
+  const raw = config.fileClassName
+    || tag.replace(/^(type\/)|(self-care\/)/, '').split('-').map((segment) => {
+      if (segment.toLowerCase() === 'audhd') return 'AuDHD';
+      return segment.charAt(0).toUpperCase() + segment.slice(1);
+    }).join(' ');
+  return String(raw).replace(/^[^\p{L}\p{N}]+/u, '').trim();
+}
+
+/**
  * Build (or return cached) emoji prefix map from trackerConfigs or ConfigDefaults.
+ *
+ * Each entry's `fileClassName` field is the declarative source of truth; the
+ * tag-derived title-cased name is only a fallback when `fileClassName` is
+ * absent.
+ *
+ * @param {Object<string, {icon?: string, fileClassName?: string}>} [trackerConfigs]
  * @returns {Object<string, string>}
  */
 function emojiByBaseName(trackerConfigs = {}) {
   if (_customEmojiMap) return _customEmojiMap;
   if (_emojiByBaseName) return _emojiByBaseName;
-  
+
   _emojiByBaseName = {};
-  // Must mirror FILECLASS_NAME_OVERRIDES in TrackerTypePicker.js
-  const nameOverrides = {
-    'type/cannabis-dose-log': CANNABIS_TRACKER_FILE_CLASS,
-    'type/prescription-order': 'Prescription Order Log',
-    'type/state-check-log': 'State Check',
-    'type/sleep': 'Daily Sleep Tracker',
-    'type/night-routine': 'Wind-Down Routine',
-    'type/self-care': 'Self-Care Tracker',
-    'type/calorie-tracker': 'Daily Burn Tracker',
-    'type/quick-log': 'Quick Regulation Log',
-    'self-care/panic': 'Panic Debrief',
-  };
-  
-  // Build from ConfigDefaults first
-  const configs = { ...ConfigDefaults };
-  for (const [tag, config] of Object.entries(configs)) {
-    if (!config.icon) continue;
-    const base = nameOverrides[tag] || tag.replace(/^(type\/)|(self-care\/)/, '').split('-').map((segment) => {
-      if (segment.toLowerCase() === 'audhd') return 'AuDHD';
-      return segment.charAt(0).toUpperCase() + segment.slice(1);
-    }).join(' ');
-    _emojiByBaseName[base] = config.icon;
+
+  for (const [tag, config] of Object.entries({ ...ConfigDefaults, ...trackerConfigs })) {
+    if (!config || !config.icon) continue;
+    _emojiByBaseName[baseNameFromConfig(tag, config)] = config.icon;
   }
-  
-  // Also add from trackerConfigs (user-defined) - override any defaults
-  for (const [tag, config] of Object.entries(trackerConfigs)) {
-    if (!config.icon) continue;
-    const base = nameOverrides[tag] || tag.replace(/^(type\/)|(self-care\/)/, '').split('-').map((segment) => {
-      if (segment.toLowerCase() === 'audhd') return 'AuDHD';
-      return segment.charAt(0).toUpperCase() + segment.slice(1);
-    }).join(' ');
-    _emojiByBaseName[base] = config.icon;
-  }
-  
+
   return _emojiByBaseName;
 }
 

@@ -19,6 +19,7 @@ const MOCK_TRACKER_CONFIGS = {
     required: [],
     active: true,
     template: '',
+    group: 'substances',
   },
   'type/nicotine-log': {
     label: 'Nicotine',
@@ -27,6 +28,7 @@ const MOCK_TRACKER_CONFIGS = {
     required: ['amount'],
     active: true,
     template: '',
+    group: 'substances',
   },
   'type/caffeine-log': {
     label: 'Caffeine',
@@ -35,6 +37,7 @@ const MOCK_TRACKER_CONFIGS = {
     required: ['mg_estimated'],
     active: true,
     template: '',
+    group: 'substances',
   },
   'type/sleep': {
     label: 'Sleep',
@@ -43,6 +46,7 @@ const MOCK_TRACKER_CONFIGS = {
     required: ['restedness'],
     active: true,
     template: '',
+    group: 'health-vitals',
   },
   'type/audhd-log': {
     label: 'AuDHD',
@@ -51,6 +55,7 @@ const MOCK_TRACKER_CONFIGS = {
     required: ['domain', 'valence'],
     active: true,
     template: '',
+    group: 'neurodivergent',
   },
   'type/observation-log': {
     label: 'Observation',
@@ -59,6 +64,7 @@ const MOCK_TRACKER_CONFIGS = {
     required: ['observation'],
     active: true,
     template: '',
+    group: 'observations',
   },
   'type/financial-action': {
     label: 'Financial Action',
@@ -67,6 +73,7 @@ const MOCK_TRACKER_CONFIGS = {
     required: ['action_id', 'stream', 'phase', 'status'],
     active: true,
     template: '',
+    group: 'financial',
   },
 };
 
@@ -185,8 +192,7 @@ describe('TrackerTypePicker', () => {
       expect(fileClassNameForTag('type/audhd-log')).toBe('AuDHD Log');
     });
 
-    it('uses explicit overrides when provided', () => {
-      // The function uses FILECLASS_NAME_OVERRIDES internally
+    it('resolves fileClassName from trackerConfigs fileClassName field', () => {
       expect(fileClassNameForTag('type/sleep')).toBe('Daily Sleep Tracker');
       expect(fileClassNameForTag('type/night-routine')).toBe('Wind-Down Routine');
       expect(fileClassNameForTag('self-care/panic')).toBe('Panic Debrief');

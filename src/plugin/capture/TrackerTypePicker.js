@@ -25,34 +25,6 @@ const CASING_OVERRIDES = {
 };
 
 /**
- * Explicit FileClass name overrides for trackers where the tag-derived name
- * doesn't match the actual vault FileClass filename (minus emoji prefix).
- *
- * Kept as a regression safety-net for callers that pass no trackerConfigs.
- * The declarative `fileClassName` field on trackerConfigs entries is the
- * primary source of truth; this map only fills gaps for tags whose configs
- * are unavailable at lookup time.
- * @type {Object<string, string>}
- */
-const FILECLASS_NAME_OVERRIDES = {
-  'type/cannabis-dose-log': 'Cannabis Dose Log',
-  'type/prescription-order': 'Prescription Order Log',
-  'type/state-check-log': 'State Check',
-  'type/sleep': 'Daily Sleep Tracker',
-  'type/night-routine': 'Wind-Down Routine',
-  'type/self-care': 'Self-Care Tracker',
-  'type/self-care-tracker': 'Self-Care Tracker',
-  'type/calorie-tracker': 'Daily Burn Tracker',
-  'type/quick-log': 'Quick Regulation Log',
-  'self-care/panic': 'Panic Debrief',
-  'type/financial-action': 'Financial Action Log',
-  'type/revenue-pipeline': 'Revenue Pipeline Log',
-  'type/financial-review': 'Financial Review Log',
-  'type/alcohol-log': 'Alcohol Log',
-  'type/nicotine-log': 'Nicotine Log',
-};
-
-/**
  * Default category definitions for intuitive grouping of tracker types.
  * Used when trackerGroups is not provided.
  * @type {Object<string, {label: string, order: number}>}
@@ -69,42 +41,12 @@ const DEFAULT_CATEGORIES = {
 };
 
 /**
- * Derive category from tracker folder path.
- * Maps folder path keywords to categories.
- *
- * @param {string} folder - Tracker folder path
- * @returns {string} Category key
- */
-function deriveCategoryFromFolder(folder) {
-  if (!folder) return 'other';
-  const f = folder.toLowerCase();
-  if (f.includes('cannabis') || f.includes('nicotine') || f.includes('caffeine') || f.includes('supplement') || f.includes('alcohol') || f.includes('prescription')) {
-    return 'substances';
-  }
-  if (f.includes('sleep') || f.includes('hydration') || f.includes('exercise') || f.includes('food') || f.includes('state check') || f.includes('state_check') || f.includes('vitals') || f.includes('health')) {
-    return 'health-vitals';
-  }
-  if (f.includes('audhd') || f.includes('neuro')) {
-    return 'neurodivergent';
-  }
-  if (f.includes('observation')) {
-    return 'observations';
-  }
-  if (f.includes('routine') || f.includes('self care') || f.includes('self-care') || f.includes('mental floss') || f.includes('calorie') || f.includes('energy')) {
-    return 'routines';
-  }
-  if (f.includes('quick') || f.includes('regulation') || f.includes('panic')) {
-    return 'regulation';
-  }
-  if (f.includes('financial') || f.includes('revenue') || f.includes('finance')) {
-    return 'financial';
-  }
-  return 'other';
-}
-
-/**
  * Build TAG_TO_CATEGORY mapping from trackerConfigs.
- * Uses the explicit `group` field from tracker configs, falls back to folder-based derivation.
+ *
+ * Reads the declarative `group` field directly from each tracker config entry.
+ * When `group` is absent (legacy or user-created trackers without a group),
+ * the category defaults to `other` so the tracker is still visible in the
+ * picker.
  *
  * @param {Object<string, {folder:string, group?:string}>} trackerConfigs
  * @returns {Object<string, string>}
@@ -114,11 +56,9 @@ function buildTagToCategory(trackerConfigs) {
   const allConfigs = { ...ConfigDefaults, ...trackerConfigs };
   for (const [tag, config] of Object.entries(allConfigs)) {
     if (config && config.group) {
-      // Use explicit group field from tracker config
       mapping[tag] = config.group;
-    } else if (config && config.folder) {
-      // Fallback: derive from folder path
-      mapping[tag] = deriveCategoryFromFolder(config.folder);
+    } else {
+      mapping[tag] = 'other';
     }
   }
   return mapping;

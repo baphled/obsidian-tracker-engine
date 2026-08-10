@@ -483,30 +483,23 @@ export default class TrackerEnginePlugin extends Plugin {
      * Used by the unified TrackerEngineTemplate to build a tracker picker.
      * Falls back to ConfigDefaults for any trackers not in settings.
      *
+     * FileClass names are resolved via the declarative `fileClassName` field
+     * on each tracker config entry (the single source of truth), falling back
+     * to a tag-derived title-cased name when that field is absent.
+     *
      * @returns {Array<{ tag: string, label: string, icon: string, folder: string, fileClassName: string }>}
      */
     this.listTrackers = function () {
       const { ConfigDefaults } = Engine;
       const trackerConfigs = this._settings?.trackerConfigs || {};
-      const nameOverrides = {
-        'type/prescription-order': 'Prescription Order Log',
-        'type/state-check-log': 'State Check',
-        'type/sleep': 'Daily Sleep Tracker',
-        'type/night-routine': 'Wind-Down Routine',
-        'type/self-care': 'Self-Care Tracker',
-        'type/calorie-tracker': 'Daily Burn Tracker',
-        'type/quick-log': 'Quick Regulation Log',
-        'self-care/panic': 'Panic Debrief',
-      };
       const result = [];
-      
-      // First add trackers from plugin settings (trackerConfigs)
-      for (const [tag, config] of Object.entries(trackerConfigs)) {
+
+      for (const [tag, config] of Object.entries({ ...trackerConfigs, ...ConfigDefaults })) {
         if (!config.icon || !config.folder) continue;
-        const base = nameOverrides[tag] || tag.replace(/^(type\/)|(self-care\/)/, '').split('-').map((segment) => {
+        const base = (config.fileClassName || tag.replace(/^(type\/)|(self-care\/)/, '').split('-').map((segment) => {
           if (segment.toLowerCase() === 'audhd') return 'AuDHD';
           return segment.charAt(0).toUpperCase() + segment.slice(1);
-        }).join(' ');
+        }).join(' ')).replace(/^[^\p{L}\p{N}]+/u, '').trim();
         result.push({
           tag,
           label: config.label,
@@ -515,24 +508,7 @@ export default class TrackerEnginePlugin extends Plugin {
           fileClassName: `${config.icon} ${base}`,
         });
       }
-      
-      // Then add built-in trackers from ConfigDefaults that aren't already in settings
-      for (const [tag, config] of Object.entries(ConfigDefaults)) {
-        if (!config.icon || !config.folder) continue;
-        if (trackerConfigs[tag]) continue; // Already added from settings
-        const base = nameOverrides[tag] || tag.replace(/^(type\/)|(self-care\/)/, '').split('-').map((segment) => {
-          if (segment.toLowerCase() === 'audhd') return 'AuDHD';
-          return segment.charAt(0).toUpperCase() + segment.slice(1);
-        }).join(' ');
-        result.push({
-          tag,
-          label: config.label,
-          icon: config.icon,
-          folder: config.folder,
-          fileClassName: `${config.icon} ${base}`,
-        });
-      }
-      
+
       return result;
     };
 

@@ -2,6 +2,7 @@
 import { describe, it, expect } from 'vitest';
 import { DEFAULT_SETTINGS } from '../../src/plugin/settings.js';
 import { PERSONAL_TRACKER_DEFINITIONS } from '../../src/plugin/capture/personal-tracker-definitions.js';
+import * as SmartDefaultsRegistry from '../../src/plugin/capture/SmartDefaultsRegistry.js';
 
 /**
  * Tests for the extended trackerConfigs schema.
@@ -175,61 +176,70 @@ describe('settings — extended trackerConfigs schema', () => {
   });
 
   describe('formSmartDefaults references', () => {
-    it('cannabis-dose-log has a smart-default function', () => {
+    it('cannabis-dose-log has a smart-default string key', () => {
       const cfg = PERSONAL_TRACKER_DEFINITIONS['type/cannabis-dose-log'];
-      expect(typeof cfg.formSmartDefaults).toBe('function');
+      expect(typeof cfg.formSmartDefaults).toBe('string');
+      expect(cfg.formSmartDefaults).toBe('cannabisLastDose');
     });
 
-    it('supplement-log has a smart-default function', () => {
+    it('supplement-log has a smart-default string key', () => {
       const cfg = PERSONAL_TRACKER_DEFINITIONS['type/supplement-log'];
-      expect(typeof cfg.formSmartDefaults).toBe('function');
+      expect(typeof cfg.formSmartDefaults).toBe('string');
+      expect(cfg.formSmartDefaults).toBe('supplementLast');
     });
 
-    it('food-log has a smart-default function', () => {
+    it('food-log has a smart-default string key', () => {
       const cfg = PERSONAL_TRACKER_DEFINITIONS['type/food-log'];
-      expect(typeof cfg.formSmartDefaults).toBe('function');
+      expect(typeof cfg.formSmartDefaults).toBe('string');
+      expect(cfg.formSmartDefaults).toBe('foodLast');
     });
 
     it('cannabis smart-defaults returns product and device from last entry', () => {
       const cfg = PERSONAL_TRACKER_DEFINITIONS['type/cannabis-dose-log'];
+      const fn = SmartDefaultsRegistry.resolve(cfg.formSmartDefaults);
       const recentEntries = {
         mostRecent: () => ({ dayISO: '2026-08-09', fields: { product: 'Bedrocan', device: 'Mighty+' } }),
       };
-      expect(cfg.formSmartDefaults(null, recentEntries)).toEqual({ product: 'Bedrocan', device: 'Mighty+' });
+      expect(fn(null, recentEntries)).toEqual({ product: 'Bedrocan', device: 'Mighty+' });
     });
 
     it('cannabis smart-defaults returns empty object when no last entry', () => {
       const cfg = PERSONAL_TRACKER_DEFINITIONS['type/cannabis-dose-log'];
+      const fn = SmartDefaultsRegistry.resolve(cfg.formSmartDefaults);
       const recentEntries = { mostRecent: () => null };
-      expect(cfg.formSmartDefaults(null, recentEntries)).toEqual({});
+      expect(fn(null, recentEntries)).toEqual({});
     });
 
     it('supplement smart-defaults returns supplement and unit from last entry', () => {
       const cfg = PERSONAL_TRACKER_DEFINITIONS['type/supplement-log'];
+      const fn = SmartDefaultsRegistry.resolve(cfg.formSmartDefaults);
       const recentEntries = {
         mostRecent: () => ({ dayISO: '2026-08-09', fields: { supplement: 'Magnesium', unit: 'tablet' } }),
       };
-      expect(cfg.formSmartDefaults(null, recentEntries)).toEqual({ supplement: 'Magnesium', unit: 'tablet' });
+      expect(fn(null, recentEntries)).toEqual({ supplement: 'Magnesium', unit: 'tablet' });
     });
 
     it('supplement smart-defaults returns empty object when no last entry', () => {
       const cfg = PERSONAL_TRACKER_DEFINITIONS['type/supplement-log'];
+      const fn = SmartDefaultsRegistry.resolve(cfg.formSmartDefaults);
       const recentEntries = { mostRecent: () => null };
-      expect(cfg.formSmartDefaults(null, recentEntries)).toEqual({});
+      expect(fn(null, recentEntries)).toEqual({});
     });
 
     it('food smart-defaults returns item and recipe fields from last entry', () => {
       const cfg = PERSONAL_TRACKER_DEFINITIONS['type/food-log'];
+      const fn = SmartDefaultsRegistry.resolve(cfg.formSmartDefaults);
       const recentEntries = {
         mostRecent: () => ({ dayISO: '2026-08-09', fields: { item: 'Oats', recipe_uri: 'x', recipe_name: 'Porridge' } }),
       };
-      expect(cfg.formSmartDefaults(null, recentEntries)).toEqual({ item: 'Oats', recipe_uri: 'x', recipe_name: 'Porridge' });
+      expect(fn(null, recentEntries)).toEqual({ item: 'Oats', recipe_uri: 'x', recipe_name: 'Porridge' });
     });
 
     it('food smart-defaults returns empty object when no last entry', () => {
       const cfg = PERSONAL_TRACKER_DEFINITIONS['type/food-log'];
+      const fn = SmartDefaultsRegistry.resolve(cfg.formSmartDefaults);
       const recentEntries = { mostRecent: () => null };
-      expect(cfg.formSmartDefaults(null, recentEntries)).toEqual({});
+      expect(fn(null, recentEntries)).toEqual({});
     });
   });
 

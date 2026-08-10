@@ -33,14 +33,7 @@ export const PERSONAL_TRACKER_DEFINITIONS = {
     timeField: 'dose_time',
     bodySnippet: 'cannabis',
     formDefaults: { route: 'flower' },
-    formSmartDefaults: (_recentDoses, recentEntries) => {
-      const last = recentEntries?.mostRecent?.('type/cannabis-dose-log');
-      if (!last) return {};
-      const out = {};
-      if (last.fields.product) out.product = last.fields.product;
-      if (last.fields.device) out.device = last.fields.device;
-      return out;
-    },
+    formSmartDefaults: 'cannabisLastDose',
     fallbackFields: [
       { name: 'product', label: 'Product', type: 'Select', options: [] },
       { name: 'device', label: 'Device', type: 'Select', options: [] },
@@ -93,14 +86,7 @@ export const PERSONAL_TRACKER_DEFINITIONS = {
     topicTag: 'topic/supplements',
     timeField: 'consumed_time',
     bodySnippet: 'observations',
-    formSmartDefaults: (_recentDoses, recentEntries) => {
-      const last = recentEntries?.mostRecent?.('type/supplement-log');
-      if (!last) return {};
-      const out = {};
-      if (last.fields.supplement) out.supplement = last.fields.supplement;
-      if (last.fields.unit) out.unit = last.fields.unit;
-      return out;
-    },
+    formSmartDefaults: 'supplementLast',
   },
 
   'type/prescription-order': {
@@ -156,15 +142,7 @@ export const PERSONAL_TRACKER_DEFINITIONS = {
     timeField: 'consumed_time',
     bodySnippet: 'observations',
     placeholderFields: ['portion', 'context', 'recipe_uri', 'recipe_name'],
-    formSmartDefaults: (_recentDoses, recentEntries) => {
-      const last = recentEntries?.mostRecent?.('type/food-log');
-      if (!last) return {};
-      const out = {};
-      if (last.fields.item) out.item = last.fields.item;
-      if (last.fields.recipe_uri) out.recipe_uri = last.fields.recipe_uri;
-      if (last.fields.recipe_name) out.recipe_name = last.fields.recipe_name;
-      return out;
-    },
+    formSmartDefaults: 'foodLast',
   },
 
   'type/alcohol-log': {

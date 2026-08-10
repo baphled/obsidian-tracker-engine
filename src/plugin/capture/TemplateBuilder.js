@@ -16,56 +16,11 @@
  */
 
 import * as BodySnippets from './BodySnippets.js';
+import * as SmartDefaultsRegistry from './SmartDefaultsRegistry.js';
 
-/**
- * Cannabis last-dose smart defaults (oracle reference).
- * Mirrors the original inline function from pre-refactor NoteTemplates.
- *
- * @param {Array|null} _recentDoses
- * @param {Object|null} recentEntries
- * @returns {Object<string, *>}
- */
-function cannabisLastDose(_recentDoses, recentEntries) {
-  const last = recentEntries?.mostRecent?.('type/cannabis-dose-log');
-  if (!last) return {};
-  const out = {};
-  if (last.fields.product) out.product = last.fields.product;
-  if (last.fields.device) out.device = last.fields.device;
-  return out;
-}
-
-/**
- * Supplement last-entry smart defaults (oracle reference).
- *
- * @param {Array|null} _recentDoses
- * @param {Object|null} recentEntries
- * @returns {Object<string, *>}
- */
-function supplementLast(_recentDoses, recentEntries) {
-  const last = recentEntries?.mostRecent?.('type/supplement-log');
-  if (!last) return {};
-  const out = {};
-  if (last.fields.supplement) out.supplement = last.fields.supplement;
-  if (last.fields.unit) out.unit = last.fields.unit;
-  return out;
-}
-
-/**
- * Food last-entry smart defaults (oracle reference).
- *
- * @param {Array|null} _recentDoses
- * @param {Object|null} recentEntries
- * @returns {Object<string, *>}
- */
-function foodLast(_recentDoses, recentEntries) {
-  const last = recentEntries?.mostRecent?.('type/food-log');
-  if (!last) return {};
-  const out = {};
-  if (last.fields.item) out.item = last.fields.item;
-  if (last.fields.recipe_uri) out.recipe_uri = last.fields.recipe_uri;
-  if (last.fields.recipe_name) out.recipe_name = last.fields.recipe_name;
-  return out;
-}
+// Smart-defaults functions are now resolved through the SmartDefaultsRegistry.
+// The TEMPLATES oracle below resolves them by name from the registry so that
+// there is a single source of truth for the function bodies.
 
 /**
  * @typedef {import('./NoteTemplates.js').NoteTemplate} NoteTemplate
@@ -110,6 +65,9 @@ function buildBody(snippetName, snippetOpts, bodyExtras) {
  * Assemble a formConfig object from the extended config fields, or return
  * undefined when no form-related fields are present.
  *
+ * The `formSmartDefaults` field is resolved through the SmartDefaultsRegistry:
+ * a string is looked up by name, a function (legacy inline) is used directly.
+ *
  * @param {Object} cfg
  * @param {Object<string, *>} [cfg.formDefaults]
  * @param {Object<string, { when: string, equals: * }>} [cfg.formVisibility]
@@ -121,7 +79,7 @@ function buildFormConfig({ formDefaults, formVisibility, formSmartDefaults }) {
   const formConfig = {};
   if (formDefaults) formConfig.defaults = formDefaults;
   if (formVisibility) formConfig.visibility = formVisibility;
-  if (formSmartDefaults) formConfig.smartDefaults = formSmartDefaults;
+  if (formSmartDefaults) formConfig.smartDefaults = SmartDefaultsRegistry.resolve(formSmartDefaults);
   return formConfig;
 }
 
@@ -237,7 +195,7 @@ export const TEMPLATES = {
     ],
     formConfig: {
       defaults: { route: 'flower' },
-      smartDefaults: cannabisLastDose,
+      smartDefaults: SmartDefaultsRegistry.get('cannabisLastDose'),
     },
   },
   'Caffeine Log': {
@@ -265,7 +223,7 @@ export const TEMPLATES = {
     structuralFields: [],
     timeField: 'consumed_time',
     body: BodySnippets.get('observations'),
-    formConfig: { smartDefaults: supplementLast },
+    formConfig: { smartDefaults: SmartDefaultsRegistry.get('supplementLast') },
   },
   'Prescription Order Log': {
     titlePrefix: '📦 Prescription Order Log',
@@ -297,7 +255,7 @@ export const TEMPLATES = {
     structuralFields: [],
     timeField: 'consumed_time',
     body: BodySnippets.get('observations'),
-    formConfig: { smartDefaults: foodLast },
+    formConfig: { smartDefaults: SmartDefaultsRegistry.get('foodLast') },
   },
   'Alcohol Log': {
     titlePrefix: '🍷 Alcohol Log',

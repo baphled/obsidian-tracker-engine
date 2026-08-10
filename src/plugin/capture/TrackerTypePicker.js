@@ -53,7 +53,7 @@ const FILECLASS_NAME_OVERRIDES = {
  */
 const DEFAULT_CATEGORIES = {
   'substances': { label: 'Substances', order: 1 },
-  'vitals': { label: 'Health & Vitals', order: 2 },
+  'health-vitals': { label: 'Health & Vitals', order: 2 },
   'neurodivergent': { label: 'Neurodivergent', order: 3 },
   'observations': { label: 'Observations', order: 4 },
   'routines': { label: 'Routines & Self-Care', order: 5 },
@@ -76,7 +76,7 @@ function deriveCategoryFromFolder(folder) {
     return 'substances';
   }
   if (f.includes('sleep') || f.includes('hydration') || f.includes('exercise') || f.includes('food') || f.includes('state check') || f.includes('state_check') || f.includes('vitals') || f.includes('health')) {
-    return 'vitals';
+    return 'health-vitals';
   }
   if (f.includes('audhd') || f.includes('neuro')) {
     return 'neurodivergent';

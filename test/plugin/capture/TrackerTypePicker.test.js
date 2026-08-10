@@ -140,7 +140,7 @@ describe('TrackerTypePicker', () => {
       expect(cannabis.category).toBe('substances');
 
       const sleep = list.find((e) => e.tag === 'type/sleep');
-      expect(sleep.category).toBe('vitals');
+      expect(sleep.category).toBe('health-vitals');
 
       const audhd = list.find((e) => e.tag === 'type/audhd-log');
       expect(audhd.category).toBe('neurodivergent');
@@ -156,14 +156,14 @@ describe('TrackerTypePicker', () => {
       const list = buildTrackerTypeList(MOCK_TRACKER_CONFIGS);
       const labels = list.map((e) => e.label);
 
-      // Verify cannabis (substances) comes before sleep (vitals)
+      // Verify cannabis (substances) comes before sleep (health-vitals)
       const cannabisIdx = labels.indexOf('Cannabis');
       const sleepIdx = labels.indexOf('Sleep');
       expect(cannabisIdx).toBeLessThan(sleepIdx);
 
-      // Verify substances come before vitals
+      // Verify substances come before health-vitals
       const substances = labels.filter((l) => list.find((e) => e.label === l).category === 'substances');
-      const vitals = labels.filter((l) => list.find((e) => e.label === l).category === 'vitals');
+      const vitals = labels.filter((l) => list.find((e) => e.label === l).category === 'health-vitals');
       expect(substances[0]).toBeDefined();
       expect(vitals[0]).toBeDefined();
     });

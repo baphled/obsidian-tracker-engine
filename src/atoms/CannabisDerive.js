@@ -431,7 +431,6 @@ export class CannabisDerive {
         productProducer: null,
         stockOverrideG: null,
         stockOverrideMl: null,
-        stockSource: stockSource,
       });
     }
 

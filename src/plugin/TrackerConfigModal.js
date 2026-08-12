@@ -77,6 +77,7 @@ const ADVANCED_FIELD_DEFS = Object.freeze([
   { key: 'limit', type: 'number' },
   { key: 'filterExpression', type: 'textarea' },
   { key: 'placeholderFields', type: 'tags' },
+  { key: 'bodyExtras', type: 'text' },
   { key: 'snippetOpts', type: 'json' },
   { key: 'formVisibility', type: 'json' },
   { key: 'formDefaults', type: 'keyvalue' },
@@ -358,6 +359,10 @@ export class TrackerConfigModal extends Modal {
 
     this._registerTagInput(grid, 'placeholderFields', 'Placeholder Fields', this._initialArray('placeholderFields', existing));
 
+    this._registerTextField(grid, 'bodyExtras', 'Body Extras', this._initial('bodyExtras', existing), {
+      placeholder: 'Extra body content appended to entries',
+    });
+
     this._registerJsonField(grid, 'snippetOpts', 'Snippet Options (JSON)', this._initialObject('snippetOpts', existing));
     this._registerJsonField(grid, 'formVisibility', 'Form Visibility (JSON)', this._initialObject('formVisibility', existing));
 
@@ -551,7 +556,7 @@ export class TrackerConfigModal extends Modal {
       const ref = this._fieldRefs['tag'];
       if (ref) ref.value = obj.tag;
     }
-    const scalarKeys = ['label', 'icon', 'folder', 'fileClassName', 'group', 'template', 'dateFormat', 'sortField', 'filterExpression'];
+    const scalarKeys = ['label', 'icon', 'folder', 'fileClassName', 'group', 'template', 'dateFormat', 'sortField', 'filterExpression', 'bodyExtras'];
     for (const k of scalarKeys) {
       if (typeof obj[k] === 'string') this._setFieldValue(k, obj[k]);
     }
@@ -884,6 +889,13 @@ export class TrackerConfigModal extends Modal {
 
     this._fieldRefs[key] = {
       getValue: () => [...items],
+      setItems: (/** @type {any[]} */ next) => {
+        items.length = 0;
+        for (const it of next) {
+          if (typeof it === 'string' && !items.includes(it)) items.push(it);
+        }
+        render();
+      },
     };
   }
 

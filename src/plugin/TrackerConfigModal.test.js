@@ -379,6 +379,35 @@ describe('TrackerConfigModal', () => {
       expect(saved.limit).toBe(50);
       expect(saved.sortDirection).toBe('desc');
     });
+
+    it('renders and saves the bodyExtras advanced text field', async () => {
+      const plugin = makePlugin();
+      const modal = new TrackerConfigModal(app, plugin, { mode: 'create' });
+      modal.open();
+
+      // bodyExtras is registered inside the advanced section.
+      const bodyExtrasInput = /** @type {HTMLInputElement} */ (
+        modal.contentEl.querySelector('[data-field="bodyExtras"] input')
+      );
+      expect(bodyExtrasInput).toBeTruthy();
+
+      const tagInput = /** @type {HTMLInputElement} */ (modal.contentEl.querySelector('[data-field="tag"] input'));
+      tagInput.value = 'type/extras';
+      tagInput.dispatchEvent(new Event('input'));
+
+      const labelInput = /** @type {HTMLInputElement} */ (modal.contentEl.querySelector('[data-field="label"] input'));
+      labelInput.value = 'Extras';
+      labelInput.dispatchEvent(new Event('input'));
+
+      bodyExtrasInput.value = 'Extra body content';
+      bodyExtrasInput.dispatchEvent(new Event('input'));
+
+      const result = await modal.save();
+      expect(result).toBe(true);
+
+      const saved = plugin.settings.trackerConfigs['type/extras'];
+      expect(saved.bodyExtras).toBe('Extra body content');
+    });
   });
 
   describe('JSON toggle', () => {

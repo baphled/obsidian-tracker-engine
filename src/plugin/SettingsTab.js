@@ -19,6 +19,7 @@
 
 import { DEFAULT_SETTINGS } from './settings.js';
 import { PERSONAL_TRACKER_DEFINITIONS } from './capture/personal-tracker-definitions.js';
+import { TrackerConfigModal } from './TrackerConfigModal.js';
 
 /**
  * Setting metadata: display label, description, control type, section,
@@ -673,6 +674,27 @@ export class SettingsTab {
     });
     controls.appendChild(activeToggle);
 
+    // Edit button — opens TrackerConfigModal in edit mode for any tracker.
+    const editBtn = document.createElement('button');
+    editBtn.textContent = 'Edit';
+    editBtn.style.cssText = 'padding: 4px 10px; font-size: 0.8em; background: var(--interactive-accent); color: var(--text-on-accent); border: none; border-radius: 4px; cursor: pointer;';
+    editBtn.addEventListener('click', () => {
+      // Open the structured TrackerConfigModal in edit mode. The modal
+      // loads the existing config from settings, disables the tag field,
+      // and writes back via the plugin's save API on save. onSaved
+      // re-renders the Tracker Configs section to reflect the changes.
+      new TrackerConfigModal(this.app, this.plugin, {
+        mode: 'edit',
+        tag,
+        onSaved: () => this._renderTrackerConfigs(
+          /** @type {HTMLElement} */ (containerEl),
+          this._Setting,
+          settings,
+        ),
+      }).open();
+    });
+    controls.appendChild(editBtn);
+
     // Delete button (only for user-added trackers)
     if (!isBuiltin) {
       const delBtn = document.createElement('button');
@@ -957,28 +979,17 @@ export class SettingsTab {
     btn.textContent = '+ Add New Tracker';
     btn.style.cssText = 'width: 100%; padding: 10px; margin-top: 8px; background: var(--interactive-accent); color: var(--text-on-accent); border: none; border-radius: 6px; font-size: 0.95em; cursor: pointer;';
     btn.addEventListener('click', () => {
-      const tag = prompt('Enter tracker tag (e.g., type/my-custom-tracker):');
-      if (!tag || !tag.trim()) return;
-      const normalizedTag = tag.trim();
-
-      if (settings.trackerConfigs[normalizedTag]) {
-        alert('A tracker with this tag already exists.');
-        return;
-      }
-
-      // Create default config
-      settings.trackerConfigs[normalizedTag] = {
-        label: normalizedTag.split('/').pop() || 'New Tracker',
-        icon: '📋',
-        folder: '',
-        required: [],
-        active: true,
-        template: ''
-      };
-
-      this._saveSettings(this.plugin, settings);
-      // Re-render
-      this._display(/** @type {HTMLElement | null} */ (containerEl.parentElement), this._Setting, this.plugin);
+      // Open the structured TrackerConfigModal in create mode.
+      // The modal handles tag validation, uniqueness, defaults, and save;
+      // onSaved re-renders the Tracker Configs section to reflect the new entry.
+      new TrackerConfigModal(this.app, this.plugin, {
+        mode: 'create',
+        onSaved: () => this._renderTrackerConfigs(
+          /** @type {HTMLElement} */ (containerEl),
+          this._Setting,
+          settings,
+        ),
+      }).open();
     });
     containerEl.appendChild(btn);
   }

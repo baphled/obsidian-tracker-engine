@@ -169,8 +169,64 @@ export const DEFAULT_SETTINGS = Object.freeze({
 });
 
 /**
+ * Object fields on a tracker config that should be deep-merged (user keys
+ * win, but untouched nested keys survive from the default).
+ *
+ * @type {ReadonlyArray<string>}
+ */
+const DEEP_MERGE_TRACKER_FIELDS = Object.freeze([
+  'formDefaults',
+  'formVisibility',
+  'snippetOpts',
+]);
+
+/**
+ * Deep-merge a user/saved tracker config over a default tracker config.
+ *
+ * Known object fields (`formDefaults`, `formVisibility`, `snippetOpts`) are
+ * merged one level deep: the default provides the base object and each user
+ * key overrides the corresponding default key, while keys present only in the
+ * default survive.  All other fields use a shallow override — the user value
+ * wins when present, otherwise the default is kept.
+ *
+ * Neither input is mutated; a new object is returned.
+ *
+ * @param {Object<string, any>} defaultConfig — the default tracker config
+ * @param {Object<string, any>} userConfig — the user/saved tracker config (partial)
+ * @returns {Object<string, any>} a new merged tracker config
+ */
+export function deepMergeTrackerConfig(defaultConfig, userConfig) {
+  const result = { ...defaultConfig };
+
+  for (const key of Object.keys(userConfig)) {
+    const defaultVal = defaultConfig[key];
+    const userVal = userConfig[key];
+
+    if (
+      DEEP_MERGE_TRACKER_FIELDS.includes(key) &&
+      defaultVal &&
+      typeof defaultVal === 'object' &&
+      !Array.isArray(defaultVal) &&
+      userVal &&
+      typeof userVal === 'object' &&
+      !Array.isArray(userVal)
+    ) {
+      result[key] = { ...defaultVal, ...userVal };
+    } else if (userVal !== undefined) {
+      result[key] = userVal;
+    }
+  }
+
+  return result;
+}
+
+/**
  * Deep-merge a saved partial object over defaults for object-typed settings.
  * Primitive values use the saved value; object values are merged recursively.
+ *
+ * `trackerConfigs` entries are merged using `deepMergeTrackerConfig` so that
+ * known nested object fields (`formDefaults`, `formVisibility`, `snippetOpts`)
+ * are deep-merged rather than replaced wholesale.
  *
  * @param {Object<string, any>} defaults
  * @param {Object<string, any>} saved
@@ -188,6 +244,35 @@ function mergeSettings(defaults, saved) {
     const savedVal = saved[key];
 
     if (
+      key === 'trackerConfigs' &&
+      defaultVal &&
+      typeof defaultVal === 'object' &&
+      defaultVal !== null &&
+      !Array.isArray(defaultVal) &&
+      savedVal &&
+      typeof savedVal === 'object' &&
+      savedVal !== null &&
+      !Array.isArray(savedVal)
+    ) {
+      const mergedConfigs = { ...defaultVal };
+      for (const trackerKey of Object.keys(savedVal)) {
+        const defaultEntry = defaultVal[trackerKey];
+        const savedEntry = savedVal[trackerKey];
+        if (
+          defaultEntry &&
+          typeof defaultEntry === 'object' &&
+          !Array.isArray(defaultEntry) &&
+          savedEntry &&
+          typeof savedEntry === 'object' &&
+          !Array.isArray(savedEntry)
+        ) {
+          mergedConfigs[trackerKey] = deepMergeTrackerConfig(defaultEntry, savedEntry);
+        } else {
+          mergedConfigs[trackerKey] = savedEntry;
+        }
+      }
+      result[key] = mergedConfigs;
+    } else if (
       typeof defaultVal === 'object' &&
       defaultVal !== null &&
       !Array.isArray(defaultVal) &&

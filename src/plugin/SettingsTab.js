@@ -18,7 +18,7 @@
  */
 
 import { DEFAULT_SETTINGS } from './settings.js';
-import { PERSONAL_TRACKER_DEFINITIONS } from './capture/personal-tracker-definitions.js';
+import { ALL_TRACKER_CONFIGS } from './settings.js';
 import { TrackerConfigModal } from './TrackerConfigModal.js';
 
 /**
@@ -347,7 +347,7 @@ const SECTIONS = Object.freeze(['General', 'Caffeine Content', 'Trackers', 'Capa
  * @type {Object<string, string[]>}
  */
 const DEFAULT_REQUIRED_OPTIONS = {
-  'type/cannabis-dose-log': PERSONAL_TRACKER_DEFINITIONS['type/cannabis-dose-log']?.required || [],
+  'type/cannabis-dose-log': ALL_TRACKER_CONFIGS['type/cannabis-dose-log']?.required || [],
   'type/nicotine-log': ['amount'],
   'type/caffeine-log': ['mg_estimated'],
   'type/supplement-log': ['supplement', 'amount'],
@@ -607,10 +607,7 @@ export class SettingsTab {
     /** @type {Object<string, string[]>} */
     const options = {};
     try {
-      const allConfigs = {
-        ...DEFAULT_SETTINGS.trackerConfigs,
-        ...PERSONAL_TRACKER_DEFINITIONS,
-      };
+      const allConfigs = ALL_TRACKER_CONFIGS;
 
       for (const [tag, config] of Object.entries(allConfigs)) {
         if (!config?.fileClassName) continue;

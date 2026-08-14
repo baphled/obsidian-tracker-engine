@@ -7,8 +7,11 @@
  * The EntryWriter consults `getTemplate(fileClassName, tag)` to inject
  * canonical metadata and render the appropriate body.
  *
- * The TEMPLATES registry is generated declaratively from trackerConfigs via
- * buildTemplates (TemplateBuilder). Hardcoded templates have been removed.
+ * The TEMPLATES registry is generated declaratively from ALL_TRACKER_CONFIGS
+ * (exported by settings.js) via buildTemplates. Hardcoded templates have been
+ * removed.  Personal tracker definitions are NOT imported directly here —
+ * they flow through ALL_TRACKER_CONFIGS, which combines shipping defaults
+ * with seeded personal configs.
  *
  * British English throughout.
  *
@@ -16,20 +19,10 @@
  */
 
 import { buildTemplates } from './TemplateBuilder.js';
-import { DEFAULT_SETTINGS } from '../settings.js';
-import { PERSONAL_TRACKER_DEFINITIONS } from './personal-tracker-definitions.js';
+import { ALL_TRACKER_CONFIGS } from '../settings.js';
 import * as BodySnippets from './BodySnippets.js';
 
 const genericBody = BodySnippets.get('generic');
-
-/**
- * Combined tracker configs: generic shipping defaults plus the full personal
- * set.  User-saved settings always override these at runtime via mergeSettings.
- */
-const ALL_TRACKER_CONFIGS = {
-  ...DEFAULT_SETTINGS.trackerConfigs,
-  ...PERSONAL_TRACKER_DEFINITIONS,
-};
 
 /**
  * @typedef {Object} NoteTemplate
@@ -49,7 +42,7 @@ const ALL_TRACKER_CONFIGS = {
 
 /**
  * Registry of all tracker NoteTemplates, generated declaratively from
- * trackerConfigs via buildTemplates.
+ * ALL_TRACKER_CONFIGS via buildTemplates.
  * @type {Object<string, NoteTemplate>}
  */
 const TEMPLATES = buildTemplates(ALL_TRACKER_CONFIGS);

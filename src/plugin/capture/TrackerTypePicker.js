@@ -12,8 +12,7 @@
  */
 
 import { ConfigDefaults } from '../../atoms/ConfigDefaults.js';
-import { DEFAULT_SETTINGS } from '../settings.js';
-import { PERSONAL_TRACKER_DEFINITIONS } from './personal-tracker-definitions.js';
+import { ALL_TRACKER_CONFIGS } from '../settings.js';
 
 /**
  * Casing overrides for segments that are acronyms or have irregular casing.
@@ -94,15 +93,6 @@ function fileClassNameFromConfigs(tag, trackerConfigs) {
   }
   return null;
 }
-
-/**
- * Combined tracker configs used for fallback resolution when callers do not
- * supply explicit configs.  Mirrors NoteTemplates.ALL_TRACKER_CONFIGS.
- */
-const ALL_TRACKER_CONFIGS = {
-  ...DEFAULT_SETTINGS.trackerConfigs,
-  ...PERSONAL_TRACKER_DEFINITIONS,
-};
 
 /**
  * Derive the FileClass name from a tracker tag.

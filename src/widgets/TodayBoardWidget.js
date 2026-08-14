@@ -15,6 +15,7 @@
 import { TAGS } from "../constants/tags.js";
 import { PARAMS } from "../constants/params.js";
 import { PhaseChecklistWidget } from "./PhaseChecklistWidget.js";
+import { ALL_TRACKER_CONFIGS } from "../plugin/settings.js";
 import { fileClassNameForTag } from "../plugin/capture/TrackerTypePicker.js";
 
 export class TodayBoardWidget {
@@ -115,11 +116,14 @@ export class TodayBoardWidget {
       sleep:    "3. Resources/Health/Sleep/💤 Sleep Dashboard",
       cannabis: "3. Resources/Health/Medical Cannabis/Dose Log Dashboard",
       energy:   "3. Resources/Health/Stack Tracking/📊 State Check Dashboard",
-      selfcare: "3. Resources/Personal Development/🌱 Self-Care Dashboard",
+      selfcare: (this._settings && this._settings.trackerConfigs && this._settings.trackerConfigs["type/self-care"] && this._settings.trackerConfigs["type/self-care"].dashboard)
+        || (ALL_TRACKER_CONFIGS["type/self-care"] && ALL_TRACKER_CONFIGS["type/self-care"].dashboard)
+        || "3. Resources/Personal Development/🌱 Self-Care Dashboard",
       burn:     "3. Resources/Health/Calories/🔥 Daily Burn Dashboard",
       regulation: "3. Resources/Health/Mental Health Modalities/Quick Regulation Dashboard",
       panic:    "3. Resources/Health/Mental Health Modalities/Panic Debrief Dashboard",
-      supplement: "1. Projects/Personal Development/Trackers/Health/Supplements",
+      supplement: (this._settings && this._settings.trackerConfigs && this._settings.trackerConfigs["type/supplement-log"] && this._settings.trackerConfigs["type/supplement-log"].folder)
+        || (ALL_TRACKER_CONFIGS["type/supplement-log"] && ALL_TRACKER_CONFIGS["type/supplement-log"].folder),
       checkin:  "🧭 Check-in Dashboard",
     };
 

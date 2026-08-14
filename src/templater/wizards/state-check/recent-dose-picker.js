@@ -14,6 +14,7 @@
  */
 
 import { TAGS } from "../../../constants/tags.js";
+import { ALL_TRACKER_CONFIGS } from "../../../plugin/settings.js";
 
 /**
  * Returns empty string when value is null or undefined.
@@ -37,9 +38,6 @@ function minutesFromTime(hhmm) {
 
 export class RecentDosePicker {
   /** @readonly */
-  DOSE_FOLDER = '1. Projects/Personal Development/Trackers/Health/Cannabis/';
-
-  /** @readonly */
   DOSE_TAG = TAGS.CANNABIS;
 
   /** @readonly */
@@ -52,10 +50,37 @@ export class RecentDosePicker {
    * @param {object} opts
    * @param {object} [opts.dataviewApi] - Dataview API (app.plugins.plugins.dataview.api)
    * @param {object} [opts.vault] - Obsidian vault (app.vault) for fallback
+   * @param {string} [opts.doseFolder] - folder override; defaults to the
+   *   trackerConfigs-resolved cannabis dose folder (user setting wins over
+   *   the seeded personal definition)
    */
-  constructor({ dataviewApi, vault } = {}) {
+  constructor({ dataviewApi, vault, doseFolder } = {}) {
     this._dataviewApi = dataviewApi || null;
     this._vault = vault || null;
+    this._doseFolder = this._resolveDoseFolder(doseFolder);
+  }
+
+  /**
+   * Resolved dose folder, always with a trailing slash so vault-path prefix
+   * matching keeps its exact-boundary semantics (".../Cannabis/" must not
+   * match ".../Cannabis Extra/...").
+   * @returns {string}
+   */
+  get DOSE_FOLDER() { return this._doseFolder; }
+
+  /**
+   * Resolve the dose folder: explicit override first, then the merged
+   * trackerConfigs (which include the seeded personal cannabis definition),
+   * then the historical literal as a last-resort fallback.
+   * @param {string} [override]
+   * @returns {string}
+   */
+  _resolveDoseFolder(override) {
+    const candidate = (typeof override === 'string' && override.trim())
+      || (ALL_TRACKER_CONFIGS['type/cannabis-dose-log'] && ALL_TRACKER_CONFIGS['type/cannabis-dose-log'].folder)
+      || '1. Projects/Personal Development/Trackers/Health/Cannabis';
+    const trimmed = candidate.replace(/\/+$/, '');
+    return trimmed.length ? trimmed + '/' : candidate;
   }
 
   /**

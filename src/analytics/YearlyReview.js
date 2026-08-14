@@ -3,6 +3,7 @@ import { TIMEOUTS } from "../constants/timeouts.js";
 import { TAGS } from "../constants/tags.js";
 import { TrackerStats } from "../atoms/TrackerStats.js";
 import { buildYearlyCannabisReview, cannabisFlowerTotalInRange, cannabisFlowerTotalsByWindow } from "./CannabisReview.js";
+import { contentHash, fnv1a } from "../atoms/ContentHash.js";
 /**
  * YearlyReview — a pure DATA ENGINE for the dynamic Year lens.
  *
@@ -70,7 +71,7 @@ export class YearlyReview {
     /** @type {Array<Object>} */
     this.SUPPORTING_TRACKERS = [
       { key: "hydration", tag: "type/hydration-log", icon: "💧", label: "Hydration", mode: "count", unit: "drinks", dp: 0, showAvg: true },
-      { key: "nicotine", tag: "type/nicotine-log", icon: "🚬", label: "Nicotine", mode: "sum", field: "amount", unit: "", dp: 0, showAvg: true },
+      { key: "nicotine", tag: "type/nicotine-log", icon: "🚬", label: "Nicotine", mode: "sum", field: "amount", unit: "mg", dp: 0, showAvg: true },
       { key: "caffeine", tag: "type/caffeine-log", icon: "☕", label: "Caffeine", mode: "sum", field: "mg_estimated", unit: "mg", dp: 0, showAvg: true },
       { key: "alcohol", tag: "type/alcohol-log", icon: "🍷", label: "Alcohol", mode: "sum", field: "units", unit: "units", dp: 1, showAvg: false },
       { key: "exercise", tag: "type/exercise-log", icon: "💪", label: "Exercise", mode: "sum", field: "calories_burned", unit: "kcal", dp: 0, showAvg: false },
@@ -96,6 +97,76 @@ export class YearlyReview {
     this._buildDataCache = new Map();
     /** @type {number} Cache TTL in ms (5 minutes) */
     this._buildDataCacheTTL = 300000;
+
+    // Recent-average prediction tuning (mirrors WeeklyReview's PRED_* constants).
+    // Trailing window used to establish the forecast baseline (inclusive of the
+    // reference day), minimum sample count before we project, and the number of
+    // upcoming days the Foundations charts forecast.
+    /** @type {number} */
+    this.FORECAST_WINDOW_DAYS = 28;
+    /** @type {number} */
+    this.FORECAST_MIN_N = 5;
+  }
+
+
+  // ===== Content-hash cache support =====
+  //
+  // Delegates deterministic content hashing to the shared ContentHash atom
+  // (fnv1a / stableStringify / contentHash). We compute a stable content hash
+  // per top-level section so callers can detect whether the data *content*
+  // changed since the last build and refresh ONLY the changed parts instead of
+  // re-rendering the whole widget.
+
+  // Per-section content hashes for the significant top-level data keys.
+  // `meta` is excluded: it is session/date metadata (days elapsed etc.) and
+  // would make the whole hash change stale daily without any tracker edits.
+  _sectionHashes(data) {
+    const out = {};
+    for (const key of Object.keys(data || {})) {
+      if (key === "meta" || key === "") continue;
+      const v = data[key];
+      out[key] = (v === null || v === undefined) ? null : contentHash(v);
+    }
+    return out;
+  }
+
+  // Composite hash over all section hashes (excludes meta).
+  _compositeHash(sectionHashes) {
+    const keys = Object.keys(sectionHashes).slice().sort();
+    const parts = keys.map((k) => k + ":" + (sectionHashes[k] === null ? "null" : sectionHashes[k]));
+    return fnv1a(parts.join("|"));
+  }
+
+  // Public cache-info reader. Returns { updatedAt, hash, sectionHashes } or null,
+  // allowing a widget to decide which sections to refresh rather than redrawing all.
+  getCacheInfo(yearStartISO = "") {
+    const key = this._cacheKeyFor(yearStartISO);
+    const e = this._buildDataCache.get(key);
+    if (!e || !e.updatedAt) return null;
+    return {
+      updatedAt: e.updatedAt,
+      hash: e.hash,
+      sectionHashes: e.sectionHashes,
+    };
+  }
+
+  // Which named sections differ from a previously-reported sectionHashes map?
+  // Returns an array of the top-level data keys whose content changed.
+  changedSectionsSince(yearStartISO = "", prevSectionHashes) {
+    const cur = this.getCacheInfo(yearStartISO);
+    if (!cur || !prevSectionHashes) return [];
+    const changed = [];
+    const keys = new Set([...Object.keys(cur.sectionHashes || {}), ...Object.keys(prevSectionHashes || {})]);
+    for (const k of keys) {
+      if (cur.sectionHashes[k] !== (prevSectionHashes[k] ?? null)) changed.push(k);
+    }
+    return changed;
+  }
+
+  // The exact cache key for a year selector (YYYY-01-01); defaults to current year.
+  _cacheKeyFor(yearStartISO) {
+    if (yearStartISO && /^\d{4}-\d{2}-\d{2}/.test(yearStartISO)) return yearStartISO.slice(0, 10);
+    return this._dates.todayISO().slice(0, 4) + "-01-01";
   }
 
   // ===== Years-overview (the dynamic browse table; single-pass, light) =====
@@ -359,6 +430,84 @@ export class YearlyReview {
     const energyMap = this._safe(() => this._derive.dateMapNumber(dv, "type/state-check-log", "energy", "mean")) || new Map();
     const sleepMap = this._safe(() => this._derive.dateMapNumber(dv, "type/sleep", "hours_slept", "min")) || new Map();
 
+    // -- Full-width per-day series for the Foundations charts -------------------
+    // Fixed-length (365/366) arrays: each entry is the day's value or null for
+    // days with no reading (and for future days of a partial current year).
+    // Keeping them FIXED-LENGTH means the section content hash is stable from
+    // day to day (a null stays null until data is logged), so the widget cache
+    // is not invalidated just because a new calendar day passes.
+    const yearLen = this._isLeapYear(year) ? 366 : 365;
+    const dayISOs = [];
+    {
+      let d = yearStartISO;
+      for (let i = 0; i < yearLen; i++) { dayISOs.push(d); d = this._addDaysISO(d, 1); }
+    }
+    const dayLabels = dayISOs.map((iso) => {
+      const m = parseInt(iso.slice(5, 7), 10) - 1;
+      const dom = parseInt(iso.slice(8, 10), 10);
+      return `${dom} ${this.MONTH_SHORT[m]}`;
+    });
+    const rowFromMap = (map) => dayISOs.map((iso) => {
+      const v = map.get(iso);
+      return (typeof v === "number" && Number.isFinite(v)) ? v : null;
+    });
+    const energyDailyRow = rowFromMap(energyMap);
+    const sleepDailyRow = rowFromMap(sleepMap);
+    data.meta.dayLabels = dayLabels;
+
+    // -- Recent-average forecast for the Foundations charts ---------------------
+    // Mirrors the WeeklyReview recent-average prediction idiom at the YEAR scale
+    // (windowMeanFromMap + min-N gating; NOT a bespoke model). For the CURRENT
+    // year we project a near-term trend: `predicted` carries the recent-average
+    // level for upcoming days (up to `_forecastHorizonDays`), and `bandLo` /
+    // `bandHi` define the +/-1 standard-deviation range around it (clamped to the
+    // metric's plausible bounds). All arrays stay FIXED-LENGTH (aligned with
+    // meta.dayLabels) so the section hash stays stable between renders. For a
+    // completed (past) year there is no horizon, so every entry stays null.
+    const _forecastHorizonDays = 14;
+    const buildForecast = (map, bounds) => {
+      const horizon = isCurrentYear ? _forecastHorizonDays : 0;
+      const lo = new Array(yearLen).fill(null);
+      const hi = new Array(yearLen).fill(null);
+      const pred = new Array(yearLen).fill(null);
+      let basis = null;
+      if (isCurrentYear && typeof this._derive.windowMeanFromMap === "function") {
+        // Trailing prediction window (inclusive of refISO), reusing the shared
+        // windowed-mean helper so we agree with WeeklyReview on the baseline.
+        const winStart = this._addDaysISO(refISO, -(this.FORECAST_WINDOW_DAYS - 1));
+        const wm = this._derive.windowMeanFromMap(map, winStart, refISO);
+        const winVals = [];
+        for (const [d, v] of map.entries()) {
+          if (d >= winStart && d <= refISO && typeof v === "number" && Number.isFinite(v)) winVals.push(v);
+        }
+        const sd = TrackerStats.stdDev(winVals);
+        if (wm.avg !== null && wm.n >= this.FORECAST_MIN_N) {
+          basis = { avg: wm.avg, n: wm.n, stdDev: sd };
+          const bmin = (typeof bounds?.min === "number") ? bounds.min : 0;
+          const bmax = (typeof bounds?.max === "number") ? bounds.max : null;
+          for (let i = dayISOs.length - 1; i >= 0; i--) {
+            if (dayISOs[i] <= refISO) break; // only upcoming days get a forecast
+            const idx = i;
+            pred[idx] = wm.avg;
+            if (sd !== null && Number.isFinite(sd)) {
+              let l = wm.avg - sd;
+              let h = wm.avg + sd;
+              if (bmin !== null && l < bmin) l = bmin;
+              if (bmax !== null && h > bmax) h = bmax;
+              lo[idx] = l;
+              hi[idx] = h;
+            } else {
+              lo[idx] = wm.avg;
+              hi[idx] = wm.avg;
+            }
+          }
+        }
+      }
+      return { horizonDays: horizon, basis, predicted: pred, bandLo: lo, bandHi: hi };
+    };
+    const energyForecast = buildForecast(energyMap, { min: 0, max: 10 });
+    const sleepForecast = buildForecast(sleepMap, { min: 0, max: null });
+
     // --- Foundations (per-month sleep) ---
     try {
       const monthlyAvgs = [];
@@ -375,6 +524,8 @@ export class YearlyReview {
         sleep: {
           yearlyAvg: yearlySleep ? yearlySleep.avg : null,
           monthlyAvgs,
+          row: sleepDailyRow,
+          forecast: sleepForecast,
           monthlyStdDev: TrackerStats.stdDev(monthlyAvgs.filter((v) => typeof v === "number")),
           nights: yearlySleep ? yearlySleep.n : 0,
         },
@@ -443,6 +594,8 @@ export class YearlyReview {
         energy: {
           yearlyAvg: energyYearly ? energyYearly.avg : null,
           monthlyAvgs: energyMonthly,
+          row: energyDailyRow,
+          forecast: energyForecast,
           trend: energyTrend,
           volatility: TrackerStats.stdDev(energyMonthly.filter((v) => typeof v === "number")),
           readings: energyYearly ? energyYearly.n : 0,
@@ -640,6 +793,65 @@ export class YearlyReview {
       if (Object.keys(intakeMonthly).length > 0) {
         data.intake = { monthlyAvgs: intakeMonthly };
       }
+
+      // --- Daily overlay rows for the "usual suspects" ---
+      // Build per-day arrays aligned to meta.dayLabels so the Year chart can
+      // normalize-and-overlay likely influencers (caffeine, alcohol, cannabis,
+      // nicotine, exercise) on top of the energy/sleep lines. Each entry stores
+      // the raw daily sum/count plus its observed max so the widget can scale
+      // each series onto the chart's 0-10 range without mixing units.
+      const OVERLAY_KEYS = ["caffeine", "alcohol", "nicotine", "exercise"];
+      const dailyOverlay = {};
+      const dayToIndex = new Map();
+      dayISOs.forEach((iso, i) => dayToIndex.set(iso, i));
+      for (const cfg of this.SUPPORTING_TRACKERS) {
+        if (!OVERLAY_KEYS.includes(cfg.key)) continue;
+        const map = cfg.mode === "count"
+          ? this._safe(() => this._derive.countByDate(dv, cfg.tag))
+          : this._safe(() => this._derive.dateMapSum(dv, cfg.tag, cfg.field));
+        if (!(map instanceof Map)) continue;
+        const row = new Array(dayISOs.length).fill(null);
+        let max = 0;
+        for (const [d, v] of map) {
+          const idx = dayToIndex.get(d);
+          if (idx === undefined) continue;
+          if (typeof v === "number" && Number.isFinite(v)) {
+            row[idx] = v;
+            if (v > max) max = v;
+          }
+        }
+        if (max > 0) {
+          dailyOverlay[cfg.key] = { label: cfg.label, unit: cfg.unit, row, max };
+        }
+      }
+      // Cannabis: per-day flower GRAMS consumed. Uses the same helper the
+      // monthly/yearly flower-cap totals use (cannabisCapContribution: flower
+      // route, amount_g, excludes re-vape/top-up), so the overlay reports the
+      // same grams the rest of the dashboard tracks — not raw session counts.
+      try {
+        const cGramsByDay = new Map();
+        const dosePages = this._copy(this._queries.safePagesByTag(TAGS.CANNABIS));
+        for (const page of dosePages) {
+          const d = dateOf(page);
+          if (!d) continue;
+          const g = this._safe(() => this._derive.cannabisCapContribution(page)) || 0;
+          if (g > 0) cGramsByDay.set(d, (cGramsByDay.get(d) || 0) + g);
+        }
+        const row = new Array(dayISOs.length).fill(null);
+        let max = 0;
+        for (const [d, g] of cGramsByDay) {
+          const idx = dayToIndex.get(d);
+          if (idx === undefined) continue;
+          const v = Math.round(g * 1000) / 1000; // trim float noise to 3dp
+          row[idx] = v;
+          if (v > max) max = v;
+        }
+        if (max > 0) dailyOverlay.cannabis = { label: "Cannabis", unit: "g", row, max };
+      } catch (_) { /* optional overlay */ }
+
+      if (Object.keys(dailyOverlay).length > 0) {
+        data.intake = Object.assign(data.intake || {}, { daily: dailyOverlay });
+      }
     } catch (_) { /* leave null */ }
 
     // --- Seasons (Q1-Q4 quarterly breakdown for seasonal pattern detection) ---
@@ -799,8 +1011,20 @@ export class YearlyReview {
 
     data.insight = this._deriveInsight(data);
 
-    // Cache the full result so re-visiting the same year is instant.
-    this._buildDataCache.set(yearStartISO, { data, timestamp: Date.now() });
+    // Compute content hashes for change detection, then cache the full result
+    // so re-visiting the same year is instant. The hashes let a widget refresh
+    // only the sections whose content changed rather than re-rendering it all.
+    const sectionHashes = this._sectionHashes(data);
+    const hash = this._compositeHash(sectionHashes);
+    data._cacheInfo = { updatedAt: Date.now(), hash, sectionHashes };
+
+    this._buildDataCache.set(yearStartISO, {
+      data,
+      timestamp: Date.now(),
+      updatedAt: data._cacheInfo.updatedAt,
+      hash,
+      sectionHashes,
+    });
     return data;
   }
 

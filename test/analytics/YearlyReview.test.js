@@ -160,6 +160,32 @@ describe('YearlyReview cannabis seam', () => {
     spy.mockRestore();
   });
 
+  it('reports cannabis overlay in flower GRAMS consumed (not session counts)', async () => {
+    const pages = [
+      mockPage('2026-01-04', { amount_g: 0.4 }),
+      mockPage('2026-02-03', { amount_g: 1.1 }),
+    ];
+    deps.queries.safePagesByTag.mockImplementation((tag) => {
+      if (tag === '#type/cannabis-dose-log') return pages;
+      return [];
+    });
+
+    const data = await review.buildData({}, { yearStartISO: '2026-01-01' });
+
+    expect(data.intake).toBeTruthy();
+    expect(data.intake.daily).toBeTruthy();
+    const cannabis = data.intake.daily.cannabis;
+    expect(cannabis).toBeTruthy();
+    // Semantics lock: grams, not sessions.
+    expect(cannabis.unit).toBe('g');
+    expect(cannabis.label).toBe('Cannabis');
+    // The per-day values are the actual flower grams summed via the shared
+    // cannabisCapContribution helper (amount_g), so fractional grams survive.
+    expect(cannabis.row.includes(0.4)).toBe(true);
+    expect(cannabis.row.includes(1.1)).toBe(true);
+    expect(cannabis.max).toBe(1.1);
+  });
+
   it('delegates prior-year flower comparison to the pure helper', async () => {
     const helperSpy = vi.spyOn(CannabisReview, 'cannabisFlowerTotalInRange').mockReturnValue(0);
 

@@ -22,6 +22,8 @@ export { CannabisDerive } from './atoms/CannabisDerive.js';
 export { TrackerDerive } from './atoms/TrackerDerive.js';
 export { TrackerCorrelations } from './atoms/TrackerCorrelations.js';
 export { TrackerViz } from './atoms/TrackerViz.js';
+export { boardCard, boardNote, boardDetails, BOARD_TONES } from './atoms/BoardCards.js';
+export { fnv1a, stableStringify, contentHash } from './atoms/ContentHash.js';
 export { TrackerStats } from './atoms/TrackerStats.js';
 
 // ─── Adapters ─────────────────────────────────────────────────────────────

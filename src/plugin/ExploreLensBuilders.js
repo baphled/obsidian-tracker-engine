@@ -773,17 +773,20 @@ export async function buildYear(el, deps) {
       return years;
     }
 
+    // Hoist the widget instance: the YearlyBoardWidget keeps a per-year DOM
+    // cache (keyed by yearStartISO + content hash), so re-rendering an
+    // unchanged year across clicks must reuse the SAME instance to hit it.
+    const boardWidget = new YearlyBoardWidget({
+      yearlyReview,
+      viz: viz || {},
+    });
+
     async function renderYearDetail(yearStartISO) {
       detailArea.innerHTML = '';
 
       const spacer = document.createElement('div');
       spacer.style.cssText = 'margin-top: 16px; border-top: 1px solid var(--background-modifier-border);';
       detailArea.appendChild(spacer);
-
-      const boardWidget = new YearlyBoardWidget({
-        yearlyReview,
-        viz: viz || {},
-      });
 
       try {
         await boardWidget.render(dv, detailArea, {

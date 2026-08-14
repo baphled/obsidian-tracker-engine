@@ -12,6 +12,8 @@
  * @module
  */
 
+import { boardCard, boardNote, boardDetails, BOARD_TONES } from "../atoms/BoardCards.js";
+
 export class YearlyBoardWidget {
   /**
    * @param {Object} deps
@@ -23,6 +25,10 @@ export class YearlyBoardWidget {
     /** @private */ this._review = deps.yearlyReview;
     /** @private */ this._viz = deps.viz;
     /** @private */ this._i18n = deps.i18n || null;
+    /** @private DOM cache keyed by yearStartISO → { root, hash, data } */
+    this._domCache = new Map();
+    /** @private latest cache entry per year (for changedSectionsSince) */
+    this._cacheMeta = new Map();
   }
 
   async render(dv, container, opts) {
@@ -51,6 +57,16 @@ export class YearlyBoardWidget {
       return;
     }
 
+    // DOM cache hit — if the same year has already been rendered and its content
+    // hash is unchanged, reuse the cached node instead of rebuilding every section.
+    const cacheInfo = (data._cacheInfo && typeof data._cacheInfo.hash === "string")
+      ? data._cacheInfo : null;
+    const cached = yearStartISO ? this._domCache.get(yearStartISO) : undefined;
+    if (cached && cacheInfo && cached.hash === cacheInfo.hash) {
+      container.appendChild(cached.root);
+      return;
+    }
+
     const meta = data.meta;
     const chartsOK = (this._viz && typeof this._viz.hasCharts === "function")
       ? this._viz.hasCharts()
@@ -59,49 +75,11 @@ export class YearlyBoardWidget {
     const MONTH_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun",
       "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
-    const TONES = {
-      foundation: { accent: "var(--text-accent)", width: "4px", tint: "rgba(255, 200, 100, 0.04)" },
-      state:      { accent: "var(--text-muted)", width: "3px", tint: "var(--background-secondary)" },
-      clinical:   { accent: "var(--color-green, #4a8a3a)", width: "5px", tint: "rgba(74, 138, 58, 0.05)" },
-      events:     { accent: "var(--color-orange, #c8763a)", width: "3px", tint: "transparent" },
-      seasons:    { accent: "var(--text-accent)", width: "3px", tint: "rgba(100, 160, 220, 0.04)" },
-      trends:     { accent: "var(--color-purple, #8a6ac4)", width: "4px", tint: "rgba(138, 106, 196, 0.05)" },
-    };
-    const card = (titleText, subtitle, tone) => {
-      const tn = TONES[tone] || TONES.foundation;
-      const w = document.createElement("div");
-      w.style.cssText = `margin: 12px 0; padding: 12px 16px; border-radius: 8px; background: ${tn.tint}; border-left: ${tn.width} solid ${tn.accent}; max-width: 100%;`;
-      if (titleText) {
-        const h = document.createElement("h4");
-        h.style.cssText = "margin: 0 0 2px 0; font-weight: 600;";
-        h.textContent = titleText;
-        w.appendChild(h);
-      }
-      if (subtitle) {
-        const s = document.createElement("div");
-        s.textContent = subtitle;
-        s.style.cssText = "margin: 0 0 10px 0; color: var(--text-muted); font-size: 0.85em; font-style: italic;";
-        w.appendChild(s);
-      }
-      return w;
-    };
-    const note = (parent, text) => {
-      const p = document.createElement("div");
-      p.textContent = text;
-      p.style.cssText = "margin: 6px 0 0 0; color: var(--text-muted); font-size: 0.8em;";
-      parent.appendChild(p);
-      return p;
-    };
-    const details = (summaryText, openByDefault) => {
-      const d = document.createElement("details");
-      if (openByDefault) d.open = true;
-      d.style.cssText = "margin-top: 10px;";
-      const sum = document.createElement("summary");
-      sum.textContent = summaryText;
-      sum.style.cssText = "cursor: pointer; color: var(--text-muted); font-size: 0.82em; user-select: none;";
-      d.appendChild(sum);
-      return d;
-    };
+    // Shared board primitives: card / note / details (see atoms/BoardCards.js).
+    const card = boardCard;
+    const note = boardNote;
+    const details = boardDetails;
+    const TONES = BOARD_TONES;
 
     const root = document.createElement("div");
     root.style.cssText = "margin: 6px 0 4px 0;";
@@ -194,21 +172,21 @@ export class YearlyBoardWidget {
       root.appendChild(c);
     } catch (err) { this._sectionFail(root, "Annual overview", err); }
 
-    // ═══ 2. 📊 Monthly breakdown — expandable month-by-month table ═════════════
+    // ═══ 2. 🏛️ Foundations — whole-year sleep + energy ════════════
+    // Mirrors the WeeklyBoardWidget Foundations idiom at the YEARLY scale: the
+    // whole year's sleep + energy rather than the last 7 days.
     try {
-      const s = data.state;
       const f = data.foundations;
-      const c = card("📊 Monthly breakdown", "Energy + sleep per month", "foundation");
-      if (!f && !s) {
-        note(c, "No monthly data available.");
-      } else {
+      const s = data.state;
+      if (f || s) {
+        const c = card("🏛️ Foundations", "Whole-year sleep + energy", "foundation");
+        c.appendChild(this._foundationsPanel(data, MONTH_SHORT, chartsOK, note));
         const det = details("Show month-by-month table", false);
-        const table = this._monthlyTable(data, MONTH_SHORT);
-        det.appendChild(table);
+        det.appendChild(this._monthlyTable(data, MONTH_SHORT));
         c.appendChild(det);
+        root.appendChild(c);
       }
-      root.appendChild(c);
-    } catch (err) { this._sectionFail(root, "Monthly breakdown", err); }
+    } catch (err) { this._sectionFail(root, "Foundations", err); }
 
     // ═══ 3. 🍃 Seasons — Q1-Q4 quarterly comparison ═══════════════════════════
     try {
@@ -355,6 +333,20 @@ export class YearlyBoardWidget {
       root.appendChild(tip);
     }
 
+    if (yearStartISO) {
+      if (cacheInfo) {
+        this._domCache.set(yearStartISO, { root, hash: cacheInfo.hash, updatedAt: cacheInfo.updatedAt || null });
+        this._cacheMeta.set(yearStartISO, {
+          hash: cacheInfo.hash,
+          sectionHashes: cacheInfo.sectionHashes || null,
+          updatedAt: cacheInfo.updatedAt || null,
+        });
+      } else {
+        // No buildData hash available — keep a node anyway so a later identical year
+        // render can still skip work if a hash appears, but don’t claim freshness.
+        this._domCache.set(yearStartISO, { root, hash: null, updatedAt: null });
+      }
+    }
     container.appendChild(root);
   }
 
@@ -362,7 +354,276 @@ export class YearlyBoardWidget {
   //  Monthly breakdown table
   // ════════════════════════════════════════════════════════════════════════════
 
+  // ═════════════════════════════════════════════════════════════════
+  //  Foundations — whole-year sleep + energy panel
+  //  Mirrors the WeeklyBoardWidget Foundations idiom at the YEARLY scale: an
+  //  energy caption (avg + trend arrow) followed by per-day CHARTS — energy as
+  //  a LINE chart, sleep as a BAR chart (consistent with weekly/monthly). When
+  //  the Charts plugin is unavailable, falls back to the 12-month mini-bar
+  //  rows (the “spark summary” equivalent).
+  // ═════════════════════════════════════════════════════════════════
+
+  _foundationsPanel(data, MONTH_SHORT, chartsOK, note) {
+    const wrap = document.createElement("div");
+    wrap.style.cssText = "display: flex; flex-direction: column; gap: 8px; margin: 2px 0;";
+
+    const C = this._viz.summaryColour();
+    const s = data.state;
+    const f = data.foundations;
+    const energy = s && s.energy;
+    const sleep = f && f.sleep;
+
+    const monthsLogged = (arr) => Array.isArray(arr)
+      ? arr.filter((v) => typeof v === "number").length
+      : 0;
+    const hasDaily = (row) => Array.isArray(row) && row.some((v) => typeof v === "number");
+
+    let any = false;
+
+    // Energy caption — yearly avg + trend arrow + months logged (weekly “cap” idiom).
+    if (energy && energy.yearlyAvg !== null) {
+      const arrow = (energy.trend && energy.trend.arrow) || "→";
+      const arrowColour = arrow === "↗" ? "var(--color-green, #4a8a3a)"
+        : arrow === "↘" ? "var(--color-red, #c84a4a)" : "var(--text-muted)";
+      const cap = document.createElement("div");
+      cap.style.cssText = "font-size: 0.92em;";
+      cap.innerHTML = `<strong>🔋 Energy ${this._round(energy.yearlyAvg, 1)}/10</strong> `
+        + `<span style="color:${arrowColour}; font-weight:600;">${arrow}</span>`
+        + (energy.trend && energy.trend.comparison
+          ? ` <span style="color:var(--text-muted);">${this._esc(energy.trend.comparison)} vs prior year</span>` : "")
+        + ` <span style="color:var(--text-muted); font-size:0.85em;">· ${this._esc(String(monthsLogged(energy.monthlyAvgs)))}/12 months</span>`;
+      wrap.appendChild(cap);
+      any = true;
+    }
+
+    // Per-day CHARTS (energy line + sleep bar) when the Charts plugin is
+    // available — mirrors the weekly/monthly idiom at the YEARLY scale.
+    if (chartsOK && (hasDaily(energy && energy.row) || hasDaily(sleep && sleep.row))) {
+      const dailyOverlay = (data.intake && data.intake.daily) || null;
+      this._renderYearEnergyChart(wrap, data.meta, s, dailyOverlay, chartsOK, note);
+      this._renderYearSleepChart(wrap, data.meta, f, dailyOverlay, chartsOK, note);
+      any = true;
+    } else {
+      // Fallback: 12-month mini-bar rows for energy + sleep (spark summary).
+      if (Array.isArray(energy && energy.monthlyAvgs)) {
+        wrap.appendChild(this._monthlyBars(energy.monthlyAvgs, MONTH_SHORT, "", C.energy));
+        any = true;
+      }
+      if (Array.isArray(sleep && sleep.monthlyAvgs)) {
+        wrap.appendChild(this._monthlyBars(sleep.monthlyAvgs, MONTH_SHORT, "h", C.sleep));
+        any = true;
+      }
+    }
+
+    if (!any) {
+      const none = document.createElement("div");
+      none.textContent = "No foundations data recorded this year yet.";
+      none.style.cssText = "color: var(--text-muted); font-size: 0.85em;";
+      wrap.appendChild(none);
+    }
+    return wrap;
+  }
+
+  // Whole-year per-day energy chart (LINE) — recent-average FORECAST panel.
+  // Actual readings as a solid line; upcoming days carry a dashed PREDICTED
+  // trend (recent-average baseline, min-N gated) inside a shaded +/-1σ RANGE
+  // band, so the eye can see both where the year has been and where it is
+  // heading. Mirrors the WeeklyReview prediction idiom at the year scale.
+  // Convert the analytics "daily" overlay series into normalized, toggleable
+  // line datasets. Each tracker is scaled by its own observed max onto the
+  // chart's 0..10 axis (so caffeine mg, alcohol units, cannabis sessions etc.
+  // share a common scale WITHOUT mixing units), carries a distinct colour, and
+  // stays legend-toggleable. The tooltip restores the real unit via `_raw`.
+  _pushOverlayDatasets(datasets, daily) {
+    const axisMax = 10;
+    const palette = [
+      "rgba(200,140,60,0.85)",   // caffeine
+      "rgba(230,110,110,0.85)",  // alcohol
+      "rgba(140,190,90,0.85)",   // cannabis
+      "rgba(120,170,220,0.85)",  // nicotine
+      "rgba(190,130,190,0.85)",  // exercise
+    ];
+    let i = 0;
+    for (const k of Object.keys(daily)) {
+      const o = daily[k];
+      if (!o || !Array.isArray(o.row)) continue;
+      if (!o.row.some((v) => typeof v === "number")) continue;
+      const max = o.max && o.max > 0 ? o.max : 1;
+      const norm = o.row.map((v) => (typeof v === "number" ? (v / max) * axisMax : null));
+      datasets.push({
+        label: o.label,
+        data: norm,
+        borderColor: palette[i % palette.length],
+        borderWidth: 1.5,
+        borderDash: [3, 3],
+        pointRadius: 0,
+        fill: false,
+        tension: 0.3,
+        spanGaps: true,
+        _raw: o.row,
+        _unit: o.unit || "",
+        _overlay: true,
+      });
+      i++;
+    }
+  }
+
+  // Tooltip label for a chart item: overlays show the REAL value (e.g. "Caffeine:
+  // 214mg"), everything else shows the chart-axis value.
+  _overlayTooltip(c) {
+    const ds = c.dataset;
+    if (!ds || ds._overlay !== true) {
+      return c.formattedValue;
+    }
+    const raw = (ds._raw && ds._raw[c.dataIndex]);
+    if (typeof raw !== "number" || !Number.isFinite(raw)) return "";
+    const rounded = raw % 1 === 0 ? String(raw) : raw.toFixed(1);
+    const unit = ds._unit ? ` ${ds._unit}` : "";
+    return `${ds.label}: ${rounded}${unit}`;
+  }
+
+  _renderYearEnergyChart(parent, meta, state, dailyOverlay, chartsOK, note) {
+    const row = state && state.energy && Array.isArray(state.energy.row) ? state.energy.row : null;
+    if (!row || !row.some((v) => typeof v === "number")) { note(parent, "Energy: no per-day data this year."); return; }
+    if (!chartsOK) { note(parent, "Energy chart unavailable (no Charts plugin) — see the monthly table below."); return; }
+
+    try {
+      const labels = (meta && Array.isArray(meta.dayLabels))
+        ? meta.dayLabels.slice(0, row.length)
+        : row.map((_, i) => String(i + 1));
+      const values = row.map((v) => (typeof v === "number") ? v : null);
+      const fc = state.energy.forecast || null;
+      const predicted = (fc && Array.isArray(fc.predicted)) ? fc.predicted.slice(0, row.length) : null;
+      const bandLo = (fc && Array.isArray(fc.bandLo)) ? fc.bandLo.slice(0, row.length) : null;
+      const bandHi = (fc && Array.isArray(fc.bandHi)) ? fc.bandHi.slice(0, row.length) : null;
+      const flat5 = labels.map(() => 5);
+      const flat3 = labels.map(() => 3);
+      const grid = "var(--background-modifier-border)";
+      const C = "rgba(80,150,220,1)";
+
+      const datasets = [];
+      // Range band first so the fill sits behind the lines.
+      if (bandLo && bandHi && bandLo.some((v) => typeof v === "number")) {
+        datasets.push(
+          { label: "Range", data: bandLo, borderColor: "rgba(80,150,220,0.18)", backgroundColor: "rgba(80,150,220,0.10)", borderWidth: 0, pointRadius: 0, fill: false, spanGaps: true },
+          { label: "Range", data: bandHi, borderColor: "rgba(80,150,220,0.18)", backgroundColor: "rgba(80,150,220,0.10)", borderWidth: 0, pointRadius: 0, fill: "-1", spanGaps: true },
+        );
+      }
+      datasets.push(
+        { label: "Energy actual", data: values, borderColor: C, backgroundColor: "rgba(80,150,220,0.15)", tension: 0.3, spanGaps: false, fill: false, pointRadius: 0 },
+      );
+      if (predicted && predicted.some((v) => typeof v === "number")) {
+        datasets.push({ label: "Energy predicted", data: predicted, borderColor: "rgba(80,150,220,0.85)", borderDash: [5, 5], tension: 0.3, spanGaps: true, fill: false, pointRadius: 0 });
+      }
+      if (dailyOverlay) this._pushOverlayDatasets(datasets, dailyOverlay);
+      datasets.push(
+        { label: "Steady (5)", data: flat5, borderColor: "rgba(120,180,120,0.4)", borderWidth: 1, pointRadius: 0, fill: false, borderDash: [2, 3] },
+        { label: "Low (3)", data: flat3, borderColor: "rgba(210,150,90,0.4)", borderWidth: 1, pointRadius: 0, fill: false, borderDash: [2, 3] },
+      );
+
+      const cont = document.createElement("div");
+      cont.style.cssText = "max-width: 100%; min-height: 180px; margin: 4px 0;";
+      parent.appendChild(cont);
+
+      this._viz.lineChart(cont, {
+        type: "line",
+        data: { labels, datasets },
+        options: {
+          responsive: true, maintainAspectRatio: true, aspectRatio: 2.4,
+          scales: {
+            y: { min: 0, max: 10, ticks: { stepSize: 2, color: "var(--text-muted)" }, grid: { color: grid }, title: { display: true, text: "Energy (0\u201310)", color: "var(--text-muted)" } },
+            x: { ticks: { color: "var(--text-muted)", maxRotation: 0, autoSkip: true, maxTicksLimit: 12 }, grid: { display: false } },
+          },
+          plugins: {
+            legend: { position: "bottom", labels: { color: "var(--text-muted)", boxWidth: 12, font: { size: 10 }, filter: (item) => !/^(steady|low|range)/i.test(item.text) } },
+            tooltip: { callbacks: { label: (c) => this._overlayTooltip(c) } },
+          },
+        },
+      }, {
+        tag: "energyChart",
+        fallback: () => note(parent, "Energy chart failed to render — see the monthly table below."),
+      });
+      if (fc && fc.basis) {
+        note(parent, `Forecast basis: ${this._round(fc.basis.avg, 1)} ± ${this._round(fc.basis.stdDev, 1)} over last ${fc.basis.n} readings (dashed = predicted, shaded = ±1σ range).`);
+      }
+    } catch (err) {
+      console.error("[yearly-board:energyChart]", err);
+      note(parent, "Energy chart failed to render — see the monthly table below.");
+    }
+  }
+
+  // Whole-year per-day sleep chart (LINE, not bar) — same forecast treatment as
+  // energy: actual nights solid, predicted trend dashed inside a ±1σ range band,
+  // with a 7 h target reference line.
+  _renderYearSleepChart(parent, meta, foundations, dailyOverlay, chartsOK, note) {
+    const row = foundations && foundations.sleep && Array.isArray(foundations.sleep.row) ? foundations.sleep.row : null;
+    if (!row || !row.some((v) => typeof v === "number")) { note(parent, "Sleep: no per-day data this year."); return; }
+    if (!chartsOK) { note(parent, "Sleep chart unavailable (no Charts plugin) — see the monthly table below."); return; }
+
+    try {
+      const labels = (meta && Array.isArray(meta.dayLabels))
+        ? meta.dayLabels.slice(0, row.length)
+        : row.map((_, i) => String(i + 1));
+      const values = row.map((v) => (typeof v === "number") ? v : null);
+      const fc = foundations.sleep.forecast || null;
+      const predicted = (fc && Array.isArray(fc.predicted)) ? fc.predicted.slice(0, row.length) : null;
+      const bandLo = (fc && Array.isArray(fc.bandLo)) ? fc.bandLo.slice(0, row.length) : null;
+      const bandHi = (fc && Array.isArray(fc.bandHi)) ? fc.bandHi.slice(0, row.length) : null;
+      const flat7 = labels.map(() => 7);
+      const grid = "var(--background-modifier-border)";
+      const C = "rgba(120,100,190,0.85)";
+
+      const datasets = [];
+      if (bandLo && bandHi && bandLo.some((v) => typeof v === "number")) {
+        datasets.push(
+          { label: "Range", data: bandLo, borderColor: "rgba(120,100,190,0.20)", backgroundColor: "rgba(120,100,190,0.12)", borderWidth: 0, pointRadius: 0, fill: false, spanGaps: true },
+          { label: "Range", data: bandHi, borderColor: "rgba(120,100,190,0.20)", backgroundColor: "rgba(120,100,190,0.12)", borderWidth: 0, pointRadius: 0, fill: "-1", spanGaps: true },
+        );
+      }
+      datasets.push(
+        { type: "line", label: "7 h target", data: flat7, borderColor: "rgba(90,180,110,0.7)", borderWidth: 1.5, borderDash: [4, 4], pointRadius: 0, fill: false },
+      );
+      datasets.push(
+        { label: "Sleep actual", data: values, borderColor: C, backgroundColor: "rgba(120,100,190,0.12)", tension: 0.3, spanGaps: false, fill: false, pointRadius: 0 },
+      );
+      if (predicted && predicted.some((v) => typeof v === "number")) {
+        datasets.push({ label: "Sleep predicted", data: predicted, borderColor: "rgba(120,100,190,0.9)", borderDash: [5, 5], tension: 0.3, spanGaps: true, fill: false, pointRadius: 0 });
+      }
+      if (dailyOverlay) this._pushOverlayDatasets(datasets, dailyOverlay);
+
+      const cont = document.createElement("div");
+      cont.style.cssText = "max-width: 100%; min-height: 170px; margin: 8px 0 2px 0;";
+      parent.appendChild(cont);
+
+      this._viz.lineChart(cont, {
+        type: "line",
+        data: { labels, datasets },
+        options: {
+          responsive: true, maintainAspectRatio: true, aspectRatio: 2.4,
+          scales: {
+            y: { beginAtZero: true, suggestedMax: 10, ticks: { stepSize: 2, color: "var(--text-muted)" }, grid: { color: grid }, title: { display: true, text: "Hours slept", color: "var(--text-muted)" } },
+            x: { ticks: { color: "var(--text-muted)", maxRotation: 0, autoSkip: true, maxTicksLimit: 12 }, grid: { display: false } },
+          },
+          plugins: {
+            legend: { position: "bottom", labels: { color: "var(--text-muted)", boxWidth: 12, font: { size: 10 }, filter: (item) => !/^(range)/i.test(item.text) } },
+            tooltip: { callbacks: { label: (c) => this._overlayTooltip(c) } },
+          },
+        },
+      }, {
+        tag: "sleepChart",
+        fallback: () => note(parent, "Sleep chart failed to render — see the monthly table below."),
+      });
+      if (fc && fc.basis) {
+        note(parent, `Forecast basis: ${this._round(fc.basis.avg, 1)}h ± ${this._round(fc.basis.stdDev, 1)} over last ${fc.basis.n} nights (dashed = predicted, shaded = ±1σ range).`);
+      }
+    } catch (err) {
+      console.error("[yearly-board:sleepChart]", err);
+      note(parent, "Sleep chart failed to render — see the monthly table below.");
+    }
+  }
+
   _monthlyTable(data, MONTH_SHORT) {
+    console.log("DATA", data);
     const wrap = document.createElement("div");
     wrap.style.cssText = "overflow-x: auto; max-width: 100%; margin: 4px 0 2px 0; -webkit-overflow-scrolling: touch;";
 
@@ -773,6 +1034,43 @@ export class YearlyBoardWidget {
     return String(s == null ? "" : s)
       .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
       .replace(/"/g, "&quot;");
+  }
+
+  /**
+   * Drop the per-year DOM cache (e.g. when the underlying vault data changes).
+   */
+  clearCache() {
+    this._domCache.clear();
+    this._cacheMeta.clear();
+  }
+
+  /**
+   * Return the cached metadata (hash / sectionHashes / updatedAt) for a year, or null.
+   * @param {string} yearStartISO
+   */
+  getCacheInfo(yearStartISO) {
+    if (this._cacheMeta.has(yearStartISO)) {
+      const m = this._cacheMeta.get(yearStartISO);
+      return { hash: m.hash || null, sectionHashes: m.sectionHashes || null, updatedAt: m.updatedAt || null };
+    }
+    return null;
+  }
+
+  /**
+   * Compare a fresh section-hash map against the last rendered year and return the
+   * set of section keys that changed (added/removed/different hash).
+   * @param {string} yearStartISO
+   * @param {Object<string,string>} currentSectionHashes
+   */
+  changedSectionsSince(yearStartISO, currentSectionHashes) {
+    const cur = currentSectionHashes || {};
+    const prev = this.getCacheInfo(yearStartISO);
+    const prevSections = (prev && prev.sectionHashes) || {};
+    const changed = new Set();
+    for (const k of new Set([...Object.keys(cur), ...Object.keys(prevSections)])) {
+      if (prevSections[k] !== cur[k]) changed.add(k);
+    }
+    return changed;
   }
 
   _sectionFail(root, name, err) {

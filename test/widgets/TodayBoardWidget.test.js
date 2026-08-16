@@ -3,7 +3,6 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { TodayBoardWidget } from '../../src/widgets/TodayBoardWidget.js';
 import { TAGS } from '../../src/constants/tags.js';
 import { createTestI18n } from '../helpers/i18n.js';
-import { TRACKER_CONFIG_FIXTURE } from '../fixtures/tracker-config-fixture.js';
 
 function createMockQueries() {
   return {
@@ -118,7 +117,6 @@ describe("TodayBoardWidget", () => {
         dates: createMockDates(),
         derive: createMockDerive(),
         cannabisCapWidget: createMockCannabisCap(),
-        settings: { trackerConfigs: TRACKER_CONFIG_FIXTURE },
       });
 
       await widget.render({}, container);
@@ -183,7 +181,6 @@ describe("TodayBoardWidget", () => {
         dates: createMockDates(),
         derive: createMockDerive(),
         cannabisCapWidget: createMockCannabisCap(),
-        settings: { trackerConfigs: TRACKER_CONFIG_FIXTURE },
       });
 
       await widget.render({}, container);

@@ -18,6 +18,7 @@
  */
 
 import { DEFAULT_SETTINGS } from './settings.js';
+import { ALL_TRACKER_CONFIGS } from './settings.js';
 import { TrackerConfigModal } from './TrackerConfigModal.js';
 
 /**
@@ -346,7 +347,7 @@ const SECTIONS = Object.freeze(['General', 'Caffeine Content', 'Trackers', 'Capa
  * @type {Object<string, string[]>}
  */
 const DEFAULT_REQUIRED_OPTIONS = {
-  'type/cannabis-dose-log': [],
+  'type/cannabis-dose-log': ALL_TRACKER_CONFIGS['type/cannabis-dose-log']?.required || [],
   'type/nicotine-log': ['amount'],
   'type/caffeine-log': ['mg_estimated'],
   'type/supplement-log': ['supplement', 'amount'],
@@ -595,9 +596,7 @@ export class SettingsTab {
 
   /**
    * Get required-field options from FileClassReader for all known trackers.
-   * Uses the plugin settings' trackerConfigs (user-editable) so options
-   * reflect what the user actually has configured.  Falls back to
-   * DEFAULT_REQUIRED_OPTIONS if reader not available.
+   * Falls back to DEFAULT_REQUIRED_OPTIONS if reader not available.
    *
    * @returns {Object<string, string[]>}
    * @private
@@ -608,8 +607,7 @@ export class SettingsTab {
     /** @type {Object<string, string[]>} */
     const options = {};
     try {
-      const allConfigs = (this._settings && this._settings.trackerConfigs)
-        || DEFAULT_SETTINGS.trackerConfigs;
+      const allConfigs = ALL_TRACKER_CONFIGS;
 
       for (const [tag, config] of Object.entries(allConfigs)) {
         if (!config?.fileClassName) continue;

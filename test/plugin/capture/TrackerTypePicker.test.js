@@ -7,14 +7,11 @@ import {
   tagForFileClassName,
 } from '../../../src/plugin/capture/TrackerTypePicker.js';
 
-import { TRACKER_CONFIG_FIXTURE } from '../../fixtures/tracker-config-fixture.js';
-
 /**
  * Mock tracker configs for testing.
  * This replaces the old hardcoded ConfigDefaults.
  */
 const MOCK_TRACKER_CONFIGS = {
-  ...TRACKER_CONFIG_FIXTURE,
   'type/cannabis-dose-log': {
     label: 'Cannabis',
     icon: '🌿',
@@ -41,6 +38,15 @@ const MOCK_TRACKER_CONFIGS = {
     active: true,
     template: '',
     group: 'substances',
+  },
+  'type/sleep': {
+    label: 'Sleep',
+    icon: '💤',
+    folder: 'Trackers/Health/Sleep',
+    required: ['restedness'],
+    active: true,
+    template: '',
+    group: 'health-vitals',
   },
   'type/audhd-log': {
     label: 'AuDHD',
@@ -70,15 +76,6 @@ const MOCK_TRACKER_CONFIGS = {
     group: 'financial',
   },
 };
-
-// Mock configs carrying explicit fileClassName fields (from the synthetic
-// fixture) so field-backed resolution paths are exercised, while lean
-// overrides above keep derivation-only paths covered via MOCK_TRACKER_CONFIGS.
-const MOCK_WITH_FILECLASS = { ...MOCK_TRACKER_CONFIGS };
-for (const [tag, cfg] of Object.entries(TRACKER_CONFIG_FIXTURE)) {
-  if (cfg.fileClassName) MOCK_WITH_FILECLASS[tag] = { ...MOCK_TRACKER_CONFIGS[tag], fileClassName: cfg.fileClassName };
-}
-
 
 describe('TrackerTypePicker', () => {
   // ── buildTrackerTypeList ─────────────────────────────────────────────────
@@ -120,7 +117,7 @@ describe('TrackerTypePicker', () => {
     });
 
     it('derives fileClassName correctly for all tracker types', () => {
-      const list = buildTrackerTypeList(MOCK_WITH_FILECLASS);
+      const list = buildTrackerTypeList(MOCK_TRACKER_CONFIGS);
       const map = Object.fromEntries(list.map((e) => [e.tag, e.fileClassName]));
 
       expect(map['type/cannabis-dose-log']).toBe('Cannabis Dose Log');
@@ -188,7 +185,7 @@ describe('TrackerTypePicker', () => {
     });
 
     it('handles "self-care/" prefix', () => {
-      expect(fileClassNameForTag('self-care/panic', MOCK_WITH_FILECLASS)).toBe('Panic Debrief');
+      expect(fileClassNameForTag('self-care/panic')).toBe('Panic Debrief');
     });
 
     it('applies AuDHD override', () => {
@@ -196,9 +193,9 @@ describe('TrackerTypePicker', () => {
     });
 
     it('resolves fileClassName from trackerConfigs fileClassName field', () => {
-      expect(fileClassNameForTag('type/sleep', MOCK_WITH_FILECLASS)).toBe('Daily Sleep Tracker');
-      expect(fileClassNameForTag('type/night-routine', MOCK_WITH_FILECLASS)).toBe('Wind-Down Routine');
-      expect(fileClassNameForTag('self-care/panic', MOCK_WITH_FILECLASS)).toBe('Panic Debrief');
+      expect(fileClassNameForTag('type/sleep')).toBe('Daily Sleep Tracker');
+      expect(fileClassNameForTag('type/night-routine')).toBe('Wind-Down Routine');
+      expect(fileClassNameForTag('self-care/panic')).toBe('Panic Debrief');
     });
   });
 

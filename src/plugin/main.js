@@ -290,7 +290,7 @@ export default class TrackerEnginePlugin extends Plugin {
       let recentDoses = Object.prototype.hasOwnProperty.call(opts, 'recentDoses') ? opts.recentDoses : null;
       if (recentDoses === null && engine.RecentDosePicker && dvApi) {
         try {
-          const picker = new engine.RecentDosePicker({ dataviewApi: dvApi, vault: app.vault, trackerConfigs: this._settings?.trackerConfigs });
+          const picker = new engine.RecentDosePicker({ dataviewApi: dvApi, vault: app.vault });
           recentDoses = picker.recentDoses();
         } catch (_err) {
           recentDoses = null;

@@ -11,30 +11,8 @@ describe('RecentDosePicker', () => {
   });
 
   describe('constants', () => {
-    it('exposes DOSE_FOLDER resolved from trackerConfigs with a trailing slash', () => {
-      const configured = new RecentDosePicker({
-        trackerConfigs: { 'type/cannabis-dose-log': { folder: 'Trackers/Health/Cannabis Dose' } },
-      });
-      expect(configured.DOSE_FOLDER).toBe('Trackers/Health/Cannabis Dose/');
-    });
-
-    it('collapses repeated trailing slashes when resolving DOSE_FOLDER', () => {
-      const configured = new RecentDosePicker({
-        trackerConfigs: { 'type/cannabis-dose-log': { folder: 'Trackers/Health/Cannabis Dose///' } },
-      });
-      expect(configured.DOSE_FOLDER).toBe('Trackers/Health/Cannabis Dose/');
-    });
-
-    it('prefers an explicit doseFolder override over trackerConfigs', () => {
-      const configured = new RecentDosePicker({
-        doseFolder: 'Trackers/Override',
-        trackerConfigs: { 'type/cannabis-dose-log': { folder: 'Trackers/Health/Cannabis Dose' } },
-      });
-      expect(configured.DOSE_FOLDER).toBe('Trackers/Override/');
-    });
-
-    it('resolves DOSE_FOLDER to an empty string when no folder is configured', () => {
-      expect(picker.DOSE_FOLDER).toBe('');
+    it('exposes DOSE_FOLDER with trailing slash', () => {
+      expect(picker.DOSE_FOLDER).toBe('1. Projects/_total Development/Trackers/Health/Cannabis Dose/');
     });
 
     it('exposes DOSE_TAG matching the State Check template', () => {

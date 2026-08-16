@@ -27,7 +27,6 @@ describe('TAGS', () => {
     expect(TAGS.CANNABIS).toBe('#type/cannabis-dose-log');
     expect(TAGS.STATE_CHECK).toBe('#type/state-check-log');
     expect(TAGS.SELFCARE).toBe('#type/self-care');
-    expect(TAGS.CONFIG).toBe('#type/tracker-config');
   });
 
   it('is frozen', () => {

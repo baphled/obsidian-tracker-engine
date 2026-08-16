@@ -263,15 +263,6 @@ describe('ConfigStore', () => {
 });
 
 /**
- * Helper: build a config-note (Feed B) markdown body with the given frontmatter.
- * Frontmatter values are JSON-encoded the same way FileClassReader tests do.
- */
-function configNote(fmEntries) {
-  const lines = fmEntries.map(([k, v]) => `${k}: ${JSON.stringify(v)}`);
-  return `---\n${lines.join('\n')}\n---\nbody`;
-}
-
-/**
  * Helper: build a FileClass (Feed A) markdown body.
  */
 function fileClassNote(fields, extras = {}) {
@@ -298,158 +289,6 @@ describe('ConfigStore vault discovery', () => {
       }),
     };
     fs = new MockFileSystemAdapter();
-  });
-
-  it('discovers tracker config notes under the default config path', async () => {
-    fs._addFile('_config/trackers/mood.md', configNote([
-      ['tags', 'type/tracker-config'],
-      ['tag', 'type/mood'],
-      ['label', 'Mood'],
-      ['icon', '🧠'],
-      ['folder', 'Trackers/Mood'],
-      ['required', ['mood_score']],
-      ['timeField', 'logged_at'],
-    ]));
-
-    const store = new ConfigStore({ trackerConfigs, fsAdapter: fs });
-    await store.init();
-
-    const cfg = store.config('type/mood');
-    expect(cfg).not.toBeNull();
-    expect(cfg.label).toBe('Mood');
-    expect(cfg.icon).toBe('🧠');
-    expect(cfg.folder).toBe('Trackers/Mood');
-    expect(cfg.required).toEqual(['mood_score']);
-    expect(cfg.tag).toBe('type/mood');
-    expect(cfg.active).toBe(true);
-
-    // Extra fields pass through untouched (e.g. timeField)
-    expect(cfg.timeField).toBe('logged_at');
-
-    // Discovered tag is known and tracked
-    expect(store.tags()).toContain('type/mood');
-    expect(store.discoveredTags()).toEqual(['type/mood']);
-  });
-
-  it('handles array-form tags in config notes', async () => {
-    fs._addFile('_config/trackers/energy.md', configNote([
-      ['tags', ['type/tracker-config', 'config/internal']],
-      ['tag', 'type/energy'],
-      ['label', 'Energy'],
-      ['icon', '⚡'],
-    ]));
-
-    const store = new ConfigStore({ trackerConfigs, fsAdapter: fs });
-    await store.init();
-
-    expect(store.config('type/energy')).not.toBeNull();
-    expect(store.config('type/energy').label).toBe('Energy');
-  });
-
-  it('ignores config notes without the type/tracker-config tag', async () => {
-    fs._addFile('_config/trackers/not-a-config.md', configNote([
-      ['tags', 'type/journal'],
-      ['tag', 'type/journal'],
-      ['label', 'Journal'],
-    ]));
-    fs._addFile('_config/trackers/no-tag-field.md', configNote([
-      ['tags', 'type/tracker-config'],
-      ['label', 'Missing Tag Field'],
-    ]));
-
-    const store = new ConfigStore({ trackerConfigs, fsAdapter: fs });
-    await store.init();
-
-    expect(store.config('type/journal')).toBeNull();
-    expect(store.tags()).not.toContain('type/journal');
-    expect(store.tags().length).toBe(1); // only settings tag
-  });
-
-  it('ignores tagged notes outside the config path', async () => {
-    fs._addFile('Notes/elsewhere.md', configNote([
-      ['tags', 'type/tracker-config'],
-      ['tag', 'type/elsewhere'],
-      ['label', 'Elsewhere'],
-    ]));
-
-    const store = new ConfigStore({ trackerConfigs, fsAdapter: fs });
-    await store.init();
-
-    expect(store.config('type/elsewhere')).toBeNull();
-    expect(store.tags()).not.toContain('type/elsewhere');
-  });
-
-  it('honours a custom configPath', async () => {
-    fs._addFile('Vault/Configs/mood.md', configNote([
-      ['tags', 'type/tracker-config'],
-      ['tag', 'type/mood'],
-      ['label', 'Mood'],
-    ]));
-
-    const store = new ConfigStore({ trackerConfigs, fsAdapter: fs, configPath: 'Vault/Configs/' });
-    await store.init();
-
-    expect(store.config('type/mood')).not.toBeNull();
-  });
-
-  it('falls back to getFiles() when the config folder is not a vault folder object', async () => {
-    fs._addFile('_config/trackers/sleep.md', configNote([
-      ['tags', 'type/tracker-config'],
-      ['tag', 'type/sleep'],
-      ['label', 'Sleep'],
-    ]));
-    // Break the folder lookup so the getFiles() fallback path is exercised
-    const origGetAbstract = fs.getAbstractFileByPath.bind(fs);
-    fs.getAbstractFileByPath = (path) => (path === '_config/trackers/' ? null : origGetAbstract(path));
-
-    const store = new ConfigStore({ trackerConfigs, fsAdapter: fs });
-    await store.init();
-
-    expect(store.config('type/sleep')).not.toBeNull();
-    expect(store.config('type/sleep').label).toBe('Sleep');
-  });
-
-  it('settings win over vault config notes for conflicting fields', async () => {
-    fs._addFile('_config/trackers/caffeine.md', configNote([
-      ['tags', 'type/tracker-config'],
-      ['tag', 'type/caffeine-log'],
-      ['label', 'Vault Label'],
-      ['icon', '🫗'],
-      ['folder', 'Trackers/VaultCaffeine'],
-      ['bodySnippet', 'caffeine'],
-    ]));
-
-    const store = new ConfigStore({ trackerConfigs, fsAdapter: fs });
-    await store.init();
-
-    const cfg = store.config('type/caffeine-log');
-    // Settings values win
-    expect(cfg.label).toBe('Caffeine');
-    expect(cfg.icon).toBe('☕');
-    expect(cfg.folder).toBe('Trackers/Caffeine');
-    // Vault-only extra field still passes through
-    expect(cfg.bodySnippet).toBe('caffeine');
-  });
-
-  it('vault config notes override defaults for the same tag', async () => {
-    const defaults = {
-      'type/caffeine-log': { label: 'Default Caffeine', icon: '🥤', folder: 'Trackers/DefaultCaffeine', required: ['default_field'] },
-    };
-    fs._addFile('_config/trackers/caffeine.md', configNote([
-      ['tags', 'type/tracker-config'],
-      ['tag', 'type/caffeine-log'],
-      ['label', 'Vault Caffeine'],
-    ]));
-
-    const store = new ConfigStore({ trackerConfigs: {}, defaults, fsAdapter: fs });
-    await store.init();
-
-    const cfg = store.config('type/caffeine-log');
-    expect(cfg.label).toBe('Vault Caffeine');
-    // Non-overridden defaults still fill in
-    expect(cfg.icon).toBe('🥤');
-    expect(cfg.folder).toBe('Trackers/DefaultCaffeine');
-    expect(cfg.required).toEqual(['default_field']);
   });
 
   it('discovers tracker blocks from FileClass notes (Feed A) filling settings gaps', async () => {
@@ -518,42 +357,14 @@ describe('ConfigStore vault discovery', () => {
     expect(store.tags().length).toBe(1);
   });
 
-  it('config-note feed overrides FileClass feed within the vault layer', async () => {
-    fs._addFile('Class/Caffeine Log.md', fileClassNote([], {
-      tagNames: ['type/caffeine-log'],
-      tracker: { label: 'FileClass Label', icon: '📁' },
-    }));
-    fs._addFile('_config/trackers/caffeine.md', configNote([
-      ['tags', 'type/tracker-config'],
-      ['tag', 'type/caffeine-log'],
-      ['label', 'Config Note Label'],
-    ]));
-
-    // Anchor Feed A via defaults (settings empty) so both feeds target the same tag
-    const defaults = { 'type/caffeine-log': { label: 'Default', icon: '🥤', fileClassName: 'Caffeine Log' } };
-    const reader = new FileClassReader({ fsAdapter: fs, trackerConfigs: {} });
-    const store = new ConfigStore({ trackerConfigs: {}, defaults, fileClassReader: reader, fsAdapter: fs });
-    await store.init();
-
-    const cfg = store.config('type/caffeine-log');
-    expect(cfg.label).toBe('Config Note Label');
-    // Feed A field survives where Feed B is silent
-    expect(cfg.icon).toBe('📁');
-  });
-
   it('resolves settings > vault > defaults across one conflicting field', async () => {
     const defaults = {
       'type/sleep': { label: 'Default Sleep', icon: '😴', folder: 'Trackers/DefaultSleep', required: ['default_field'] },
     };
-    fs._addFile('_config/trackers/sleep.md', configNote([
-      ['tags', 'type/tracker-config'],
-      ['tag', 'type/sleep'],
-      ['label', 'Vault Sleep'],
-    ]));
     // Settings entry deliberately lacks icon so the defaults icon survives
     const settings = { 'type/sleep': { label: 'Settings Sleep', folder: 'Trackers/SettingsSleep' } };
 
-    const store = new ConfigStore({ trackerConfigs: settings, defaults, fsAdapter: fs });
+    const store = new ConfigStore({ trackerConfigs: settings, defaults, fileClassReader: null });
     await store.init();
 
     const cfg = store.config('type/sleep');
@@ -563,13 +374,14 @@ describe('ConfigStore vault discovery', () => {
   });
 
   it('discovered tags are refused by deleteConfig', async () => {
-    fs._addFile('_config/trackers/mood.md', configNote([
-      ['tags', 'type/tracker-config'],
-      ['tag', 'type/mood'],
-      ['label', 'Mood'],
-    ]));
+    fs._addFile('Class/Mood Log.md', fileClassNote([], {
+      tagNames: ['type/mood'],
+      tracker: { label: 'Mood', icon: '🧠' },
+    }));
 
-    const store = new ConfigStore({ trackerConfigs, fsAdapter: fs });
+    const defaults = { 'type/mood-log': { label: 'Anchor', fileClassName: 'Mood Log' } };
+    const reader = new FileClassReader({ fsAdapter: fs, trackerConfigs: {} });
+    const store = new ConfigStore({ trackerConfigs: {}, defaults, fileClassReader: reader });
     await store.init();
 
     expect(store.config('type/mood')).not.toBeNull();
@@ -578,7 +390,7 @@ describe('ConfigStore vault discovery', () => {
     expect(store.config('type/mood')).not.toBeNull();
   });
 
-  it('headless (no adapters): discovery silently skipped, behaviour unchanged', async () => {
+  it('headless (no reader): discovery silently skipped, behaviour unchanged', async () => {
     const store = new ConfigStore({ trackerConfigs, defaults: ConfigDefaults });
     await store.init();
 
@@ -589,24 +401,31 @@ describe('ConfigStore vault discovery', () => {
   });
 
   it('discovery re-runs cleanly on refresh', async () => {
-    fs._addFile('_config/trackers/mood.md', configNote([
-      ['tags', 'type/tracker-config'],
-      ['tag', 'type/mood'],
-      ['label', 'Mood'],
-    ]));
+    const defaults = {
+      'type/mood-log': { label: 'Mood Anchor', fileClassName: 'Mood Log' },
+      'type/energy-log': { label: 'Energy Anchor', fileClassName: 'Energy Log' },
+    };
+    fs._addFile('Class/Mood Log.md', fileClassNote([], {
+      tagNames: ['type/mood'],
+      tracker: { label: 'Mood', icon: '🧠' },
+    }));
 
-    const store = new ConfigStore({ trackerConfigs, fsAdapter: fs });
+    const reader = new FileClassReader({ fsAdapter: fs, trackerConfigs: {} });
+    const store = new ConfigStore({ trackerConfigs: {}, defaults, fileClassReader: reader });
     await store.init();
     expect(store.discoveredTags()).toEqual(['type/mood']);
 
-    fs._addFile('_config/trackers/energy.md', configNote([
-      ['tags', 'type/tracker-config'],
-      ['tag', 'type/energy'],
-      ['label', 'Energy'],
-    ]));
+    // Add a second FileClass note after first init. The reader caches resolved
+    // files per fileClassName (a failed lookup is cached as null), so a fresh
+    // file only becomes visible after the cache is busted.
+    fs._addFile('Class/Energy Log.md', fileClassNote([], {
+      tagNames: ['type/energy'],
+      tracker: { label: 'Energy', icon: '⚡' },
+    }));
+    reader.clear();
     await store.refresh();
 
     expect(store.discoveredTags().sort()).toEqual(['type/energy', 'type/mood']);
-    expect(store.tags().length).toBe(3);
+    expect(store.config('type/energy')).not.toBeNull();
   });
 });

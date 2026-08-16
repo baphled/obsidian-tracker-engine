@@ -1,29 +1,23 @@
 // @ts-check
 /**
  * ConfigStore — reads per-tracker UI configuration from plugin settings,
- * vault notes, and bundled defaults.
+ * FileClass notes, and bundled defaults.
  *
  * Tracker configs are stored in the plugin's settings under `trackerConfigs`
  * (an object keyed by tag). ConfigDefaults provides the fallback for unknown tags.
  *
  * Merge priority (highest to lowest):
  *   1. Plugin settings trackerConfigs (user-editable via Settings → Tracker Configs)
- *   2. Vault layer — config notes tagged `type/tracker-config` under `configPath`
- *      (Feed B), overriding `tracker:` manifest blocks from FileClass notes (Feed A)
+ *   2. Vault layer — `tracker:` manifest blocks from FileClass notes
  *   3. ConfigDefaults atom (bundled fallback for built-in trackers)
  *
- * Vault discovery (optional — skipped silently when neither `fsAdapter` nor
- * `fileClassReader` is supplied, e.g. headless tests):
- *   - Feed A: for each settings/defaults entry with a `fileClassName`, the
+ * Vault discovery (optional — skipped silently when no `fileClassReader` is
+ * supplied, e.g. headless tests):
+ *   - FileClass feed: for each settings/defaults entry with a `fileClassName`, the
  *     FileClassReader's `tracker()` manifest block is merged, keyed by
  *     `tagFor(fileClassName)` when non-null.
- *   - Feed B: `.md` notes under `configPath` (default `_config/trackers/`)
- *     whose frontmatter includes the `type/tracker-config` tag and a string
- *     `tag` field. Frontmatter fields other than `tags` pass through as config
- *     fields (including extended fields such as `timeField`, `bodySnippet`,
- *     `formDefaults`, `dashboard`, …).
  *
- * Tags discovered from either feed are treated as built-in: `deleteConfig()`
+ * Tags discovered from the feed are treated as built-in: `deleteConfig()`
  * refuses them, and `discoveredTags()` reports them.
  *
  * Unknown/extra fields on any layer are preserved; the standard fields
@@ -36,8 +30,7 @@
  *   const store = new ConfigStore({
  *     trackerConfigs: plugin.settings.trackerConfigs,
  *     defaults: ConfigDefaults,
- *     fsAdapter: app.vault,           // optional — enables Feed B
- *     fileClassReader: reader,        // optional — enables Feed A
+ *     fileClassReader: reader,        // optional — enables the FileClass feed
  *   });
  *   await store.init();
  *   const cfg = store.config("type/caffeine-log");
@@ -51,17 +44,12 @@ import { ConfigDefaults } from '../atoms/ConfigDefaults.js';
 /** Standard config fields that receive explicit normalisation. */
 const STANDARD_FIELDS = ['tag', 'label', 'icon', 'folder', 'template', 'required', 'active'];
 
-/** Frontmatter tag identifying a tracker config note. */
-const CONFIG_NOTE_TAG = 'type/tracker-config';
-
 export class ConfigStore {
   /**
    * @param {Object} opts
    * @param {Object<string, {label:string, icon:string, folder:string, required:string[], active:boolean, template:string}>} opts.trackerConfigs — tracker configs from plugin settings
    * @param {Object<string, {folder:string, label:string, icon:string, required:string[]}>} [opts.defaults] — ConfigDefaults object (defaults to imported)
-   * @param {Object} [opts.fileClassReader] — FileClassReader instance for `tracker:` manifest blocks (Feed A)
-   * @param {Object} [opts.fsAdapter] — vault-shaped adapter ({getAbstractFileByPath, getFiles, getFileCache}) for config notes (Feed B)
-   * @param {string} [opts.configPath] — vault folder holding config notes (default `_config/trackers/`)
+   * @param {Object} [opts.fileClassReader] — FileClassReader instance for `tracker:` manifest blocks (FileClass notes)
    */
   constructor(opts) {
     opts = opts || {};
@@ -72,12 +60,8 @@ export class ConfigStore {
     // Track which tags were in the initial settings to prevent their deletion
     this._builtinTags = new Set(Object.keys(this._settingsConfigs));
 
-    /** @type {Object|null} — FileClassReader for Feed A discovery */
+    /** @type {Object|null} — FileClassReader for FileClass discovery */
     this._fileClassReader = opts.fileClassReader || null;
-    /** @type {Object|null} — vault-shaped adapter for Feed B discovery */
-    this._fsAdapter = opts.fsAdapter || null;
-    /** @type {string} */
-    this._configPath = opts.configPath || '_config/trackers/';
 
     /** @type {Set<string>} — tags introduced by vault discovery (subset of _builtinTags) */
     this._discoveredTags = new Set();
@@ -131,7 +115,7 @@ export class ConfigStore {
    * Standard fields are normalised; extra fields pass through with the same precedence.
    * @param {string} tag
    * @param {Object} [defaults] — ConfigDefaults entry
-   * @param {Object} [vault] — vault-discovered config (Feed B over Feed A)
+   * @param {Object} [vault] — vault-discovered config (FileClass notes)
    * @param {Object} [settingsCfg] — plugin settings entry (highest priority)
    * @returns {Object}
    * @private
@@ -169,10 +153,8 @@ export class ConfigStore {
   }
 
   /**
-   * Discover vault-layer configs. Feed A reads `tracker:` manifest blocks via
-   * the FileClassReader; Feed B reads `type/tracker-config` notes under
-   * `configPath`. Feed B overrides Feed A per tag. Returns {} when no
-   * adapters were supplied (headless).
+   * Discover vault-layer configs. The FileClass feed reads `tracker:` manifest blocks via
+   * the FileClassReader. Returns {} when no adapter was supplied (headless).
    * @returns {Object<string, Object>} — tag → raw vault config
    * @private
    */
@@ -195,16 +177,6 @@ export class ConfigStore {
       }
     }
 
-    if (this._fsAdapter) {
-      try {
-        for (const cfg of this._configNoteConfigs()) {
-          vaultLayer[cfg.tag] = { ...vaultLayer[cfg.tag], ...cfg };
-        }
-      } catch (e) {
-        console.warn('[ConfigStore] config-note discovery failed:', e);
-      }
-    }
-
     for (const tag of Object.keys(vaultLayer)) {
       if (this._settingsConfigs[tag] || this._defaults[tag]) continue;
       this._discoveredTags.add(tag);
@@ -213,49 +185,6 @@ export class ConfigStore {
       this._builtinTags.add(tag);
     }
     return vaultLayer;
-  }
-
-  /**
-   * Enumerate tracker config notes under `configPath` (Feed B).
-   * A note qualifies when its frontmatter tags include `type/tracker-config`
-   * (string or array form) and it declares a non-empty string `tag`.
-   * @returns {Array<Object>} — config objects keyed by their `tag` field
-   * @private
-   */
-  _configNoteConfigs() {
-    const files = this._configNoteFiles();
-    const configs = [];
-    for (const file of files) {
-      const cache = this._fsAdapter.getFileCache(file);
-      const fm = cache && cache.frontmatter;
-      if (!fm) continue;
-
-      const tags = Array.isArray(fm.tags) ? fm.tags : (typeof fm.tags === 'string' ? [fm.tags] : []);
-      if (!tags.includes(CONFIG_NOTE_TAG)) continue;
-      if (typeof fm.tag !== 'string' || !fm.tag) continue;
-
-      const cfg = { ...fm };
-      delete cfg.tags;
-      configs.push(cfg);
-    }
-    return configs;
-  }
-
-  /**
-   * List `.md` files under the config path — the vault folder's children when
-   * resolvable, else all files filtered by path prefix.
-   * @returns {Array<Object>}
-   * @private
-   */
-  _configNoteFiles() {
-    const folder = this._fsAdapter.getAbstractFileByPath(this._configPath);
-    if (folder && Array.isArray(folder.children)) {
-      return folder.children.filter((f) => f && typeof f.path === 'string' && f.path.endsWith('.md'));
-    }
-    const all = this._fsAdapter.getFiles() || [];
-    return all.filter((f) => f && typeof f.path === 'string'
-      && f.path.startsWith(this._configPath)
-      && f.path.endsWith('.md'));
   }
 
   // ─── Public API ──────────────────────────────────────────────────────────

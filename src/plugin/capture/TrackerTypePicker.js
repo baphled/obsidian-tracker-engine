@@ -12,6 +12,7 @@
  */
 
 import { ConfigDefaults } from '../../atoms/ConfigDefaults.js';
+import { ALL_TRACKER_CONFIGS } from '../settings.js';
 
 /**
  * Casing overrides for segments that are acronyms or have irregular casing.
@@ -113,7 +114,8 @@ function fileClassNameFromConfigs(tag, trackerConfigs) {
  */
 export function fileClassNameForTag(tag, trackerConfigs) {
   const cleanTag = tag.startsWith('#') ? tag.slice(1) : tag;
-  const fromConfig = fileClassNameFromConfigs(cleanTag, trackerConfigs);
+  const fromConfig = fileClassNameFromConfigs(cleanTag, trackerConfigs)
+    || fileClassNameFromConfigs(cleanTag, ALL_TRACKER_CONFIGS);
   if (fromConfig) return fromConfig;
   const withoutPrefix = cleanTag.startsWith('type/') ? cleanTag.slice(5) : cleanTag;
   return withoutPrefix
@@ -147,8 +149,8 @@ export function tagForFileClassName(fileClassName, trackerConfigs) {
   const normalised = normaliseFileClassName(fileClassName);
   const configs = trackerConfigs || ConfigDefaults;
   for (const tag of Object.keys(configs)) {
-    if (fileClassNameForTag(tag, trackerConfigs) === fileClassName) return tag;
-    if (fileClassNameForTag(tag, trackerConfigs) === normalised) return tag;
+    if (fileClassNameForTag(tag) === fileClassName) return tag;
+    if (fileClassNameForTag(tag) === normalised) return tag;
   }
   return null;
 }
@@ -172,7 +174,7 @@ export function buildTrackerTypeList(trackerConfigs) {
     label: config.label,
     icon: config.icon,
     folder: config.folder,
-    fileClassName: fileClassNameForTag(tag, trackerConfigs),
+    fileClassName: fileClassNameForTag(tag),
     category: tagToCategory[tag] || 'other',
   }));
 

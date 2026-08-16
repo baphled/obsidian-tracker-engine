@@ -3,10 +3,10 @@
  * TrackerDefinitions — compatibility-layer helpers for legacy callers that
  * identify Cannabis dose-log entries by FileClass name or tag.
  *
- * The Cannabis tracker definition is user configuration held in the plugin's
- * persisted settings (trackerConfigs in data.json). Only the narrow identity
- * helpers remain here because they are still imported by CannabisCaptureAdapter
- * and TrackerCaptureAdapters.
+ * The full Cannabis tracker definition now lives in trackerConfigs
+ * (personal-tracker-definitions.js). Only the narrow identity helpers remain
+ * here because they are still imported by CannabisCaptureAdapter and
+ * TrackerCaptureAdapters.
  *
  * British English throughout.
  *

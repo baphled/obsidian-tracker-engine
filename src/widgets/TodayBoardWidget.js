@@ -15,7 +15,6 @@
 import { TAGS } from "../constants/tags.js";
 import { PARAMS } from "../constants/params.js";
 import { PhaseChecklistWidget } from "./PhaseChecklistWidget.js";
-import { ALL_TRACKER_CONFIGS } from "../plugin/settings.js";
 import { fileClassNameForTag } from "../plugin/capture/TrackerTypePicker.js";
 
 export class TodayBoardWidget {
@@ -112,19 +111,20 @@ export class TodayBoardWidget {
       return span;
     };
 
+    const cfg = this._settings && this._settings.trackerConfigs ? this._settings.trackerConfigs : {};
+    // Dashboard links resolve from trackerConfigs (plugin settings) — the repo
+    // ships no personal vault paths. Missing config ⇒ link simply omitted.
+    const dashFor = (tag, field = "dashboard") => (cfg[tag] && cfg[tag][field]) || "";
     const DASH = {
-      sleep:    "3. Resources/Health/Sleep/💤 Sleep Dashboard",
-      cannabis: "3. Resources/Health/Medical Cannabis/Dose Log Dashboard",
-      energy:   "3. Resources/Health/Stack Tracking/📊 State Check Dashboard",
-      selfcare: (this._settings && this._settings.trackerConfigs && this._settings.trackerConfigs["type/self-care"] && this._settings.trackerConfigs["type/self-care"].dashboard)
-        || (ALL_TRACKER_CONFIGS["type/self-care"] && ALL_TRACKER_CONFIGS["type/self-care"].dashboard)
-        || "3. Resources/Personal Development/🌱 Self-Care Dashboard",
-      burn:     "3. Resources/Health/Calories/🔥 Daily Burn Dashboard",
-      regulation: "3. Resources/Health/Mental Health Modalities/Quick Regulation Dashboard",
-      panic:    "3. Resources/Health/Mental Health Modalities/Panic Debrief Dashboard",
-      supplement: (this._settings && this._settings.trackerConfigs && this._settings.trackerConfigs["type/supplement-log"] && this._settings.trackerConfigs["type/supplement-log"].folder)
-        || (ALL_TRACKER_CONFIGS["type/supplement-log"] && ALL_TRACKER_CONFIGS["type/supplement-log"].folder),
-      checkin:  "🧭 Check-in Dashboard",
+      sleep:      dashFor("type/sleep"),
+      cannabis:   dashFor("type/cannabis-log"),
+      energy:     dashFor("type/state-check"),
+      selfcare:   dashFor("type/self-care"),
+      burn:       dashFor("type/daily-burn"),
+      regulation: dashFor("type/quick-regulation"),
+      panic:      dashFor("type/panic-debrief"),
+      supplement: dashFor("type/supplement-log", "folder"),
+      checkin:    dashFor("type/check-in"),
     };
 
     const TONES = {
@@ -433,7 +433,7 @@ export class TodayBoardWidget {
             circle.addEventListener("click", async (e) => {
               e.stopPropagation();
               try {
-                const fileClassName = fileClassNameForTag(t.tag);
+                const fileClassName = fileClassNameForTag(t.tag, this._settings?.trackerConfigs);
                 const plugin = typeof window !== "undefined"
                   ? /** @type {any} */ (window).TrackerEngine?.plugin
                   : null;
@@ -466,7 +466,7 @@ export class TodayBoardWidget {
           });
           linkCell.appendChild(hideBtn);
         }
-        linkCell.appendChild(dashLink(t.dashLabel || "dashboard", t.dash, { title: `Open ${t.label} detail`, muted: true }));
+        if (t.dash) linkCell.appendChild(dashLink(t.dashLabel || "dashboard", t.dash, { title: `Open ${t.label} detail`, muted: true }));
         row.appendChild(linkCell);
 
         grid.appendChild(row);
@@ -517,7 +517,7 @@ export class TodayBoardWidget {
         metric.appendChild(rowCell(`today: ${isToday ? "✅" : "⚠️"}`, { muted: true }));
         grid.appendChild(metric);
         const linkCell = document.createElement("div");
-        linkCell.appendChild(dashLink("dashboard", DASH.selfcare, { title: "Open Self-Care detail", muted: true }));
+        if (DASH.selfcare) linkCell.appendChild(dashLink("dashboard", DASH.selfcare, { title: "Open Self-Care detail", muted: true }));
         grid.appendChild(linkCell);
       }
 
@@ -583,7 +583,7 @@ export class TodayBoardWidget {
         metric.appendChild(rowCell(`last: ${lastLabel(t.pages)}`, { muted: true }));
         grid.appendChild(metric);
         const linkCell = document.createElement("div");
-        linkCell.appendChild(dashLink("dashboard", t.dash, { title: `Open ${t.label} detail`, muted: true }));
+        if (t.dash) linkCell.appendChild(dashLink("dashboard", t.dash, { title: `Open ${t.label} detail`, muted: true }));
         grid.appendChild(linkCell);
       }
       card.appendChild(grid);

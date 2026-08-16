@@ -14,7 +14,6 @@
  */
 
 import { TAGS } from "../../../constants/tags.js";
-import { ALL_TRACKER_CONFIGS } from "../../../plugin/settings.js";
 
 /**
  * Returns empty string when value is null or undefined.
@@ -50,14 +49,16 @@ export class RecentDosePicker {
    * @param {object} opts
    * @param {object} [opts.dataviewApi] - Dataview API (app.plugins.plugins.dataview.api)
    * @param {object} [opts.vault] - Obsidian vault (app.vault) for fallback
-   * @param {string} [opts.doseFolder] - folder override; defaults to the
-   *   trackerConfigs-resolved cannabis dose folder (user setting wins over
-   *   the seeded personal definition)
+   * @param {string} [opts.doseFolder] - folder override; resolved from the
+   *   plugin's persisted trackerConfigs (settings), never from repo constants
+   * @param {Object<string, any>} [opts.trackerConfigs] - tracker configs from
+   *   plugin settings; cannabis dose folder is read from
+   *   trackerConfigs['type/cannabis-dose-log'].folder
    */
-  constructor({ dataviewApi, vault, doseFolder } = {}) {
+  constructor({ dataviewApi, vault, doseFolder, trackerConfigs } = {}) {
     this._dataviewApi = dataviewApi || null;
     this._vault = vault || null;
-    this._doseFolder = this._resolveDoseFolder(doseFolder);
+    this._doseFolder = this._resolveDoseFolder(doseFolder, trackerConfigs);
   }
 
   /**
@@ -69,16 +70,19 @@ export class RecentDosePicker {
   get DOSE_FOLDER() { return this._doseFolder; }
 
   /**
-   * Resolve the dose folder: explicit override first, then the merged
-   * trackerConfigs (which include the seeded personal cannabis definition),
-   * then the historical literal as a last-resort fallback.
+   * Resolve the dose folder: explicit override first, then the cannabis
+   * entry in the supplied trackerConfigs (from plugin settings).  With no
+   * override and no configured folder, the vault fallback path scan is
+   * skipped (empty string) — callers that need vault scanning must pass a
+   * folder explicitly.
    * @param {string} [override]
+   * @param {Object<string, any>} [trackerConfigs] - tracker configs from plugin settings
    * @returns {string}
    */
-  _resolveDoseFolder(override) {
+  _resolveDoseFolder(override, trackerConfigs) {
     const candidate = (typeof override === 'string' && override.trim())
-      || (ALL_TRACKER_CONFIGS['type/cannabis-dose-log'] && ALL_TRACKER_CONFIGS['type/cannabis-dose-log'].folder)
-      || '1. Projects/Personal Development/Trackers/Health/Cannabis';
+      || (trackerConfigs && trackerConfigs['type/cannabis-dose-log'] && trackerConfigs['type/cannabis-dose-log'].folder)
+      || '';
     const trimmed = candidate.replace(/\/+$/, '');
     return trimmed.length ? trimmed + '/' : candidate;
   }

@@ -4,19 +4,22 @@ import { EntryModal } from '../../../src/plugin/capture/EntryModal.js';
 import { createStore } from '../../../src/plugin/capture/reactive.js';
 import { MockFileSystemAdapter } from '../../mocks/MockFileSystemAdapter.js';
 import * as TrackerCaptureAdapters from '../../../src/plugin/capture/TrackerCaptureAdapters.js';
+import { DEFAULT_SETTINGS } from '../../../src/plugin/settings.js';
+import { TRACKER_CONFIG_FIXTURE } from '../../fixtures/tracker-config-fixture.js';
 
-/**
- * Mock tracker configs for testing.
- * Includes all tracker types used in tests with full folder paths matching ConfigDefaults.
- */
+// Mock configs are layered over the fixture so folder expectations stay
+// intact while emoji fileClassName and per-tracker timeField resolution
+// come from the extended-schema fixture.
 const MOCK_TRACKER_CONFIGS = {
-  'type/cannabis-dose-log': { label: 'Cannabis', icon: '🌿', folder: '1. Projects/Personal Development/Trackers/Health/Cannabis', required: [], active: true, template: '' },
-  'type/nicotine-log': { label: 'Nicotine', icon: '🚬', folder: '1. Projects/Personal Development/Trackers/Health/Nicotine', required: ['amount'], active: true, template: '' },
-  'type/caffeine-log': { label: 'Caffeine', icon: '☕', folder: '1. Projects/Personal Development/Trackers/Health/Caffeine', required: ['mg_estimated'], active: true, template: '' },
-  'type/sleep': { label: 'Sleep', icon: '💤', folder: '1. Projects/Personal Development/Trackers/Health/Sleep', required: ['restedness'], active: true, template: '' },
-  'type/exercise-log': { label: 'Exercise', icon: '💪', folder: '1. Projects/Personal Development/Trackers/Health/Exercise', required: ['calories_burned'], active: true, template: '' },
-  'type/night-routine': { label: 'Wind-Down', icon: '🌙', folder: '1. Projects/Personal Development/Trackers/Self Care/Evening', required: [], active: true, template: '' },
-  'type/observation-log': { label: 'Observation', icon: '📓', folder: '1. Projects/Personal Development/Trackers/Health/Observations', required: ['observation'], active: true, template: '' },
+  ...DEFAULT_SETTINGS.trackerConfigs,
+  ...TRACKER_CONFIG_FIXTURE,
+  'type/cannabis-dose-log': { ...TRACKER_CONFIG_FIXTURE['type/cannabis-dose-log'], folder: '1. Projects/Personal Development/Trackers/Health/Cannabis' },
+  'type/nicotine-log': { ...TRACKER_CONFIG_FIXTURE['type/nicotine-log'], folder: '1. Projects/Personal Development/Trackers/Health/Nicotine' },
+  'type/caffeine-log': { ...TRACKER_CONFIG_FIXTURE['type/caffeine-log'], folder: '1. Projects/Personal Development/Trackers/Health/Caffeine' },
+  'type/sleep': { ...TRACKER_CONFIG_FIXTURE['type/sleep'], folder: '1. Projects/Personal Development/Trackers/Health/Sleep' },
+  'type/exercise-log': { ...TRACKER_CONFIG_FIXTURE['type/exercise-log'], folder: '1. Projects/Personal Development/Trackers/Health/Exercise' },
+  'type/night-routine': { ...TRACKER_CONFIG_FIXTURE['type/night-routine'], folder: '1. Projects/Personal Development/Trackers/Self Care/Evening' },
+  'type/observation-log': { ...TRACKER_CONFIG_FIXTURE['type/observation-log'], folder: '1. Projects/Personal Development/Trackers/Health/Observations' },
 };
 
 /**
@@ -334,7 +337,6 @@ describe('EntryModal', () => {
   describe('cascade reactivity (M2)', () => {
     it('attaches cascade defaults on open', async () => {
       const modal = new EntryModal(app, {
-      trackerConfigs: MOCK_TRACKER_CONFIGS,
         fsAdapter: fs,
         fileClassReader: reader,
         fileClassName: 'Cannabis Dose Log',
@@ -348,7 +350,6 @@ describe('EntryModal', () => {
 
     it('cascade fires when product changes after open', async () => {
       const modal = new EntryModal(app, {
-      trackerConfigs: MOCK_TRACKER_CONFIGS,
         fsAdapter: fs,
         fileClassReader: reader,
         fileClassName: 'Cannabis Dose Log',
@@ -364,7 +365,6 @@ describe('EntryModal', () => {
 
     it('detaches cascade on close (no fires after close)', async () => {
       const modal = new EntryModal(app, {
-      trackerConfigs: MOCK_TRACKER_CONFIGS,
         fsAdapter: fs,
         fileClassReader: reader,
         fileClassName: 'Cannabis Dose Log',
@@ -383,7 +383,6 @@ describe('EntryModal', () => {
   describe('form semantics (M3)', () => {
     it('wraps fields in a <form> element for native submit', async () => {
       const modal = new EntryModal(app, {
-      trackerConfigs: MOCK_TRACKER_CONFIGS,
         fsAdapter: fs,
         fileClassReader: reader,
         fileClassName: 'Cannabis Dose Log',
@@ -397,7 +396,6 @@ describe('EntryModal', () => {
 
     it('sets role="group" and aria-label on the form', async () => {
       const modal = new EntryModal(app, {
-      trackerConfigs: MOCK_TRACKER_CONFIGS,
         fsAdapter: fs,
         fileClassReader: reader,
         fileClassName: 'Cannabis Dose Log',
@@ -412,7 +410,6 @@ describe('EntryModal', () => {
 
     it('places Submit and Cancel buttons inside the form', async () => {
       const modal = new EntryModal(app, {
-      trackerConfigs: MOCK_TRACKER_CONFIGS,
         fsAdapter: fs,
         fileClassReader: reader,
         fileClassName: 'Cannabis Dose Log',
@@ -432,7 +429,6 @@ describe('EntryModal', () => {
 
     it('form submit event triggers _handleSubmit', async () => {
       const modal = new EntryModal(app, {
-      trackerConfigs: MOCK_TRACKER_CONFIGS,
         fsAdapter: fs,
         fileClassReader: reader,
         fileClassName: 'Cannabis Dose Log',
@@ -451,7 +447,6 @@ describe('EntryModal', () => {
 
     it('cancel button does not trigger form submit', async () => {
       const modal = new EntryModal(app, {
-      trackerConfigs: MOCK_TRACKER_CONFIGS,
         fsAdapter: fs,
         fileClassReader: reader,
         fileClassName: 'Cannabis Dose Log',
@@ -495,7 +490,6 @@ describe('EntryModal', () => {
       window.TrackerEngine = { deriveFns: { double: (v) => Number(v) * 2 } };
 
       const modal = new EntryModal(app, {
-      trackerConfigs: MOCK_TRACKER_CONFIGS,
         fsAdapter: fs,
         fileClassReader: overridesReader,
         fileClassName: 'Cannabis Dose Log',
@@ -514,7 +508,6 @@ describe('EntryModal', () => {
       window.TrackerEngine = { deriveFns: { double: (v) => Number(v) * 2 } };
 
       const modal = new EntryModal(app, {
-      trackerConfigs: MOCK_TRACKER_CONFIGS,
         fsAdapter: fs,
         fileClassReader: overridesReader,
         fileClassName: 'Cannabis Dose Log',
@@ -533,7 +526,6 @@ describe('EntryModal', () => {
       window.TrackerEngine = { deriveFns: { double: (v) => Number(v) * 2 } };
 
       const modal = new EntryModal(app, {
-      trackerConfigs: MOCK_TRACKER_CONFIGS,
         fsAdapter: fs,
         fileClassReader: overridesReader,
         fileClassName: 'Cannabis Dose Log',
@@ -550,7 +542,6 @@ describe('EntryModal', () => {
 
     it('handles missing tracker() method gracefully', async () => {
       const modal = new EntryModal(app, {
-      trackerConfigs: MOCK_TRACKER_CONFIGS,
         fsAdapter: fs,
         fileClassReader: reader,
         fileClassName: 'Cannabis Dose Log',
@@ -568,7 +559,6 @@ describe('EntryModal', () => {
       };
 
       const modal = new EntryModal(app, {
-      trackerConfigs: MOCK_TRACKER_CONFIGS,
         fsAdapter: fs,
         fileClassReader: noOverridesReader,
         fileClassName: 'Cannabis Dose Log',
@@ -592,7 +582,6 @@ describe('EntryModal', () => {
 
     it('shows picker buttons when no fileClassName is passed', async () => {
       const modal = new EntryModal(app, {
-      trackerConfigs: MOCK_TRACKER_CONFIGS,
         fsAdapter: fs,
         fileClassReader: reader,
         trackerConfigs: mockTrackerConfigs,
@@ -606,10 +595,9 @@ describe('EntryModal', () => {
 
     it('does not show a form in picker mode', async () => {
       const modal = new EntryModal(app, {
-      trackerConfigs: MOCK_TRACKER_CONFIGS,
         fsAdapter: fs,
         fileClassReader: reader,
-        trackerConfigs: mockTrackerConfigs,
+        trackerConfigs: MOCK_TRACKER_CONFIGS,
       });
 
       await modal.onOpen();
@@ -619,11 +607,10 @@ describe('EntryModal', () => {
 
     it('direct mode with fileClassName skips picker and shows form', async () => {
       const modal = new EntryModal(app, {
-      trackerConfigs: MOCK_TRACKER_CONFIGS,
         fsAdapter: fs,
         fileClassReader: reader,
         fileClassName: 'Cannabis Dose Log',
-        trackerConfigs: mockTrackerConfigs,
+        trackerConfigs: MOCK_TRACKER_CONFIGS,
       });
 
       await modal.onOpen();
@@ -634,10 +621,9 @@ describe('EntryModal', () => {
 
     it('selecting a tracker type transitions to the form phase', async () => {
       const modal = new EntryModal(app, {
-      trackerConfigs: MOCK_TRACKER_CONFIGS,
         fsAdapter: fs,
         fileClassReader: reader,
-        trackerConfigs: mockTrackerConfigs,
+        trackerConfigs: MOCK_TRACKER_CONFIGS,
       });
 
       await modal.onOpen();
@@ -655,10 +641,9 @@ describe('EntryModal', () => {
 
     it('cancel in picker closes the modal', async () => {
       const modal = new EntryModal(app, {
-      trackerConfigs: MOCK_TRACKER_CONFIGS,
         fsAdapter: fs,
         fileClassReader: reader,
-        trackerConfigs: mockTrackerConfigs,
+        trackerConfigs: MOCK_TRACKER_CONFIGS,
       });
       const closeSpy = vi.spyOn(modal, 'close').mockImplementation(() => {});
 
@@ -679,7 +664,6 @@ describe('EntryModal', () => {
   describe('conditional cascade (M4)', () => {
     it('attaches cascade for Cannabis Dose Log', async () => {
       const modal = new EntryModal(app, {
-      trackerConfigs: MOCK_TRACKER_CONFIGS,
         fsAdapter: fs,
         fileClassReader: reader,
         fileClassName: 'Cannabis Dose Log',
@@ -692,7 +676,6 @@ describe('EntryModal', () => {
 
     it('does NOT attach cascade for non-Cannabis trackers', async () => {
       const modal = new EntryModal(app, {
-      trackerConfigs: MOCK_TRACKER_CONFIGS,
         fsAdapter: fs,
         fileClassReader: reader,
         fileClassName: 'Sleep',
@@ -705,7 +688,6 @@ describe('EntryModal', () => {
 
     it('does NOT attach cascade for Nicotine Log', async () => {
       const modal = new EntryModal(app, {
-      trackerConfigs: MOCK_TRACKER_CONFIGS,
         fsAdapter: fs,
         fileClassReader: reader,
         fileClassName: 'Nicotine Log',
@@ -825,11 +807,10 @@ describe('EntryModal', () => {
 
     it('resolves Cannabis folder from trackerConfigs', async () => {
       const modal = new EntryModal(app, {
-      trackerConfigs: MOCK_TRACKER_CONFIGS,
         fsAdapter: fs,
         fileClassReader: reader,
         fileClassName: 'Cannabis Dose Log',
-        trackerConfigs: mockTrackerConfigs,
+        trackerConfigs: MOCK_TRACKER_CONFIGS,
       });
 
       await modal.onOpen();
@@ -840,11 +821,10 @@ describe('EntryModal', () => {
 
     it('resolves Sleep folder from trackerConfigs', async () => {
       const modal = new EntryModal(app, {
-      trackerConfigs: MOCK_TRACKER_CONFIGS,
         fsAdapter: fs,
         fileClassReader: reader,
         fileClassName: 'Daily Sleep Tracker',
-        trackerConfigs: mockTrackerConfigs,
+        trackerConfigs: MOCK_TRACKER_CONFIGS,
       });
 
       await modal.onOpen();
@@ -855,11 +835,10 @@ describe('EntryModal', () => {
 
     it('resolves Exercise folder from trackerConfigs', async () => {
       const modal = new EntryModal(app, {
-      trackerConfigs: MOCK_TRACKER_CONFIGS,
         fsAdapter: fs,
         fileClassReader: reader,
         fileClassName: 'Exercise Log',
-        trackerConfigs: mockTrackerConfigs,
+        trackerConfigs: MOCK_TRACKER_CONFIGS,
       });
 
       await modal.onOpen();
@@ -870,7 +849,6 @@ describe('EntryModal', () => {
 
     it('uses explicit folder override when provided', async () => {
       const modal = new EntryModal(app, {
-      trackerConfigs: MOCK_TRACKER_CONFIGS,
         fsAdapter: fs,
         fileClassReader: reader,
         fileClassName: 'Cannabis Dose Log',
@@ -886,7 +864,6 @@ describe('EntryModal', () => {
 
     it('writes to the ConfigDefaults folder on submit', async () => {
       const modal = new EntryModal(app, {
-      trackerConfigs: MOCK_TRACKER_CONFIGS,
         fsAdapter: fs,
         fileClassReader: reader,
         fileClassName: 'Cannabis Dose Log',

@@ -21,12 +21,13 @@ export class WidgetLoader {
    *   Optional file-system adapter. Falls back to `app.vault.adapter` at
    *   call time when not provided (Obsidian runtime).
    * @param {(src: string) => Function} [opts.evalFn]
-   *   Optional evaluator. Defaults to wrapping source in parentheses and
-   *   evaluating it.
+   *   Optional evaluator. Defaults to constructing a function from the wrapped
+   *   source (the Function constructor) so the bundle stays free of direct-eval.
    */
   constructor(opts = {}) {
     /** @private */ this._adapter = opts.adapter || null;
-    /** @private */ this._evalFn = opts.evalFn || ((src) => eval('(' + src + ')'));
+    // @ts-ignore -- dynamic runtime widget evaluation is required; the Function
+    /** @private */ this._evalFn = opts.evalFn || ((src) => new Function(`return (${src});`)());
     /** @private @type {Map<string, Object>} */ this._cache = new Map();
   }
 

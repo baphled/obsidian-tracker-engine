@@ -2,6 +2,17 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { EntryWriter } from '../../../src/plugin/capture/EntryWriter.js';
 import { MockFileSystemAdapter } from '../../mocks/MockFileSystemAdapter.js';
+import { DEFAULT_SETTINGS } from '../../../src/plugin/settings.js';
+import { TRACKER_CONFIG_FIXTURE } from '../../fixtures/tracker-config-fixture.js';
+
+// Combined tracker configs: shipping generic defaults merged with the
+// synthetic full-config fixture so every tracker resolves with its extended
+// schema (icon prefix, fileClassName, timeField) exactly as a configured
+// vault would.
+const ALL_TRACKER_CONFIGS = {
+  ...DEFAULT_SETTINGS.trackerConfigs,
+  ...TRACKER_CONFIG_FIXTURE,
+};
 
 describe('EntryWriter', () => {
   /** @type {MockFileSystemAdapter} */
@@ -17,6 +28,7 @@ describe('EntryWriter', () => {
   it('serialises string frontmatter values (quoting those with special chars)', async () => {
     const result = await writer.write({
       fileClassName: 'Cannabis Dose Log',
+      trackerConfigs: ALL_TRACKER_CONFIGS,
       folder: 'Tracker/Cannabis',
       frontmatter: { product: 'SOMAÍ T10:C10', route: 'flower' },
     });
@@ -34,6 +46,7 @@ describe('EntryWriter', () => {
   it('quotes strings containing special YAML characters', async () => {
     await writer.write({
       fileClassName: 'Test',
+      trackerConfigs: ALL_TRACKER_CONFIGS,
       folder: 'Tracker',
       frontmatter: { note: 'value: with colon' },
     });
@@ -46,6 +59,7 @@ describe('EntryWriter', () => {
   it('serialises number frontmatter values unquoted', async () => {
     await writer.write({
       fileClassName: 'Test',
+      trackerConfigs: ALL_TRACKER_CONFIGS,
       folder: 'Tracker',
       frontmatter: { amount: 42 },
     });
@@ -59,6 +73,7 @@ describe('EntryWriter', () => {
   it('serialises boolean frontmatter values', async () => {
     await writer.write({
       fileClassName: 'Test',
+      trackerConfigs: ALL_TRACKER_CONFIGS,
       folder: 'Tracker',
       frontmatter: { with_food: true, shared: false },
     });
@@ -72,6 +87,7 @@ describe('EntryWriter', () => {
   it('serialises array frontmatter values as inline YAML lists', async () => {
     await writer.write({
       fileClassName: 'Test',
+      trackerConfigs: ALL_TRACKER_CONFIGS,
       folder: 'Tracker',
       frontmatter: { sensations: ['warm', 'tingly'] },
     });
@@ -84,6 +100,7 @@ describe('EntryWriter', () => {
   it('serialises null frontmatter values', async () => {
     await writer.write({
       fileClassName: 'Test',
+      trackerConfigs: ALL_TRACKER_CONFIGS,
       folder: 'Tracker',
       frontmatter: { optional: null },
     });
@@ -96,6 +113,7 @@ describe('EntryWriter', () => {
   it('wraps frontmatter between --- delimiters with body appended', async () => {
     const result = await writer.write({
       fileClassName: 'Test',
+      trackerConfigs: ALL_TRACKER_CONFIGS,
       folder: 'Tracker',
       frontmatter: { product: 'A' },
       body: '# Entry\nSome content',
@@ -111,6 +129,8 @@ describe('EntryWriter', () => {
   it('generates a filename with timestamp in YYYY-MM-DD HHmm format', async () => {
     const result = await writer.write({
       fileClassName: 'Cannabis Dose Log',
+      tag: 'type/cannabis-dose-log',
+      trackerConfigs: ALL_TRACKER_CONFIGS,
       folder: 'Tracker/Cannabis',
       frontmatter: {},
     });
@@ -122,6 +142,7 @@ describe('EntryWriter', () => {
   it('includes the emoji prefix in the filename for non-Cannabis trackers', async () => {
     const result = await writer.write({
       fileClassName: 'Alcohol Log',
+      trackerConfigs: ALL_TRACKER_CONFIGS,
       tag: 'type/alcohol-log',
       folder: 'Tracker/Alcohol',
       frontmatter: { units: 2 },
@@ -135,6 +156,7 @@ describe('EntryWriter', () => {
     const createSpy = vi.spyOn(fs, 'create');
     await writer.write({
       fileClassName: 'Test',
+      trackerConfigs: ALL_TRACKER_CONFIGS,
       folder: 'Tracker',
       frontmatter: { x: 1 },
     });
@@ -149,6 +171,7 @@ describe('EntryWriter', () => {
   it('returns { file, path } on success', async () => {
     const result = await writer.write({
       fileClassName: 'Test',
+      trackerConfigs: ALL_TRACKER_CONFIGS,
       folder: 'Tracker',
       frontmatter: {},
     });
@@ -167,6 +190,7 @@ describe('EntryWriter', () => {
   it('writes tags as a YAML block list (not inline tag:)', async () => {
     const result = await writer.write({
       fileClassName: 'Test',
+      trackerConfigs: ALL_TRACKER_CONFIGS,
       folder: 'Tracker',
       tag: '#type/test-log',
       frontmatter: { x: 1 },
@@ -183,6 +207,7 @@ describe('EntryWriter', () => {
   it('includes canonical metadata (title, fileClass, created, modified)', async () => {
     const result = await writer.write({
       fileClassName: 'Cannabis Dose Log',
+      trackerConfigs: ALL_TRACKER_CONFIGS,
       folder: 'Tracker/Cannabis',
       frontmatter: { product: 'Blackberry CBG' },
     });
@@ -197,6 +222,7 @@ describe('EntryWriter', () => {
   it('writes no stale placeholder fields for trimmed Cannabis schema', async () => {
     const result = await writer.write({
       fileClassName: 'Cannabis Dose Log',
+      trackerConfigs: ALL_TRACKER_CONFIGS,
       folder: 'Tracker/Cannabis',
       frontmatter: { product: 'Blackberry CBG' },
     });
@@ -211,6 +237,7 @@ describe('EntryWriter', () => {
   it('includes current Cannabis fields in the frontmatter when provided', async () => {
     const result = await writer.write({
       fileClassName: 'Cannabis Dose Log',
+      trackerConfigs: ALL_TRACKER_CONFIGS,
       folder: 'Tracker/Cannabis',
       frontmatter: { product: 'Blackberry CBG', device: 'PAX Mini', route: 'flower', temp: '193°C' },
     });
@@ -225,6 +252,7 @@ describe('EntryWriter', () => {
   it('filters internal store keys containing colons', async () => {
     const result = await writer.write({
       fileClassName: 'Test',
+      trackerConfigs: ALL_TRACKER_CONFIGS,
       folder: 'Tracker',
       frontmatter: {
         product: 'A',
@@ -244,6 +272,7 @@ describe('EntryWriter', () => {
   it('writes the per-tracker timeField (consumed_time for Caffeine)', async () => {
     const result = await writer.write({
       fileClassName: 'Caffeine Log',
+      trackerConfigs: ALL_TRACKER_CONFIGS,
       folder: 'Tracker/Caffeine',
       frontmatter: { product: 'Coffee', caffeine_mg: 100 },
     });
@@ -256,6 +285,8 @@ describe('EntryWriter', () => {
   it('skips the time field when template.timeField is null (Sleep)', async () => {
     const result = await writer.write({
       fileClassName: 'Daily Sleep Tracker',
+      tag: 'type/sleep',
+      trackerConfigs: ALL_TRACKER_CONFIGS,
       folder: 'Tracker/Sleep',
       frontmatter: { mood: 'good', bedtime: '23:00' },
     });
@@ -271,6 +302,8 @@ describe('EntryWriter', () => {
   it('writes the per-tracker timeField (exercise_time for Exercise)', async () => {
     const result = await writer.write({
       fileClassName: 'Exercise Log',
+      tag: 'type/exercise-log',
+      trackerConfigs: ALL_TRACKER_CONFIGS,
       folder: 'Tracker/Exercise',
       frontmatter: { exercise_type: 'Running' },
     });
@@ -282,6 +315,8 @@ describe('EntryWriter', () => {
   it('writes the per-tracker timeField (observed_time for Observation)', async () => {
     const result = await writer.write({
       fileClassName: 'Observation Log',
+      tag: 'type/observation-log',
+      trackerConfigs: ALL_TRACKER_CONFIGS,
       folder: 'Tracker/Observation',
       frontmatter: { observation: 'Felt tired' },
     });
@@ -293,6 +328,8 @@ describe('EntryWriter', () => {
   it('writes the per-tracker timeField (check_time for AuDHD)', async () => {
     const result = await writer.write({
       fileClassName: 'AuDHD Log',
+      tag: 'type/audhd-log',
+      trackerConfigs: ALL_TRACKER_CONFIGS,
       folder: 'Tracker/AuDHD',
       frontmatter: { trigger: 'Loud noise' },
     });
@@ -304,6 +341,7 @@ describe('EntryWriter', () => {
   it('accepts user override of time field value', async () => {
     const result = await writer.write({
       fileClassName: 'Caffeine Log',
+      trackerConfigs: ALL_TRACKER_CONFIGS,
       folder: 'Tracker/Caffeine',
       frontmatter: { product: 'Tea', consumed_time: '14:30' },
     });
@@ -315,6 +353,7 @@ describe('EntryWriter', () => {
   it('uses the user-selected time for the filename timestamp', async () => {
     const result = await writer.write({
       fileClassName: 'Cannabis Dose Log',
+      trackerConfigs: ALL_TRACKER_CONFIGS,
       tag: 'type/cannabis-dose-log',
       folder: 'Tracker/Cannabis',
       frontmatter: { product: 'Test', dose_time: '13:45' },
@@ -329,6 +368,7 @@ describe('EntryWriter', () => {
   it('uses the user-selected time for the created frontmatter field', async () => {
     const result = await writer.write({
       fileClassName: 'Caffeine Log',
+      trackerConfigs: ALL_TRACKER_CONFIGS,
       tag: 'type/caffeine-log',
       folder: 'Tracker/Caffeine',
       frontmatter: { product: 'Coffee', consumed_time: '08:30' },
@@ -343,6 +383,7 @@ describe('EntryWriter', () => {
   it('falls back to submit time when no user time value is provided', async () => {
     const result = await writer.write({
       fileClassName: 'Cannabis Dose Log',
+      trackerConfigs: ALL_TRACKER_CONFIGS,
       tag: 'type/cannabis-dose-log',
       folder: 'Tracker/Cannabis',
       frontmatter: { product: 'Test' },
@@ -356,6 +397,7 @@ describe('EntryWriter', () => {
   it('falls back to submit time for trackers with no timeField (Sleep)', async () => {
     const result = await writer.write({
       fileClassName: 'Daily Sleep Tracker',
+      trackerConfigs: ALL_TRACKER_CONFIGS,
       tag: 'type/sleep',
       folder: 'Tracker/Sleep',
       frontmatter: { mood: 'good' },
@@ -369,6 +411,7 @@ describe('EntryWriter', () => {
   it('writes Wind-Down with a date-only filename, title, and alias', async () => {
     const result = await writer.write({
       fileClassName: '🌙 Wind-Down Routine',
+      trackerConfigs: ALL_TRACKER_CONFIGS,
       tag: 'type/night-routine',
       folder: '1. Projects/Personal Development/Trackers/Self Care/Evening',
       frontmatter: { phone_away: true },
@@ -389,6 +432,7 @@ describe('EntryWriter', () => {
   it('uses the date from now but time from the user value', async () => {
     const result = await writer.write({
       fileClassName: 'Cannabis Dose Log',
+      trackerConfigs: ALL_TRACKER_CONFIGS,
       tag: 'type/cannabis-dose-log',
       folder: 'Tracker/Cannabis',
       frontmatter: { product: 'Test', dose_time: '23:59' },

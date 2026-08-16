@@ -31,8 +31,7 @@ import { TrackerDates } from '../atoms/TrackerDates.js';
 //     label:      optional legend label for dual-bars
 //   heatColors: optional gradient palette for heatmaps
 //
-// Extracted from vault FileClass definitions at:
-//   ~/vaults/Personal/Class/*.md
+// Extracted from vault FileClass definitions (see vault Class/ notes).
 //
 // These will be moved into a pluggable chart-registry in a future
 // milestone.

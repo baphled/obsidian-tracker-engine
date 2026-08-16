@@ -24,6 +24,17 @@ import LoadOriginPickerField from '../../../src/plugin/capture/fields/LoadOrigin
 import { createStore } from '../../../src/plugin/capture/reactive.js';
 import { createCannabisCaptureAdapter } from '../../../src/plugin/capture/CannabisCaptureAdapter.js';
 
+// Combined tracker configs: shipping generic defaults merged with the
+// synthetic full-config fixture so formConfig/fallback resolution matches a
+// fully configured vault.
+import { DEFAULT_SETTINGS } from '../../../src/plugin/settings.js';
+import { TRACKER_CONFIG_FIXTURE } from '../../fixtures/tracker-config-fixture.js';
+
+const ALL_TRACKER_CONFIGS = {
+  ...DEFAULT_SETTINGS.trackerConfigs,
+  ...TRACKER_CONFIG_FIXTURE,
+};
+
 /**
  * Mock tracker configs for testing.
  * @type {Object<string, {label:string, icon:string, folder:string, required:string[], active:boolean, template:string}>}
@@ -640,6 +651,7 @@ describe('CaptureForm.svelte visibility logic', () => {
       fileClassReader: createPartialCannabisReader(),
       fileClassName: 'Cannabis Dose Log',
       tag: '#type/cannabis-dose-log',
+      trackerConfigs: ALL_TRACKER_CONFIGS,
     });
 
     partialStore.set('route', 'flower');
@@ -665,6 +677,7 @@ describe('CaptureForm.svelte visibility logic', () => {
       fileClassReader: createMissingCannabisFieldsReader(),
       fileClassName: 'Cannabis Dose Log',
       tag: '#type/cannabis-dose-log',
+      trackerConfigs: ALL_TRACKER_CONFIGS,
     });
 
     fallbackStore.set('route', 'oil');
@@ -844,6 +857,7 @@ describe('CaptureForm.svelte formConfig system', () => {
       },
       fileClassName: 'State Check',
       tag: '#type/state-check-log',
+      trackerConfigs: ALL_TRACKER_CONFIGS,
     });
 
     expect(store.get('mode')).toBe('Quick state');
@@ -885,6 +899,7 @@ describe('CaptureForm.svelte formConfig system', () => {
       },
       fileClassName: 'State Check',
       tag: '#type/state-check-log',
+      trackerConfigs: ALL_TRACKER_CONFIGS,
     });
 
     // mode defaults to 'Quick state', so sensations should be hidden
@@ -911,6 +926,7 @@ describe('CaptureForm.svelte formConfig system', () => {
       },
       fileClassName: 'State Check',
       tag: '#type/state-check-log',
+      trackerConfigs: ALL_TRACKER_CONFIGS,
     });
 
     // Initially hidden (mode = Quick state)
@@ -982,6 +998,7 @@ describe('CaptureForm.svelte formConfig system', () => {
       },
       fileClassName: 'Supplement Log',
       tag: '#type/supplement-log',
+      trackerConfigs: ALL_TRACKER_CONFIGS,
       recentEntries: mockRecentEntries,
     });
 

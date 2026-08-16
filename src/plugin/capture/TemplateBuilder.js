@@ -61,6 +61,8 @@ function buildBody(snippetName, snippetOpts, bodyExtras) {
   return (title) => `${generator(title)}\n${bodyExtras}`;
 }
 
+export { buildBody };
+
 /**
  * Assemble a formConfig object from the extended config fields, or return
  * undefined when no form-related fields are present.

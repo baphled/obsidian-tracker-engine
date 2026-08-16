@@ -12,18 +12,17 @@
  *   Dashboard       — display preferences
  *   Advanced        — file paths, widget configs, auto-refresh
  *
- * Personal tracker definitions are seeded into user settings on first load
- * (when no saved data exists) via {@link seedPersonalConfigs}.  After seeding,
- * the personal configs are persisted user data — they survive upgrades and
- * are editable via Settings → Tracker Configs.  The engine never imports
- * personal-tracker-definitions.js at runtime; it is a seed source only.
+ * The repository ships only generic example tracker configs.  All personal
+ * tracker configuration lives in the user's persisted plugin settings
+ * (the plugin `data.json` in the vault, managed via Settings → Tracker
+ * Configs) — the standard Obsidian plugin settings structure.  No personal
+ * tracker data is bundled with, or seeded from, the codebase.
  *
  * @module
  */
 
 import { TAGS } from "../constants/tags.js";
 import { THRESHOLDS } from "../constants/thresholds.js";
-import { PERSONAL_TRACKER_DEFINITIONS } from "./capture/personal-tracker-definitions.js";
 
 /**
  * Per-tracker configuration entry.
@@ -71,10 +70,9 @@ export const DEFAULT_SETTINGS = Object.freeze({
 
   // ─── Tracker Configs ──────────────────────────────────────────────────────
   // Generic example trackers only — these are the shipping defaults that
-  // ship with the npm package.  Personal tracker definitions are seeded into
-  // the user's persisted settings on first load (see seedPersonalConfigs in
-  // loadSettings), after which they are user-owned data that survives
-  // upgrades.
+  // ship with the npm package.  Users add, edit, and remove their own
+  // tracker configs via Settings → Tracker Configs; those live in the
+  // plugin's persisted data.json in the vault and never in this repo.
   trackerConfigs: {
     "type/example-substance": {
       label: "Example Substance Tracker",
@@ -312,9 +310,7 @@ function normaliseTrackerConfigs(settings) {
   const normalised = { ...trackerConfigs };
   const legacySelfCare = normalised['type/self-care-tracker'];
   if (legacySelfCare && !normalised['type/self-care']) {
-    const seedConfig = PERSONAL_TRACKER_DEFINITIONS['type/self-care'] || {};
     normalised['type/self-care'] = {
-      ...seedConfig,
       ...legacySelfCare,
       fileClassName: '🌱 Self-Care Tracker',
     };
@@ -322,9 +318,7 @@ function normaliseTrackerConfigs(settings) {
   delete normalised['type/self-care-tracker'];
 
   if (normalised['self-care/panic']) {
-    const seedConfig = PERSONAL_TRACKER_DEFINITIONS['self-care/panic'] || {};
     normalised['self-care/panic'] = {
-      ...seedConfig,
       ...normalised['self-care/panic'],
       icon: '🧠',
       fileClassName: '🧠 Panic Debrief',
@@ -335,64 +329,12 @@ function normaliseTrackerConfigs(settings) {
 }
 
 /**
- * Seed personal tracker definitions into the settings blob.
- *
- * On first load (when no saved data exists) the personal tracker definitions
- * are injected into the trackerConfigs so that they become persisted user
- * data.  After this initial seeding, the personal configs are user-owned —
- * they survive plugin upgrades and are editable via Settings → Tracker Configs.
- *
- * The seeding is idempotent: it only injects a personal config when the tag
- * key is not already present in the settings.  Existing user edits are never
- * overwritten.
- *
- * @param {Object<string, any>} settings — the settings object to seed into
- * @returns {Object<string, any>} a new settings object with personal configs seeded
- */
-export function seedPersonalConfigs(settings) {
-  const existingConfigs = settings?.trackerConfigs;
-  if (!existingConfigs || typeof existingConfigs !== 'object' || Array.isArray(existingConfigs)) {
-    return settings;
-  }
-
-  const seeded = { ...existingConfigs };
-
-  for (const [tag, config] of Object.entries(PERSONAL_TRACKER_DEFINITIONS)) {
-    if (!(tag in seeded)) {
-      seeded[tag] = { ...config };
-    }
-  }
-
-  return { ...settings, trackerConfigs: seeded };
-}
-
-/**
- * Combined tracker configs: generic shipping defaults plus seeded personal
- * definitions.  This is the runtime source of truth for all tracker identity
- * — consumers (NoteTemplates, TrackerTypePicker, SettingsTab) read from here
- * rather than importing personal-tracker-definitions.js directly.
- *
- * Personal configs flow through this object because seedPersonalConfigs
- * injects them into DEFAULT_SETTINGS at module load time.  At runtime,
- * loadSettings() seeds them into user-saved settings; mergeSettings then
- * preserves user edits over these seeds.
- */
-export const ALL_TRACKER_CONFIGS = {
-  ...DEFAULT_SETTINGS.trackerConfigs,
-  ...PERSONAL_TRACKER_DEFINITIONS,
-};
-
-/**
  * Load settings from plugin persistence, merging over DEFAULT_SETTINGS.
  *
- * On first load (no saved data), personal tracker definitions are seeded
- * into the returned settings so they become persisted user data on the next
- * saveSettings call.  For subsequent loads, saved data is merged over
- * defaults — user edits to personal configs survive upgrades.
- *
- * Returns DEFAULT_SETTINGS (with personal configs seeded) when loadData
- * returns null, undefined, or a non-plain-object value.  For plain objects,
- * missing keys use defaults and object-typed settings are deep-merged.
+ * Returns DEFAULT_SETTINGS when loadData returns null, undefined, or a
+ * non-plain-object value.  For plain objects, missing keys use defaults and
+ * object-typed settings are deep-merged — user edits (including personal
+ * tracker configs stored in the plugin's data.json) survive upgrades.
  *
  * @param {{ loadData: () => Promise<any> }} plugin — any object with async loadData()
  * @returns {Promise<Object<string, any>>} merged settings
@@ -401,14 +343,14 @@ export async function loadSettings(plugin) {
   const raw = await plugin.loadData();
 
   if (raw === null || raw === undefined) {
-    return seedPersonalConfigs({ ...DEFAULT_SETTINGS });
+    return { ...DEFAULT_SETTINGS };
   }
 
   if (typeof raw !== 'object' || Array.isArray(raw)) {
-    return seedPersonalConfigs({ ...DEFAULT_SETTINGS });
+    return { ...DEFAULT_SETTINGS };
   }
 
-  return seedPersonalConfigs(mergeSettings(DEFAULT_SETTINGS, normaliseTrackerConfigs(raw)));
+  return mergeSettings(DEFAULT_SETTINGS, normaliseTrackerConfigs(raw));
 }
 
 /**

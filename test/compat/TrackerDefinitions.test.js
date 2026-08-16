@@ -4,7 +4,7 @@ import {
   isCannabisDoseLogTag,
 } from '../../src/compat/TrackerDefinitions.js';
 import { DEFAULT_SETTINGS } from '../../src/plugin/settings.js';
-import { PERSONAL_TRACKER_DEFINITIONS } from '../../src/plugin/capture/personal-tracker-definitions.js';
+import { TRACKER_CONFIG_FIXTURE } from '../fixtures/tracker-config-fixture.js';
 import { getTemplate } from '../../src/plugin/capture/NoteTemplates.js';
 import { fileClassNameForTag, tagForFileClassName } from '../../src/plugin/capture/TrackerTypePicker.js';
 
@@ -16,7 +16,7 @@ import { fileClassNameForTag, tagForFileClassName } from '../../src/plugin/captu
  */
 const ALL_TRACKER_CONFIGS = {
   ...DEFAULT_SETTINGS.trackerConfigs,
-  ...PERSONAL_TRACKER_DEFINITIONS,
+  ...TRACKER_CONFIG_FIXTURE,
 };
 
 const CANNABIS_TAG = 'type/cannabis-dose-log';
@@ -36,7 +36,7 @@ describe('TrackerDefinitions cannabis compatibility layer', () => {
   });
 
   it('cannabis template tags include topic and resources/health', () => {
-    const template = getTemplate(CANNABIS_FILE_CLASS, CANNABIS_TAG);
+    const template = getTemplate(CANNABIS_FILE_CLASS, CANNABIS_TAG, ALL_TRACKER_CONFIGS);
     expect(template.tags).toEqual([
       'type/cannabis-dose-log',
       'type/tracker',
@@ -63,7 +63,7 @@ describe('TrackerDefinitions cannabis compatibility layer', () => {
   });
 
   it('matches existing shared plumbing outputs without changing behaviour', () => {
-    const template = getTemplate(CANNABIS_FILE_CLASS, CANNABIS_TAG);
+    const template = getTemplate(CANNABIS_FILE_CLASS, CANNABIS_TAG, ALL_TRACKER_CONFIGS);
     expect(template.titlePrefix).toBe(CANNABIS_DISPLAY_FILE_CLASS);
     expect(template.timeField).toBe('dose_time');
     expect(template.placeholderFields).toEqual([]);

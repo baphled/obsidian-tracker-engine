@@ -255,7 +255,7 @@ export class EntryModal extends Modal {
       return this._trackerConfigs[this._tag].folder;
     }
 
-    const derivedTag = tagForFileClassName(this._fileClassName || '');
+    const derivedTag = tagForFileClassName(this._fileClassName || '', this._trackerConfigs);
     if (derivedTag && this._trackerConfigs[derivedTag]?.folder) {
       return this._trackerConfigs[derivedTag].folder;
     }

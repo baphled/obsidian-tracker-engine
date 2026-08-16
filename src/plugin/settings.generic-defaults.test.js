@@ -5,7 +5,9 @@
  * Phase 5 of the three-layer tracker architecture refactor:
  *   1. DEFAULT_SETTINGS.trackerConfigs must contain only 3–5 generic examples
  *      with no personal vault paths.
- *   2. Personal tracker definitions are extracted to personal-tracker-definitions.js.
+ *   2. Personal tracker definitions are extracted from the repository
+ *      entirely — they live only in the user's persisted plugin settings
+ *      (data.json), never in code.
  *   3. The settings merge must preserve user entries over defaults.
  *
  * British English throughout.

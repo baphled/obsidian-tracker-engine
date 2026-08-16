@@ -4,15 +4,15 @@ import {
   DEFAULT_SETTINGS,
   loadSettings,
   saveSettings,
-  seedPersonalConfigs,
 } from '../../src/plugin/settings.js';
 
 /**
  * Expected tracker configs after loadSettings() on first load / corrupt data:
- * generic shipping defaults plus the seeded personal tracker definitions
- * (see seedPersonalConfigs in src/plugin/settings.js).
+ * the generic shipping defaults held in DEFAULT_SETTINGS.trackerConfigs.
+ * Personal tracker configs live only in the user's persisted plugin data,
+ * never in the repo defaults.
  */
-const SEEDED_DEFAULT_TRACKER_CONFIGS = seedPersonalConfigs(DEFAULT_SETTINGS).trackerConfigs;
+const DEFAULT_TRACKER_CONFIGS = DEFAULT_SETTINGS.trackerConfigs;
 
 /**
  * Creates a mock plugin with loadData/saveData.
@@ -202,19 +202,19 @@ describe('settings', () => {
     it('returns defaults when loadData returns null', async () => {
       const plugin = createMockPlugin(null);
       const settings = await loadSettings(plugin);
-      expect(settings).toEqual(seedPersonalConfigs(DEFAULT_SETTINGS));
+      expect(settings).toEqual({ ...DEFAULT_SETTINGS });
     });
 
     it('returns defaults when loadData returns undefined', async () => {
       const plugin = createMockPlugin(undefined);
       const settings = await loadSettings(plugin);
-      expect(settings).toEqual(seedPersonalConfigs(DEFAULT_SETTINGS));
+      expect(settings).toEqual({ ...DEFAULT_SETTINGS });
     });
 
     it('returns defaults when loadData returns an empty object', async () => {
       const plugin = createMockPlugin({});
       const settings = await loadSettings(plugin);
-      expect(settings.trackerConfigs).toEqual(SEEDED_DEFAULT_TRACKER_CONFIGS);
+      expect(settings.trackerConfigs).toEqual(DEFAULT_TRACKER_CONFIGS);
       expect(settings.debugLogging).toBe(false);
     });
 
@@ -230,28 +230,28 @@ describe('settings', () => {
       const plugin = createMockPlugin('corrupt');
       const settings = await loadSettings(plugin);
       expect(settings.debugLogging).toBe(false);
-      expect(settings.trackerConfigs).toEqual(SEEDED_DEFAULT_TRACKER_CONFIGS);
+      expect(settings.trackerConfigs).toEqual(DEFAULT_TRACKER_CONFIGS);
     });
 
     it('handles corrupt data — number', async () => {
       const plugin = createMockPlugin(42);
       const settings = await loadSettings(plugin);
       expect(settings.debugLogging).toBe(false);
-      expect(settings.trackerConfigs).toEqual(SEEDED_DEFAULT_TRACKER_CONFIGS);
+      expect(settings.trackerConfigs).toEqual(DEFAULT_TRACKER_CONFIGS);
     });
 
     it('handles corrupt data — boolean', async () => {
       const plugin = createMockPlugin(true);
       const settings = await loadSettings(plugin);
       expect(settings.debugLogging).toBe(false);
-      expect(settings.trackerConfigs).toEqual(SEEDED_DEFAULT_TRACKER_CONFIGS);
+      expect(settings.trackerConfigs).toEqual(DEFAULT_TRACKER_CONFIGS);
     });
 
     it('handles corrupt data — array', async () => {
       const plugin = createMockPlugin([1, 2, 3]);
       const settings = await loadSettings(plugin);
       expect(settings.debugLogging).toBe(false);
-      expect(settings.trackerConfigs).toEqual(SEEDED_DEFAULT_TRACKER_CONFIGS);
+      expect(settings.trackerConfigs).toEqual(DEFAULT_TRACKER_CONFIGS);
     });
 
     it('deep merges widgetConfigs with defaults', async () => {

@@ -1,29 +1,29 @@
 // @ts-check
+// @ts-check
 /**
- * Personal Tracker Definitions — extracted from DEFAULT_SETTINGS.
+ * Synthetic full tracker-config fixture (24 entries) for tests.
  *
- * This module contains the author's personal tracker configurations that
- * previously lived inside DEFAULT_SETTINGS.trackerConfigs.  They are kept
- * here so the shipping defaults remain generic (3–5 examples) while the
- * full personal set is available for migration into user settings.
+ * Previously src/plugin/capture/personal-tracker-definitions.js; the module
+ * was removed when tracker configs became settings-only.  This fixture
+ * preserves the extended schema surface (timeField, bodySnippet, formDefaults,
+ * formVisibility, formSmartDefaults, fallbackFields, filenameMode, topicTag,
+ * snippetOpts, bodyExtras) so TemplateBuilder equivalence and
+ * settings-extended-schema assertions keep full coverage.  Vault folders are
+ * synthetic generic paths — no personal vault structure is encoded here.
  *
- * Each entry conforms to the TrackerConfig shape documented in settings.js.
- *
- * British English throughout.
- *
- * @module plugin/capture/personal-tracker-definitions
+ * @module fixtures/tracker-config-fixture
  */
 
 /**
- * Personal tracker configurations keyed by tracker tag.
+ * Synthetic tracker configurations keyed by tracker tag.
  *
- * @type {Object<string, import('../settings.js').TrackerConfig>}
+ * @type {Object<string, import('../../src/plugin/settings.js').TrackerConfig>}
  */
-export const PERSONAL_TRACKER_DEFINITIONS = {
+export const TRACKER_CONFIG_FIXTURE = {
   'type/cannabis-dose-log': {
     label: 'Cannabis',
     icon: '🌿',
-    folder: '1. Projects/_total Development/Trackers/Health/Cannabis Dose',
+    folder: 'Trackers/Health/Cannabis Dose',
     required: [],
     active: true,
     template: '',
@@ -47,7 +47,7 @@ export const PERSONAL_TRACKER_DEFINITIONS = {
   'type/nicotine-log': {
     label: 'Nicotine',
     icon: '🚬',
-    folder: '1. Projects/_total Development/Trackers/Health/Nicotine',
+    folder: 'Trackers/Health/Nicotine',
     required: ['amount'],
     active: true,
     template: '',
@@ -62,7 +62,7 @@ export const PERSONAL_TRACKER_DEFINITIONS = {
   'type/caffeine-log': {
     label: 'Caffeine',
     icon: '☕',
-    folder: '1. Projects/_total Development/Trackers/Health/Caffeine',
+    folder: 'Trackers/Health/Caffeine',
     required: ['mg_estimated'],
     active: true,
     template: '',
@@ -77,7 +77,7 @@ export const PERSONAL_TRACKER_DEFINITIONS = {
   'type/supplement-log': {
     label: 'Supplement',
     icon: '💊',
-    folder: '1. Projects/_total Development/Trackers/Health/Supplements',
+    folder: 'Trackers/Health/Supplements',
     required: ['supplement', 'amount'],
     active: true,
     template: '',
@@ -92,7 +92,7 @@ export const PERSONAL_TRACKER_DEFINITIONS = {
   'type/prescription-order': {
     label: 'Prescription Order',
     icon: '📦',
-    folder: '1. Projects/_total Development/Trackers/Health/Prescriptions',
+    folder: 'Trackers/Health/Prescriptions',
     required: ['product', 'amount', 'unit', 'order_date', 'status'],
     active: true,
     template: '',
@@ -114,7 +114,7 @@ export const PERSONAL_TRACKER_DEFINITIONS = {
   'type/observation-log': {
     label: 'Observation',
     icon: '📓',
-    folder: '1. Projects/_total Development/Trackers/Health/Observations',
+    folder: 'Trackers/Health/Observations',
     required: ['observation'],
     active: true,
     template: '',
@@ -132,7 +132,7 @@ export const PERSONAL_TRACKER_DEFINITIONS = {
   'type/food-log': {
     label: 'Food',
     icon: '🍞',
-    folder: '1. Projects/_total Development/Trackers/Health/Food',
+    folder: 'Trackers/Health/Food',
     required: ['calories_estimated'],
     active: true,
     template: '',
@@ -148,7 +148,7 @@ export const PERSONAL_TRACKER_DEFINITIONS = {
   'type/alcohol-log': {
     label: 'Alcohol',
     icon: '🍷',
-    folder: '1. Projects/_total Development/Trackers/Health/Alcohol',
+    folder: 'Trackers/Health/Alcohol',
     required: ['units'],
     active: true,
     template: '',
@@ -163,7 +163,7 @@ export const PERSONAL_TRACKER_DEFINITIONS = {
   'type/sleep': {
     label: 'Sleep',
     icon: '💤',
-    folder: '1. Projects/_total Development/Trackers/Health/Sleep',
+    folder: 'Trackers/Health/Sleep',
     required: ['restedness'],
     active: true,
     template: '',
@@ -199,7 +199,7 @@ export const PERSONAL_TRACKER_DEFINITIONS = {
   'type/hydration-log': {
     label: 'Hydration',
     icon: '💧',
-    folder: '1. Projects/_total Development/Trackers/Health/Hydration',
+    folder: 'Trackers/Health/Hydration',
     required: [],
     active: true,
     template: '',
@@ -215,7 +215,7 @@ export const PERSONAL_TRACKER_DEFINITIONS = {
   'type/exercise-log': {
     label: 'Exercise',
     icon: '💪',
-    folder: '1. Projects/_total Development/Trackers/Health/Exercise',
+    folder: 'Trackers/Health/Exercise',
     required: ['calories_burned'],
     active: true,
     template: '',
@@ -229,7 +229,7 @@ export const PERSONAL_TRACKER_DEFINITIONS = {
   'type/audhd-log': {
     label: 'AuDHD',
     icon: '🧩',
-    folder: '1. Projects/_total Development/Trackers/Health/AuDHD',
+    folder: 'Trackers/Health/AuDHD',
     required: ['domain', 'valence'],
     active: true,
     template: '',
@@ -244,7 +244,7 @@ export const PERSONAL_TRACKER_DEFINITIONS = {
   'type/state-check-log': {
     label: 'State Check',
     icon: '📊',
-    folder: '1. Projects/_total Development/Trackers/Health/State Checks',
+    folder: 'Trackers/Health/State Checks',
     required: [],
     active: true,
     template: '',
@@ -270,7 +270,7 @@ export const PERSONAL_TRACKER_DEFINITIONS = {
   'type/morning-routine': {
     label: 'Morning Routine',
     icon: '🌞',
-    folder: '1. Projects/_total Development/Trackers/Self Care/Morning Routine',
+    folder: 'Trackers/Self Care/Morning Routine',
     required: [],
     active: true,
     template: '',
@@ -298,7 +298,7 @@ export const PERSONAL_TRACKER_DEFINITIONS = {
   'type/energy-restoration': {
     label: 'Energy Restoration',
     icon: '🔋',
-    folder: '1. Projects/_total Development/Trackers/Energy/Restoration',
+    folder: 'Trackers/Energy/Restoration',
     required: [],
     active: true,
     template: '',
@@ -328,7 +328,7 @@ export const PERSONAL_TRACKER_DEFINITIONS = {
   'type/night-routine': {
     label: 'Wind-Down',
     icon: '🌙',
-    folder: '1. Projects/_total Development/Trackers/Self Care/Evening',
+    folder: 'Trackers/Self Care/Evening',
     required: [],
     active: true,
     template: '',
@@ -358,7 +358,7 @@ export const PERSONAL_TRACKER_DEFINITIONS = {
   'type/mental-floss': {
     label: 'Mental Floss',
     icon: '🧹',
-    folder: '1. Projects/_total Development/Trackers/Self Care/Mental Floss',
+    folder: 'Trackers/Self Care/Mental Floss',
     required: [],
     active: true,
     template: '',
@@ -371,8 +371,8 @@ export const PERSONAL_TRACKER_DEFINITIONS = {
   'type/self-care': {
     label: 'Self-Care',
     icon: '🌱',
-    folder: '1. Projects/_total Development/Trackers/Health/Calories',
-    dashboard: '3. Resources/Personal Development/🌱 Self-Care Dashboard',
+    folder: 'Trackers/Health/Calories',
+    dashboard: 'Trackers/Self Care/Dashboard',
     required: [],
     active: true,
     template: '',
@@ -385,7 +385,7 @@ export const PERSONAL_TRACKER_DEFINITIONS = {
   'type/calorie-tracker': {
     label: 'Daily Burn',
     icon: '🔥',
-    folder: '1. Projects/_total Development/Trackers/Health/Calories',
+    folder: 'Trackers/Health/Calories',
     required: [],
     active: true,
     template: '',
@@ -399,7 +399,7 @@ export const PERSONAL_TRACKER_DEFINITIONS = {
   'type/quick-log': {
     label: 'Regulation',
     icon: '🧠',
-    folder: '1. Projects/_total Development/Trackers/Quick Regulation',
+    folder: 'Trackers/Quick Regulation',
     required: ['intensity_before', 'intensity_after', 'intervention'],
     active: true,
     template: '',
@@ -413,7 +413,7 @@ export const PERSONAL_TRACKER_DEFINITIONS = {
   'self-care/panic': {
     label: 'Panic Debrief',
     icon: '🧠',
-    folder: '1. Projects/_total Development/Trackers/Experiments',
+    folder: 'Trackers/Experiments',
     required: ['peak_intensity', 'recovery_state'],
     active: true,
     template: '',
@@ -426,7 +426,7 @@ export const PERSONAL_TRACKER_DEFINITIONS = {
   'type/financial-action': {
     label: 'Financial Action',
     icon: '💼',
-    folder: '1. Projects/Financial Stability Strategy/Trackers',
+    folder: 'Trackers/Financial',
     required: ['action_id', 'stream', 'phase', 'status'],
     active: true,
     template: '',
@@ -437,7 +437,7 @@ export const PERSONAL_TRACKER_DEFINITIONS = {
   'type/revenue-pipeline': {
     label: 'Revenue Pipeline',
     icon: '📈',
-    folder: '1. Projects/Financial Stability Strategy/Trackers',
+    folder: 'Trackers/Financial',
     required: ['engagement_name', 'stream', 'stage'],
     active: true,
     template: '',
@@ -448,7 +448,7 @@ export const PERSONAL_TRACKER_DEFINITIONS = {
   'type/financial-review': {
     label: 'Weekly Review',
     icon: '📋',
-    folder: '1. Projects/Financial Stability Strategy/Trackers',
+    folder: 'Trackers/Financial',
     required: ['week_of', 'review_complete'],
     active: true,
     template: '',

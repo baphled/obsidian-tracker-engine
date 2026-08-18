@@ -268,8 +268,8 @@ const MOCK_TRACKER_CONFIGS = {
       expect(tpl.fallbackFields[0].name).toBe('hours_slept');
     });
 
-    it('generic fallback uses consumed_time', () => {
+    it('generic fallback has no timeField (no consume_time default)', () => {
       const tpl = getTemplate('Custom Tracker');
-      expect(tpl.timeField).toBe('consumed_time');
+      expect(tpl.timeField).toBeNull();
     });
   });

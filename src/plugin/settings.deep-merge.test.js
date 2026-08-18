@@ -157,26 +157,24 @@ describe('Phase 0 — deepMergeTrackerConfig (via loadSettings)', () => {
 
   // ── Integration: loadSettings round-trip ─────────────────────────────
 
-  it('loadSettings deep-merges formDefaults over a shipped default tracker', async () => {
-    // The shipped DEFAULT_SETTINGS does not include formDefaults on example
-    // trackers, but user-saved configs commonly will. Verify the full
-    // loadSettings → mergeSettings → deepMergeTrackerConfig path handles a
-    // tracker that carries formDefaults.
+  it('loadSettings deep-merges formDefaults over a seeded personal tracker', async () => {
+    // DEFAULT_SETTINGS no longer ships example trackers; personal trackers
+    // are seeded from personal-tracker-definitions.js. Verify the full
+    // loadSettings → mergeSettings → deepMergeTrackerConfig path deep-merges
+    // a user-saved partial config over a seeded personal tracker.
     const saved = {
       trackerConfigs: {
-        'type/example-substance': {
+        'type/cannabis-dose-log': {
           formDefaults: { amount: 5 },
         },
       },
     };
 
     const result = await loadSettings(fakePlugin(saved));
-    const cfg = result.trackerConfigs['type/example-substance'];
+    const cfg = result.trackerConfigs['type/cannabis-dose-log'];
 
     expect(cfg.formDefaults).toBeDefined();
     expect(cfg.formDefaults.amount).toBe(5);
-    expect(cfg.label).toBe(
-      DEFAULT_SETTINGS.trackerConfigs['type/example-substance'].label
-    );
+    expect(cfg.label).toBe('Cannabis');
   });
 });

@@ -70,7 +70,9 @@ export function getTemplate(fileClassName, tag, trackerConfigs) {
     tags: genericTags(tag),
     placeholderFields: [],
     structuralFields: [],
-    timeField: 'consumed_time',
+    // No generic timeField fallback — a tracker that is not in the seeded
+    // config registry has no known time field.
+    timeField: null,
     body: genericBody,
   };
 }

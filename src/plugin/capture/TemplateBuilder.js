@@ -152,9 +152,12 @@ export function buildTemplates(trackerConfigs) {
         : buildTags({ tag, extraTags: cfg.extraTags, extraTagsAfter: cfg.extraTagsAfter }),
       placeholderFields: cfg.placeholderFields ? [...cfg.placeholderFields] : [],
       structuralFields: [],
+      // Seeded tracker config is authoritative: when a config does not
+      // declare a timeField, there is no time field — never default to a
+      // generic "consumed_time" for non-cannabis trackers.
       timeField: Object.prototype.hasOwnProperty.call(cfg, 'timeField')
         ? cfg.timeField
-        : 'consumed_time',
+        : null,
       body: buildBody(snippet, cfg.snippetOpts, cfg.bodyExtras),
     };
 

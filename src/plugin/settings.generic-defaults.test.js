@@ -20,10 +20,9 @@ describe('DEFAULT_SETTINGS.trackerConfigs — generic defaults (Phase 5)', () =>
 
   // ─── Size constraint ──────────────────────────────────────────────────────
 
-  it('contains between 3 and 5 generic example trackers', () => {
+  it('contains no generic example trackers — settings are the sole source (examples removed)', () => {
     const keys = Object.keys(DEFAULT_SETTINGS.trackerConfigs);
-    expect(keys.length).toBeGreaterThanOrEqual(3);
-    expect(keys.length).toBeLessThanOrEqual(5);
+    expect(keys.length).toBe(0);
   });
 
   // ─── No personal vault paths ──────────────────────────────────────────────

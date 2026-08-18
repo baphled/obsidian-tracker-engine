@@ -14,10 +14,9 @@ import * as SmartDefaultsRegistry from '../../src/plugin/capture/SmartDefaultsRe
 
 describe('settings — extended trackerConfigs schema', () => {
   describe('DEFAULT_SETTINGS contains generic examples only', () => {
-    it('has 3–5 generic example trackers', () => {
+    it('has no generic example trackers (removed — settings-only source)', () => {
       const count = Object.keys(DEFAULT_SETTINGS.trackerConfigs).length;
-      expect(count).toBeGreaterThanOrEqual(3);
-      expect(count).toBeLessThanOrEqual(5);
+      expect(count).toBe(0);
     });
 
     it('generic defaults contain no personal vault paths', () => {

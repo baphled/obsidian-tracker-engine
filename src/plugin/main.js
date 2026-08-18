@@ -26,7 +26,7 @@ import { SettingsTab } from './SettingsTab.js';
 import { registerOpenDashboardCommand } from './commands/open-dashboard.js';
 import { registerRebuildCacheCommand } from './commands/rebuild-cache.js';
 import { registerCreateTrackerCommand } from './commands/create-tracker.js';
-import { DEFAULT_SETTINGS, loadSettings, saveSettings } from './settings.js';
+import { DEFAULT_SETTINGS, loadSettings, saveSettings, seedPersonalConfigs } from './settings.js';
 import { FileSystemAdapter } from '../adapters/FileSystemAdapter.js';
 import { FileClassReader } from '../components/FileClassReader.js';
 import {
@@ -176,7 +176,7 @@ export default class TrackerEnginePlugin extends Plugin {
 
     // Create FileClassReader for SettingsTab (needed for required-field options)
     const fsAdapter = new FileSystemAdapter();
-    const fileClassReader = new FileClassReader({ fsAdapter, trackerConfigs: this._settings?.trackerConfigs || DEFAULT_SETTINGS.trackerConfigs });
+    const fileClassReader = new FileClassReader({ fsAdapter, trackerConfigs: this._settings?.trackerConfigs || seedPersonalConfigs(DEFAULT_SETTINGS).trackerConfigs });
 
     const SettingsTabCtor = this._settingsTabCtor || function (app, plugin) {
       return new SettingsTab(app, plugin, { Setting, PluginSettingTab, fileClassReader, trackerGroups: this._settings?.trackerGroups || DEFAULT_SETTINGS.trackerGroups });
@@ -208,7 +208,7 @@ export default class TrackerEnginePlugin extends Plugin {
       const { ComposableView } = await import('./ComposableView.js');
       const { OverridePatternResolver } = await import('./OverridePatternResolver.js');
       const fsAdapter = new FileSystemAdapter();
-      const fileClassReader = new FileClassReader({ fsAdapter, trackerConfigs: this._settings?.trackerConfigs || DEFAULT_SETTINGS.trackerConfigs });
+      const fileClassReader = new FileClassReader({ fsAdapter, trackerConfigs: this._settings?.trackerConfigs || seedPersonalConfigs(DEFAULT_SETTINGS).trackerConfigs });
       const patternResolver = new OverridePatternResolver({
         pickerRegistry: this.pickerRegistry,
         deriveFns: this._buildDeriveFns ? this._buildDeriveFns() : {},
@@ -289,7 +289,7 @@ export default class TrackerEnginePlugin extends Plugin {
       }
 
       const fsAdapter = opts.fsAdapter || (engine.FileSystemAdapter ? new engine.FileSystemAdapter() : null);
-      const fileClassReader = opts.fileClassReader || (engine.FileClassReader ? new engine.FileClassReader({ fsAdapter, trackerConfigs: this._settings?.trackerConfigs || DEFAULT_SETTINGS.trackerConfigs }) : null);
+      const fileClassReader = opts.fileClassReader || (engine.FileClassReader ? new engine.FileClassReader({ fsAdapter, trackerConfigs: this._settings?.trackerConfigs || seedPersonalConfigs(DEFAULT_SETTINGS).trackerConfigs }) : null);
 
       let recentDoses = Object.prototype.hasOwnProperty.call(opts, 'recentDoses') ? opts.recentDoses : null;
       if (recentDoses === null && engine.RecentDosePicker && dvApi) {
@@ -372,7 +372,7 @@ export default class TrackerEnginePlugin extends Plugin {
     this.trackerHelper = function (fileClassName, settings) {
       const { FileSystemAdapter, FileClassReader, TrackerDerive } = Engine;
       const fsAdapter = new FileSystemAdapter();
-      const reader = new FileClassReader({ fsAdapter, trackerConfigs: this._settings?.trackerConfigs || DEFAULT_SETTINGS.trackerConfigs });
+      const reader = new FileClassReader({ fsAdapter, trackerConfigs: this._settings?.trackerConfigs || seedPersonalConfigs(DEFAULT_SETTINGS).trackerConfigs });
       const derive = new TrackerDerive({ fileClassReader: reader });
       const s = settings || this._settings || {};
 

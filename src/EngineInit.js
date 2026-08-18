@@ -102,11 +102,20 @@ export const EngineInit = {
 
     // 7. FileClass reader for Metadata-Menu field lookups.
     // trackerConfigs is required for emoji-prefix resolution of personal
-    // FileClass names (e.g. "💤 Daily Sleep Tracker") — ConfigDefaults alone
-    // has no personal tracker icons, so without it those files are unresolvable
-    // and TrackerView reports "no readable fields (incomplete schema)".
+    // FileClass names (e.g. "💤 Daily Sleep Tracker") — without it those files
+    // are unresolvable and TrackerView reports "no readable fields
+    // (incomplete schema)". The seeded personal configs are the fallback when
+    // no explicit trackerConfigs were supplied so every construction path
+    // receives the full seeded set.
+    const { seedPersonalConfigs, DEFAULT_SETTINGS: PLUGIN_DEFAULTS } = await import('./plugin/settings.js');
     const readerTrackerConfigs = {};
+    const sourceConfigs = (opts.trackerConfigs && Object.keys(opts.trackerConfigs).length > 0)
+      ? opts.trackerConfigs
+      : seedPersonalConfigs(PLUGIN_DEFAULTS).trackerConfigs;
     for (const [tag, cfg] of configStore.allConfigs()) readerTrackerConfigs[tag] = cfg;
+    for (const [tag, cfg] of Object.entries(sourceConfigs)) {
+      readerTrackerConfigs[tag] = readerTrackerConfigs[tag] || cfg;
+    }
     const reader = new FileClassReader({ fsAdapter, trackerConfigs: readerTrackerConfigs });
 
     // 8. Dataview query boundary.

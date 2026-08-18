@@ -306,4 +306,40 @@ describe('FileClassReader', () => {
     const reader2 = new FileClassReader({ fsAdapter: fs, trackerConfigs: seeded });
     expect(reader2.fields('Daily Sleep Tracker').restedness.type).toBe('Number');
   });
+
+  // ─── Regression: emoji FileClass name resolution (State Check, Daily Sleep) ──
+
+  it('resolves "State Check" to emoji-prefixed FileClass via seeded configs (b regression)', async () => {
+    fs._addFile('Class/📊 State Check.md', fileClassFrontmatter([
+      { name: 'mode', type: 'Select' },
+      { name: 'mood', type: 'Number' },
+      { name: 'focus', type: 'Number' },
+    ]));
+
+    const { DEFAULT_SETTINGS, seedPersonalConfigs } = await import('../../src/plugin/settings.js');
+    const seeded = seedPersonalConfigs(DEFAULT_SETTINGS).trackerConfigs;
+    expect(seeded['type/state-check-log'].fileClassName).toBe('📊 State Check');
+
+    const r = new FileClassReader({ fsAdapter: fs, trackerConfigs: seeded });
+    const fields = r.fields('State Check');
+    expect(Object.keys(fields).length).toBe(3);
+    expect(fields.mode.type).toBe('Select');
+    expect(fields.mood.type).toBe('Number');
+  });
+
+  it('resolves "Daily Sleep Tracker" to 💤-prefixed FileClass via seeded configs with no explicit trackerConfigs source (EngineInit fallback path)', async () => {
+    fs._addFile('Class/💤 Daily Sleep Tracker.md', fileClassFrontmatter([
+      { name: 'restedness', type: 'Number' },
+    ]));
+
+    // Mirror the EngineInit fallback: when opts.trackerConfigs is empty,
+    // seeded personal configs are the fallback source.
+    const { DEFAULT_SETTINGS, seedPersonalConfigs } = await import('../../src/plugin/settings.js');
+    const emptyConfigs = {};
+    const sourceConfigs = (emptyConfigs && Object.keys(emptyConfigs).length > 0)
+      ? emptyConfigs
+      : seedPersonalConfigs(DEFAULT_SETTINGS).trackerConfigs;
+    const r = new FileClassReader({ fsAdapter: fs, trackerConfigs: sourceConfigs });
+    expect(r.fields('Daily Sleep Tracker').restedness.type).toBe('Number');
+  });
 });

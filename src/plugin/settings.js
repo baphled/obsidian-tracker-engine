@@ -70,64 +70,12 @@ export const DEFAULT_SETTINGS = Object.freeze({
   entryMode: 'modal',
 
   // ─── Tracker Configs ──────────────────────────────────────────────────────
-  // Generic example trackers only — these are the shipping defaults that
-  // ship with the npm package.  Personal tracker definitions are seeded into
-  // the user's persisted settings on first load (see seedPersonalConfigs in
-  // loadSettings), after which they are user-owned data that survives
-  // upgrades.
-  trackerConfigs: {
-    "type/example-substance": {
-      label: "Example Substance Tracker",
-      icon: "☕",
-      folder: "Trackers/Substances",
-      required: ["amount"],
-      active: true,
-      template: "",
-      group: "substances",
-      fileClassName: "☕ Example Substance Tracker",
-      topicTag: "topic/example-substance",
-      timeField: "consumed_time",
-      bodySnippet: "observations",
-    },
-    "type/example-health-vital": {
-      label: "Example Health Tracker",
-      icon: "📊",
-      folder: "Trackers/Health",
-      required: [],
-      active: true,
-      template: "",
-      group: "health-vitals",
-      fileClassName: "📊 Example Health Tracker",
-      topicTag: "topic/example-health",
-      timeField: "check_time",
-      bodySnippet: "observations",
-    },
-    "type/example-routine": {
-      label: "Example Routine Tracker",
-      icon: "🌞",
-      folder: "Trackers/Routines",
-      required: [],
-      active: true,
-      template: "",
-      group: "routines",
-      fileClassName: "🌞 Example Routine Tracker",
-      timeField: null,
-      bodySnippet: "observations",
-    },
-    "type/example-observation": {
-      label: "Example Observation Tracker",
-      icon: "📓",
-      folder: "Trackers/Observations",
-      required: ["observation"],
-      active: true,
-      template: "",
-      group: "observations",
-      fileClassName: "📓 Example Observation Tracker",
-      topicTag: "topic/example-observation",
-      timeField: "observed_time",
-      bodySnippet: "observations",
-    },
-  },
+  // Intentionally EMPTY: the only config source is plugin settings (data.json)
+  // seeded from personal-tracker-definitions.js via seedPersonalConfigs() on
+  // first load. Generic example trackers were removed; any lingering example
+  // IDs in an existing data.json are pruned during load (see
+  // EXAMPLE_TRACKER_IDS in pruneExampleTrackers).
+  trackerConfigs: {},
 
   // ─── Tracker Groups ───────────────────────────────────────────────────────
   trackerGroups: [
@@ -335,6 +283,38 @@ function normaliseTrackerConfigs(settings) {
 }
 
 /**
+ * Example tracker IDs previously shipped in DEFAULT_SETTINGS.trackerConfigs.
+ * Pruned from saved data.json on load so existing installs migrate cleanly
+ * to personal-only tracker configs.
+ *
+ * @type {ReadonlyArray<string>}
+ */
+export const EXAMPLE_TRACKER_IDS = Object.freeze([
+  'type/example-substance',
+  'type/example-health-vital',
+  'type/example-routine',
+  'type/example-observation',
+]);
+
+/**
+ * Prune removed example tracker IDs from a trackerConfigs map (migration).
+ *
+ * @param {Object<string, any>} trackerConfigs
+ * @returns {Object<string, any>} a new map without example entries
+ */
+export function pruneExampleTrackers(trackerConfigs) {
+  if (!trackerConfigs || typeof trackerConfigs !== 'object' || Array.isArray(trackerConfigs)) {
+    return trackerConfigs;
+  }
+  const pruned = {};
+  for (const [tag, cfg] of Object.entries(trackerConfigs)) {
+    if (EXAMPLE_TRACKER_IDS.includes(tag)) continue;
+    pruned[tag] = cfg;
+  }
+  return pruned;
+}
+
+/**
  * Seed personal tracker definitions into the settings blob.
  *
  * On first load (when no saved data exists) the personal tracker definitions
@@ -344,7 +324,10 @@ function normaliseTrackerConfigs(settings) {
  *
  * The seeding is idempotent: it only injects a personal config when the tag
  * key is not already present in the settings.  Existing user edits are never
- * overwritten.
+ * overwritten.  Removed example tracker IDs are pruned, and any personal
+ * config missing its seed-declared `group` (or pointing at a removed example
+ * group) has the seed group restored so personal trackers land in their
+ * correct picker groups.
  *
  * @param {Object<string, any>} settings — the settings object to seed into
  * @returns {Object<string, any>} a new settings object with personal configs seeded
@@ -355,11 +338,17 @@ export function seedPersonalConfigs(settings) {
     return settings;
   }
 
-  const seeded = { ...existingConfigs };
+  const seeded = pruneExampleTrackers(existingConfigs);
 
   for (const [tag, config] of Object.entries(PERSONAL_TRACKER_DEFINITIONS)) {
     if (!(tag in seeded)) {
       seeded[tag] = { ...config };
+    } else {
+      // Seed definition fills gaps in a persisted entry (label, icon, group,
+      // core fields) without overwriting any user-set key — so behaviour is
+      // identical whether configs were seeded earlier or only partially
+      // persisted in data.json.
+      seeded[tag] = deepMergeTrackerConfig(config, seeded[tag]);
     }
   }
 

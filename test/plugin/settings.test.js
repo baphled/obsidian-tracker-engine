@@ -2,10 +2,13 @@
 import { describe, it, expect } from 'vitest';
 import {
   DEFAULT_SETTINGS,
+  EXAMPLE_TRACKER_IDS,
   loadSettings,
+  pruneExampleTrackers,
   saveSettings,
   seedPersonalConfigs,
 } from '../../src/plugin/settings.js';
+import { PERSONAL_TRACKER_DEFINITIONS } from '../../src/plugin/capture/personal-tracker-definitions.js';
 
 /**
  * Expected tracker configs after loadSettings() on first load / corrupt data:
@@ -114,19 +117,15 @@ describe('settings', () => {
     });
 
     describe('Tracker Configs', () => {
-      it('trackerConfigs contains 3–5 generic example trackers (not personal definitions)', () => {
+      it('trackerConfigs is empty — only seeded personal definitions exist', () => {
         expect(DEFAULT_SETTINGS).toHaveProperty('trackerConfigs');
-        expect(typeof DEFAULT_SETTINGS.trackerConfigs).toBe('object');
-        const count = Object.keys(DEFAULT_SETTINGS.trackerConfigs).length;
-        expect(count).toBeGreaterThanOrEqual(3);
-        expect(count).toBeLessThanOrEqual(5);
+        expect(DEFAULT_SETTINGS.trackerConfigs).toEqual({});
       });
 
-      it('generic example tracker has correct defaults', () => {
-        const cfg = DEFAULT_SETTINGS.trackerConfigs['type/example-substance'];
-        expect(cfg.label).toBe('Example Substance Tracker');
-        expect(cfg.icon).toBe('☕');
-        expect(cfg.active).toBe(true);
+      it('no example tracker IDs remain in defaults', () => {
+        for (const tag of EXAMPLE_TRACKER_IDS) {
+          expect(DEFAULT_SETTINGS.trackerConfigs).not.toHaveProperty(tag);
+        }
       });
 
       it('generic defaults contain no personal vault paths', () => {
@@ -288,6 +287,42 @@ describe('settings', () => {
       const settings = await loadSettings(plugin);
       expect(settings.trackerConfigs['type/my-custom']).toBeDefined();
       expect(settings.trackerConfigs['type/my-custom'].label).toBe('My Custom');
+    });
+
+    it('prunes example tracker IDs from saved data (migration-safe)', async () => {
+      const legacy = {
+        trackerConfigs: {
+          'type/example-substance': { label: 'Example Substance Tracker', icon: '☕', folder: 'Tracker/Example', required: [], active: true, template: '', group: 'substances', fileClassName: '☕ Example Substance Tracker' },
+          'type/example-routine': { label: 'Example Routine', icon: '🔁', folder: 'Tracker/Example', required: [], active: true, template: '', group: 'routines', fileClassName: '🔁 Example Routine' },
+        },
+      };
+      const settings = await loadSettings(createMockPlugin(legacy));
+      for (const tag of EXAMPLE_TRACKER_IDS) {
+        expect(settings.trackerConfigs[tag]).toBeUndefined();
+      }
+      // personal seeds still land after pruning
+      expect(Object.keys(settings.trackerConfigs).length).toBeGreaterThan(0);
+    });
+
+    it('pruneExampleTrackers is idempotent and preserves non-example entries', () => {
+      const configs = {
+        'type/my-custom': { label: 'Mine' },
+        'type/example-health-vital': { label: 'Legacy' },
+      };
+      const once = pruneExampleTrackers(configs);
+      const twice = pruneExampleTrackers(once);
+      expect(once).toEqual({ 'type/my-custom': { label: 'Mine' } });
+      expect(twice).toEqual(once);
+    });
+
+    it('restores seed group when a persisted personal config lost its group', () => {
+      const seeded = seedPersonalConfigs({
+        trackerConfigs: {
+          'type/self-care': { label: 'Self-Care' },
+        },
+      }).trackerConfigs;
+      const seedGroup = PERSONAL_TRACKER_DEFINITIONS['type/self-care'].group;
+      expect(seeded['type/self-care'].group).toBe(seedGroup);
     });
 
     it('migrates legacy self-care tracker key onto type/self-care', async () => {

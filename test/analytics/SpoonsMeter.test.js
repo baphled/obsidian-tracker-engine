@@ -161,4 +161,124 @@ describe('SpoonsMeter', () => {
       expect(h[1].spent).toBe(8);
     });
   });
+
+  describe('derived spent (before the evening read)', () => {
+    it('derives spent from in-day State Check energy decline', () => {
+      mockDates.pageDateISO.mockImplementation((p) => p.d);
+      stubTag('#type/spoons-check', [{ d: '2026-08-18', believed_spoons: 8 }]);
+      stubTag('#type/state-check-log', [
+        { d: '2026-08-18', energy: 7 },
+        { d: '2026-08-18', energy: 3 },
+      ]);
+      const r = meter().read({}, '2026-08-18');
+      expect(r.spent).toBe(4);
+    });
+
+    it('adds routine/self-care activity load to derived spent', () => {
+      mockDates.pageDateISO.mockImplementation((p) => p.d);
+      stubTag('#type/morning-routine', [{ d: '2026-08-18', shower: true, water: true, brush_teeth: true, daylight: true }]);
+      stubTag('#type/self-care', [{ d: '2026-08-18', journaling_reflection: true, rest_without_guilt: true }]);
+      stubTag('#type/state-check-log', [
+        { d: '2026-08-18', energy: 6 },
+        { d: '2026-08-18', energy: 4 },
+      ]);
+      const r = meter().read({}, '2026-08-18');
+      expect(r.spent).toBe(3.5);
+    });
+
+    it('adds social/masking strain load to derived spent', () => {
+      mockDates.pageDateISO.mockImplementation((p) => p.d);
+      stubTag('#type/audhd-log', [
+        { d: '2026-08-18', domain: 'social-masking', valence: 'strain', intensity: 4 },
+        { d: '2026-08-18', domain: 'social-masking', valence: 'strain', intensity: 3 },
+      ]);
+      const r = meter().read({}, '2026-08-18');
+      expect(r.spent).toBe(2.1);
+    });
+
+    it('prefers the evening actual_spoons over the derived estimate', () => {
+      mockDates.pageDateISO.mockImplementation((p) => p.d);
+      stubTag('#type/spoons-check', [{ d: '2026-08-18', believed_spoons: 8, actual_spoons: 3 }]);
+      stubTag('#type/state-check-log', [
+        { d: '2026-08-18', energy: 7 },
+        { d: '2026-08-18', energy: 2 },
+      ]);
+      const r = meter().read({}, '2026-08-18');
+      expect(r.spent).toBe(5);
+    });
+
+    it('spent stays null with no evening read and no day activity', () => {
+      const r = meter().read({}, '2026-08-18');
+      expect(r.spent).toBeNull();
+    });
+  });
+
+  describe('carry-over debt', () => {
+    it('bills yesterday\'s social/masking load at full weight (1-day delay)', () => {
+      mockDates.pageDateISO.mockImplementation((p) => p.d);
+      stubTag('#type/audhd-log', [{ d: '2026-08-17', domain: 'social-masking', valence: 'strain', intensity: 4 }]);
+      const debt = meter().debt('2026-08-18');
+      expect(debt.total).toBeCloseTo(1.2, 1);
+      expect(debt.breakdown.maskingYesterday).toBeCloseTo(1.2, 1);
+    });
+
+    it('bills the day-before (weekend) load at half weight', () => {
+      mockDates.pageDateISO.mockImplementation((p) => p.d);
+      stubTag('#type/audhd-log', [{ d: '2026-08-16', domain: 'social-masking', valence: 'strain', intensity: 5 }]);
+      stubTag('#type/self-care', [{ d: '2026-08-16', journaling_reflection: true, rest_without_guilt: true }]);
+      const debt = meter().debt('2026-08-18');
+      expect(debt.total).toBeCloseTo(1.0, 1);
+      expect(debt.breakdown.weekendSocial).toBeCloseTo(0.8, 1);
+      expect(debt.breakdown.weekendActivity).toBeCloseTo(0.3, 1);
+    });
+
+    it('counts yesterday\'s in-day energy decline as debt evidence', () => {
+      mockDates.pageDateISO.mockImplementation((p) => p.d);
+      stubTag('#type/state-check-log', [
+        { d: '2026-08-17', energy: 8 },
+        { d: '2026-08-17', energy: 2 },
+      ]);
+      const debt = meter().debt('2026-08-18');
+      expect(debt.breakdown.declineYesterday).toBeCloseTo(3, 1);
+    });
+
+    it('caps total debt at 4', () => {
+      mockDates.pageDateISO.mockImplementation((p) => p.d);
+      stubTag('#type/audhd-log', [
+        { d: '2026-08-17', domain: 'social-masking', valence: 'strain', intensity: 5 },
+        { d: '2026-08-17', domain: 'social-masking', valence: 'strain', intensity: 5 },
+        { d: '2026-08-17', domain: 'social-masking', valence: 'strain', intensity: 5 },
+        { d: '2026-08-17', domain: 'social-masking', valence: 'strain', intensity: 5 },
+      ]);
+      stubTag('#type/self-care', [{ d: '2026-08-16', journaling_reflection: true, rest_without_guilt: true, daylight_10_min: true }]);
+      expect(meter().debt('2026-08-18').total).toBe(4);
+    });
+
+    it('reduces modelled spoons when sleep was fine but the weekend was heavy', () => {
+      mockDates.pageDateISO.mockImplementation((p) => p.d);
+      const stubFresh = () => {
+        stubTag('#type/sleep', [{ d: '2026-08-18', hours_slept: 8, restedness: 4 }]);
+      };
+      stubFresh();
+      const rested = meter().modelled({}, '2026-08-18');
+
+      stubTag('#type/audhd-log', [{ d: '2026-08-17', domain: 'social-masking', valence: 'strain', intensity: 5 }]);
+      const hungover = meter().modelled({}, '2026-08-18');
+
+      expect(hungover).toBeLessThan(rested);
+    });
+
+    it('exposes a human-readable explanation naming the debt sources', () => {
+      mockDates.pageDateISO.mockImplementation((p) => p.d);
+      stubTag('#type/audhd-log', [{ d: '2026-08-17', domain: 'social-masking', valence: 'strain', intensity: 4 }]);
+      const m = meter();
+      const explanation = m.debtExplanation('2026-08-18');
+      expect(explanation).toMatch(/−1\.2 carry-over/);
+      expect(explanation).toMatch(/social\/masking from 2026-08-17/);
+    });
+
+    it('returns no explanation when there is no debt', () => {
+      expect(meter().debtExplanation('2026-08-18')).toBeNull();
+    });
+  });
 });

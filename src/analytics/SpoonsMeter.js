@@ -6,8 +6,9 @@ import { TAGS } from "../constants/tags.js";
  * SpoonsMeter — spoon-theory energy accounting for a day: what you BELIEVED
  * you had at day start (self-estimate, noisy interoception), what the MODEL
  * says you had (computed from last night's sleep + prior-day State Check
- * energy), and what you SPENT (believed − evening actual). The DIVERGENCE
- * between believed and modelled is the signal:
+ * energy − carry-over debt), and what you SPENT (believed − evening actual,
+ * or derived from the day's tracker activity when the evening read is absent).
+ * The DIVERGENCE between believed and modelled is the signal:
  *
  *   believed − modelled ≥ +2  → overspend risk (you're running on borrowed spoons)
  *   believed − modelled ≤ −2  → under-confidence (learned low self-estimate)
@@ -16,8 +17,21 @@ import { TAGS } from "../constants/tags.js";
  *   base 6
  *   + sleep component  (hours vs 7.5h target, ±3)
  *   + restedness       (0–5 → −1.5…+1.5)
- *   + prior-day energy (0–10 → −1…+1)
+ *   + prior-day energy (0–10 → ±1…+1)
+ *   − carry-over debt  (see _debtFor)
  *   clamped to [0, 12]
+ *
+ * Derived daily SPENT (until the evening actual_spoons read exists):
+ *   in-day State Check energy decline (max − min energy, capped 4)
+ *   + activity load (routine/self-care completions × 0.25 + exercise 0.5 per 30 min, capped 5)
+ *   + social/masking load (AuDHD social-masking strain entries × intensity, capped 5)
+ *
+ * Carry-over DEBT (delayed spoon costs billed to today):
+ *   yesterday's social/masking load × 1.0 (masking bills ~1 day late)
+ *   + yesterday's activity load × 0.5
+ *   + day-before-yesterday's (weekend) social + activity load × 0.5
+ *   + yesterday's in-day energy decline × 0.5
+ *   capped at 4 total
  *
  * Mirrors TrackerCapacity's constructor-injection pattern — all dependencies
  * injected, no customJS globals, LOCAL date keys throughout (never toISOString).
@@ -43,16 +57,25 @@ export class SpoonsMeter {
     this.SLEEP_TAG = TAGS.SLEEP;
     this.STATE_TAG = TAGS.STATE_CHECK;
     this.SPOONS_TAG = TAGS.SPOONS_CHECK;
+    this.AUDHD_TAG = TAGS.AHDH;
+    this.MORNING_TAG = TAGS.MORNING_ROUTINE;
+    this.NIGHT_TAG = TAGS.NIGHT_ROUTINE;
+    this.SELFCARE_TAG = TAGS.SELFCARE;
+    this.EXERCISE_TAG = TAGS.EXERCISE;
 
     this.MAX_SPOONS = 12;
     this.BASE_SPOONS = 6;
     this.SLEEP_TARGET_H = typeof opts.sleepTargetH === "number" ? opts.sleepTargetH : 7.5;
     this.DIVERGENCE_THRESHOLD = typeof opts.divergenceThreshold === "number" ? opts.divergenceThreshold : 2;
     this.WINDOW_DAYS = 7;
+    this.MAX_DEBT = 4;
+    this.DECLINE_CAP = 4;
+    this.ACTIVITY_CAP = 5;
+    this.SOCIAL_CAP = 5;
   }
 
   // The full read for `dateISO` (defaults to today): believed / modelled /
-  // spent plus the divergence verdict.
+  // spent plus the divergence verdict and carry-over debt breakdown.
   read(dv, dateISO) {
     const day = dateISO || this._dates.todayISO();
     const believed = this._believedFor(day);
@@ -62,7 +85,8 @@ export class SpoonsMeter {
       date: day,
       believed,
       modelled,
-      spent: this._spentFromPage(believed, this._spoonsPage(day)),
+      spent: this._spentFor(day, believed),
+      debt: this.debt(day),
       divergence,
     };
   }
@@ -79,11 +103,13 @@ export class SpoonsMeter {
   }
 
   // MODELLED spoons for the day starting `dateISO` — a function of the night
-  // BEFORE the day and the prior day's State Check energy. Scale 0–12.
+  // BEFORE the day, the prior day's State Check energy, minus carry-over debt
+  // from the last two days' activity and social/masking load. Scale 0–12.
   modelled(dv, dateISO) {
     const day = dateISO || this._dates.todayISO();
     const sleep = this._lastNight(day);
     const priorEnergy = this._priorDayEnergy(day);
+    const debt = this.debt(day);
 
     let score = this.BASE_SPOONS;
 
@@ -99,13 +125,44 @@ export class SpoonsMeter {
       }
     }
 
-    // Prior-day State Check energy 0–10 → ±1 spoon (centred on 5): yesterday's
-    // depletion carries into today (crash/debt is delayed, per spoon theory).
+    // Prior-day State Check energy 0–10 → ±1 spoon (centred on 5).
     if (priorEnergy !== null) {
       score += ((priorEnergy - 5) / 5) * 1;
     }
 
+    // Carry-over debt: yesterday/weekend activity and masking load billed late.
+    score -= debt.total;
+
     return Math.round(Math.max(0, Math.min(this.MAX_SPOONS, score)));
+  }
+
+  // Carry-over debt for the day starting `dateISO`: delayed spoon costs from
+  // the previous two days. Masking/social bills at full weight ~1 day late;
+  // activity load half-weight on both prior days; yesterday's in-day energy
+  // decline counts as evidence of overspend that bleeds into today.
+  debt(dayISO) {
+    const day = dayISO || this._dates.todayISO();
+    const yday = this._shiftISO(day, -1);
+    const day2 = this._shiftISO(day, -2);
+
+    const ySocial = this._socialLoad(yday);
+    const yActivity = this._activityLoad(yday);
+    const d2Social = this._socialLoad(day2);
+    const d2Activity = this._activityLoad(day2);
+    const yDecline = this._inDayDecline(yday);
+
+    const breakdown = {
+      maskingYesterday: ySocial,
+      activityYesterday: this._r2(yActivity * 0.5),
+      weekendSocial: this._r2(d2Social * 0.5),
+      weekendActivity: this._r2(d2Activity * 0.5),
+      declineYesterday: this._r2(yDecline * 0.5),
+    };
+    const total = Math.min(
+      this.MAX_DEBT,
+      this._r2(ySocial + yActivity * 0.5 + (d2Social + d2Activity) * 0.5 + yDecline * 0.5)
+    );
+    return { total, breakdown };
   }
 
   // Divergence verdict for a believed/modelled pair. Flag when |delta| ≥
@@ -119,6 +176,30 @@ export class SpoonsMeter {
     const flag = Math.abs(delta) >= this.DIVERGENCE_THRESHOLD;
     const kind = !flag ? null : delta > 0 ? "overspend-risk" : "under-confidence";
     return { flag, delta, kind };
+  }
+
+  // Human-readable "why is today low" line built from the debt breakdown —
+  // the divergence banner's explanatory suffix.
+  debtExplanation(dayISO) {
+    const debt = this.debt(dayISO);
+    if (debt.total < 0.5) return null;
+    const yday = this._shiftISO(dayISO || this._dates.todayISO(), -1);
+    const day2 = this._shiftISO(dayISO || this._dates.todayISO(), -2);
+    const parts = [];
+    if (debt.breakdown.maskingYesterday >= 1) {
+      parts.push(`${debt.breakdown.maskingYesterday} social/masking from ${yday}`);
+    }
+    const weekend = debt.breakdown.weekendSocial + debt.breakdown.weekendActivity;
+    if (weekend >= 1) {
+      parts.push(`${this._r2(weekend)} load from ${day2}`);
+    }
+    if (debt.breakdown.activityYesterday >= 1) {
+      parts.push(`${debt.breakdown.activityYesterday} activity from ${yday}`);
+    }
+    if (debt.breakdown.declineYesterday >= 1) {
+      parts.push(`${debt.breakdown.declineYesterday} decline through ${yday}`);
+    }
+    return `−${debt.total} carry-over` + (parts.length ? ` (${parts.join(", ")})` : "");
   }
 
   // ── Helpers ──────────────────────────────────────────────────────────────
@@ -146,15 +227,69 @@ export class SpoonsMeter {
   }
 
   _priorDayEnergy(dayISO) {
-    const yday = this._shiftISO(dayISO, -1);
-    const byDate = this._pagesByDate(this.STATE_TAG);
-    const pages = byDate.get(yday);
-    if (!pages || !pages.length) return null;
-    const energies = pages
-      .map((p) => (typeof p.energy === "number") ? p.energy : null)
-      .filter((e) => e !== null);
+    const energies = this._dayEnergies(this._shiftISO(dayISO, -1));
     if (!energies.length) return null;
     return energies.reduce((a, b) => a + b, 0) / energies.length;
+  }
+
+  _dayEnergies(dayISO) {
+    const byDate = this._pagesByDate(this.STATE_TAG);
+    const pages = byDate.get(dayISO) || [];
+    return pages
+      .map((p) => (typeof p.energy === "number") ? p.energy : null)
+      .filter((e) => e !== null);
+  }
+
+  // In-day decline: State Check energies that sag across the day (max − min).
+  _inDayDecline(dayISO) {
+    const energies = this._dayEnergies(dayISO);
+    if (energies.length < 2) return 0;
+    return Math.max(0, Math.max(...energies) - Math.min(...energies));
+  }
+
+  // Social/masking load for a day: AuDHD Log strain entries in the
+  // social-masking domain (or masking/social-drain manifestation), weighted
+  // by intensity (0–5 → 0–1.5 spoons each), capped.
+  _socialLoad(dayISO) {
+    const byDate = this._pagesByDate(this.AUDHD_TAG);
+    const pages = byDate.get(dayISO) || [];
+    let load = 0;
+    for (const p of pages) {
+      const social = p.domain === "social-masking" || p.manifestation === "masking" || p.manifestation === "social-drain";
+      if (!social) continue;
+      const strain = p.valence !== "strength";
+      if (!strain) continue;
+      const intensity = (typeof p.intensity === "number") ? p.intensity : 2;
+      load += (intensity / 5) * 1.5;
+    }
+    return Math.min(this.SOCIAL_CAP, this._r2(load));
+  }
+
+  // Activity load for a day: completed routine/self-care checklist items and
+  // exercise duration. Each completion costs 0.25 spoons; exercise 0.5 per
+  // 30 minutes. Capped.
+  _activityLoad(dayISO) {
+    let load = 0;
+    for (const tag of [this.MORNING_TAG, this.NIGHT_TAG, this.SELFCARE_TAG]) {
+      const byDate = this._pagesByDate(tag);
+      for (const p of byDate.get(dayISO) || []) {
+        load += this._countTrueBooleans(p) * 0.25;
+      }
+    }
+    const exByDate = this._pagesByDate(this.EXERCISE_TAG);
+    for (const p of exByDate.get(dayISO) || []) {
+      if (typeof p.duration_min === "number") load += (p.duration_min / 30) * 0.5;
+    }
+    return Math.min(this.ACTIVITY_CAP, this._r2(load));
+  }
+
+  _countTrueBooleans(page) {
+    let n = 0;
+    for (const k of Object.keys(page)) {
+      const v = page[k];
+      if (v === true) n++;
+    }
+    return n;
   }
 
   // The day's spoons-check page (believed/actual live on one entry per day).
@@ -169,13 +304,29 @@ export class SpoonsMeter {
     return p && (typeof p.believed_spoons === "number") ? p.believed_spoons : null;
   }
 
-  // SPENT = believed − evening actual_spoons (never negative; null until the
-  // evening read exists).
-  _spentFromPage(believed, page) {
-    if (believed === null || !page) return null;
-    const actual = (typeof page.actual_spoons === "number") ? page.actual_spoons : null;
-    if (actual === null) return null;
-    return Math.max(0, believed - actual);
+  // SPENT = believed − evening actual_spoons (never negative). Until the
+  // evening read exists, derive an estimate from the day's own tracker
+  // activity: in-day energy decline + activity + social/masking load.
+  _spentFor(dayISO, believed) {
+    const page = this._spoonsPage(dayISO);
+    const actual = page && (typeof page.actual_spoons === "number") ? page.actual_spoons : null;
+    if (believed !== null && actual !== null) {
+      return Math.max(0, believed - actual);
+    }
+    const decline = this._inDayDecline(dayISO);
+    if (decline === 0) {
+      const activity = this._activityLoad(dayISO);
+      const social = this._socialLoad(dayISO);
+      if (activity === 0 && social === 0) return null;
+    }
+    return Math.min(
+      believed !== null ? believed : this.MAX_SPOONS,
+      this._r2(Math.min(this.DECLINE_CAP, decline) + this._activityLoad(dayISO) + this._socialLoad(dayISO))
+    );
+  }
+
+  _r2(n) {
+    return Math.round(n * 10) / 10;
   }
 
   _shiftISO(iso, days) {

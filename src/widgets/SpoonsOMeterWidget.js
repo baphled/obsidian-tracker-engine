@@ -60,11 +60,29 @@ export class SpoonsOMeterWidget {
       card.appendChild(this._bar(row, max));
     }
 
-    if (flagged) {
+    let whyText = null;
+    const delta = read.divergence.delta;
+    if (flagged && delta !== null) {
+      whyText = "Δ believed − modelled = " + delta + " spoons (threshold ±2)";
+    }
+
+    const debt = read.debt;
+    if (debt && typeof debt.total === "number" && debt.total >= 0.5) {
+      const explanation = this._explain(read);
+      const debtEl = document.createElement("div");
+      debtEl.style.cssText = "font-size: 0.85em; color: #b45309; margin-top: 6px;";
+      debtEl.textContent = "📉 Carry-over debt: −" + debt.total + " from yesterday/weekend"
+        + (explanation ? " — " + explanation : "");
+      card.appendChild(debtEl);
+      if (delta !== null) {
+        whyText = "Δ believed − modelled = " + delta + " spoons, of which −" + debt.total + " is carry-over debt";
+      }
+    }
+
+    if (whyText) {
       const why = document.createElement("div");
       why.style.cssText = "font-size: 0.85em; color: var(--text-muted); margin-top: 6px;";
-      const delta = read.divergence.delta;
-      why.textContent = "Δ believed − modelled = " + delta + " spoons (threshold ±2)";
+      why.textContent = whyText;
       card.appendChild(why);
     }
 
@@ -97,5 +115,21 @@ export class SpoonsOMeterWidget {
     wrap.appendChild(val);
 
     return wrap;
+  }
+
+  // Debt explanation line from the meter's breakdown — names WHICH prior-day
+  // load is billing today. Uses the meter's debtExplanation when available,
+  // else renders the raw breakdown.
+  /** @private */
+  _explain(read) {
+    if (this._meter && typeof this._meter.debtExplanation === "function") {
+      return this._meter.debtExplanation(read.date);
+    }
+    const b = read.debt && read.debt.breakdown;
+    if (!b) return null;
+    return Object.entries(b)
+      .filter(([, v]) => v >= 0.5)
+      .map(([k, v]) => `${k} ${v}`)
+      .join(", ") || null;
   }
 }

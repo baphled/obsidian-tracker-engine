@@ -371,9 +371,62 @@ export class MonthlyReview {
       });
       const monthlyAvg = this._derive.windowMeanFromMap(sleepMap, monthStartISO, refISO);
 
+      // Recent-average prediction baseline (reuse windowMeanFromMap — NOT a
+      // bespoke model). Trailing PRED_WINDOW_DAYS up to the month's
+      // classification boundary (`refISO`), inclusive — so a past month's
+      // predictions (if any remain) draw from data current to that month, not
+      // to the live today.
+      const predWinStart = this._addDaysISO(refISO, -(this.PRED_WINDOW_DAYS - 1));
+      const sleepRecent = this._derive.windowMeanFromMap(sleepMap, predWinStart, refISO);
+
+      // Day classification helper (same semantics as WeeklyReview), keyed off
+      // the clamped real-today boundary `refISO`:
+      //   "actual"     — d <= ref AND the metric has a value for d.
+      //   "incomplete" — d <= ref but the metric value is missing.
+      //   "future"     — d > ref.
+      const dayKind = (d, hasValue) => {
+        if (d > refISO) return "future";
+        return hasValue ? "actual" : "incomplete";
+      };
+
+      // Per-day sleep hours: actual when that night was logged; past gaps
+      // (incomplete) predicted from the recent-average; future days stay null —
+      // the month line ends at the last known day. Sleep logs cover the night
+      // you wake on that date.
+      const monthDays = this._allDaysInMonth(monthStartISO, monthEndISO);
+      const sleepRow = monthDays.map((d) => {
+        const has = sleepMap.has(d);
+        const kind = dayKind(d, has);
+        if (kind === "actual") {
+          return { date: d, kind, value: sleepMap.get(d) };
+        }
+        if (kind === "incomplete" && sleepRecent.avg !== null && sleepRecent.n >= this.PRED_MIN_N) {
+          return { date: d, kind, value: sleepRecent.avg, predicted: true };
+        }
+        return { date: d, kind, value: null }; // future or pending — never filled
+      });
+
+      // Per-day energy: same recent-average basis as sleep, but with WEEKLY
+      // semantics — predictions extend into future days (the visible
+      // "predictions" element on the monthly board). Null only when no value
+      // AND the prediction basis does not qualify.
+      const energyRecent = this._derive.windowMeanFromMap(energyMap, predWinStart, refISO);
+      const energyPredOK = energyRecent.avg !== null && energyRecent.n >= this.PRED_MIN_N;
+      const energyRow = monthDays.map((d) => {
+        const has = energyMap.has(d);
+        const kind = dayKind(d, has);
+        if (kind === "actual") {
+          return { date: d, kind, value: energyMap.get(d) };
+        }
+        if (energyPredOK) {
+          return { date: d, kind, value: energyRecent.avg, predicted: true };
+        }
+        return { date: d, kind, value: null };
+      });
+      const energyMonthly = this._derive.windowMeanFromMap(energyMap, monthStartISO, refISO);
+
       // Completion strips (sleep logged days this month).
       const sleepDays = this._daySet(sleepPages, dateOf, inMonthSoFar);
-      const monthDays = this._allDaysInMonth(monthStartISO, monthEndISO);
       const completionStrip = monthDays.map((d) => {
         if (sleepDays.has(d)) return "●";
         if (d > refISO) return "·";
@@ -387,6 +440,16 @@ export class MonthlyReview {
           weeklyAvgs,
           completionStrip,
           sleepDays: sleepDays.size,
+          row: sleepRow,
+          predBasis: (sleepRecent.avg !== null && sleepRecent.n >= this.PRED_MIN_N)
+            ? { avg: sleepRecent.avg, n: sleepRecent.n }
+            : null,
+        },
+        energy: {
+          monthlyAvg: energyMonthly.avg,
+          monthlyN: energyMonthly.n,
+          row: energyRow,
+          predBasis: energyPredOK ? { avg: energyRecent.avg, n: energyRecent.n } : null,
         },
       };
     } catch (_) { /* leave null */ }

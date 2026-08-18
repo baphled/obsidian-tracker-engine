@@ -158,3 +158,141 @@ describe('MonthlyReview cannabis seam', () => {
     helperSpy.mockRestore();
   });
 });
+
+describe('MonthlyReview foundations sleep row', () => {
+  let deps;
+  let review;
+
+  beforeEach(() => {
+    deps = createMockDeps();
+    review = new MonthlyReview({
+      queries: deps.queries,
+      dates: deps.dates,
+      derive: deps.derive,
+      flowerCapG: 60,
+    });
+  });
+
+  it('builds a per-day sleep row across the whole month', async () => {
+    const sleepMap = new Map([
+      ['2026-06-02', 7.5],
+      ['2026-06-05', 6.8],
+    ]);
+    deps.derive.dateMapNumber.mockImplementation((dv, tag) => {
+      if (tag === 'type/sleep') return sleepMap;
+      return new Map();
+    });
+    deps.derive.windowMeanFromMap.mockImplementation((map, start, end) => {
+      if (start === '2026-06-03' && end === '2026-06-09') return { avg: 7.2, n: 3 };
+      return { avg: null, n: 0 };
+    });
+    deps.queries.safePagesByTag.mockImplementation((tag) => {
+      if (tag === '#type/sleep') {
+        return [
+          mockPage('2026-06-02', { hours_slept: 7.5 }),
+          mockPage('2026-06-05', { hours_slept: 6.8 }),
+        ];
+      }
+      return [];
+    });
+
+    const data = await review.buildData({});
+    const sleep = data.foundations.sleep;
+
+    expect(sleep.row).toHaveLength(30);
+    expect(sleep.row[0]).toEqual({ date: '2026-06-01', kind: 'incomplete', value: 7.2, predicted: true });
+    expect(sleep.row[1]).toEqual({ date: '2026-06-02', kind: 'actual', value: 7.5 });
+    expect(sleep.row[4]).toEqual({ date: '2026-06-05', kind: 'actual', value: 6.8 });
+    expect(sleep.row[9]).toEqual({ date: '2026-06-10', kind: 'future', value: null });
+    expect(sleep.row[29]).toEqual({ date: '2026-06-30', kind: 'future', value: null });
+    expect(sleep.predBasis).toEqual({ avg: 7.2, n: 3 });
+    expect(sleep.monthlyAvg).toBeDefined();
+    expect(sleep.weeklyAvgs).toHaveLength(5);
+    expect(sleep.completionStrip).toHaveLength(30);
+    expect(sleep.sleepDays).toBe(2);
+  });
+
+  it('leaves non-actual days null when no prediction basis exists', async () => {
+    const sleepMap = new Map([['2026-06-02', 7.5]]);
+    deps.derive.dateMapNumber.mockImplementation((dv, tag) => {
+      if (tag === 'type/sleep') return sleepMap;
+      return new Map();
+    });
+    deps.queries.safePagesByTag.mockImplementation((tag) => {
+      if (tag === '#type/sleep') return [mockPage('2026-06-02', { hours_slept: 7.5 })];
+      return [];
+    });
+
+    const data = await review.buildData({});
+    const sleep = data.foundations.sleep;
+
+    expect(sleep.predBasis).toBeNull();
+    expect(sleep.row[0]).toEqual({ date: '2026-06-01', kind: 'incomplete', value: null });
+    expect(sleep.row[1]).toEqual({ date: '2026-06-02', kind: 'actual', value: 7.5 });
+    expect(sleep.row[9]).toEqual({ date: '2026-06-10', kind: 'future', value: null });
+  });
+});
+
+describe('MonthlyReview foundations energy row', () => {
+  let deps;
+  let review;
+
+  beforeEach(() => {
+    deps = createMockDeps();
+    review = new MonthlyReview({
+      queries: deps.queries,
+      dates: deps.dates,
+      derive: deps.derive,
+      flowerCapG: 60,
+    });
+  });
+
+  it('builds a per-day energy row with predictions extending into future days', async () => {
+    const energyMap = new Map([
+      ['2026-06-02', 6.5],
+      ['2026-06-05', 7.0],
+    ]);
+    deps.derive.dateMapNumber.mockImplementation((dv, tag) => {
+      if (tag === 'type/state-check-log') return energyMap;
+      return new Map();
+    });
+    deps.derive.windowMeanFromMap.mockImplementation((map) => {
+      if (map === energyMap) return { avg: 6.8, n: 3 };
+      return { avg: null, n: 0 };
+    });
+
+    const data = await review.buildData({});
+    const energy = data.foundations.energy;
+
+    expect(energy).toBeDefined();
+    expect(energy.row).toHaveLength(30);
+    expect(energy.row[0]).toEqual({ date: '2026-06-01', kind: 'incomplete', value: 6.8, predicted: true });
+    expect(energy.row[1]).toEqual({ date: '2026-06-02', kind: 'actual', value: 6.5 });
+    expect(energy.row[4]).toEqual({ date: '2026-06-05', kind: 'actual', value: 7.0 });
+    expect(energy.row[9]).toEqual({ date: '2026-06-10', kind: 'future', value: 6.8, predicted: true });
+    expect(energy.row[29]).toEqual({ date: '2026-06-30', kind: 'future', value: 6.8, predicted: true });
+    expect(energy.predBasis).toEqual({ avg: 6.8, n: 3 });
+    expect(energy.monthlyAvg).toBeDefined();
+    expect(energy.monthlyN).toBeDefined();
+
+    // Regression guard: sleep keeps its future = null asymmetry.
+    expect(data.foundations.sleep.row[9]).toEqual({ date: '2026-06-10', kind: 'future', value: null });
+  });
+
+  it('leaves energy days null when no prediction basis exists', async () => {
+    const energyMap = new Map([['2026-06-02', 6.5]]);
+    deps.derive.dateMapNumber.mockImplementation((dv, tag) => {
+      if (tag === 'type/state-check-log') return energyMap;
+      return new Map();
+    });
+    deps.derive.windowMeanFromMap.mockImplementation(() => ({ avg: null, n: 0 }));
+
+    const data = await review.buildData({});
+    const energy = data.foundations.energy;
+
+    expect(energy.predBasis).toBeNull();
+    expect(energy.row[0]).toEqual({ date: '2026-06-01', kind: 'incomplete', value: null });
+    expect(energy.row[1]).toEqual({ date: '2026-06-02', kind: 'actual', value: 6.5 });
+    expect(energy.row[9]).toEqual({ date: '2026-06-10', kind: 'future', value: null });
+  });
+});

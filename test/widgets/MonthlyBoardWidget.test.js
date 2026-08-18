@@ -23,6 +23,29 @@ function createMockData() {
         sleepDays: 4,
         weeklyAvgs: [{ start: '2026-06-01', avg: 7.1, n: 4 }],
         completionStrip: '●●●●···',
+        row: Array.from({ length: 30 }, (_, i) => {
+          const date = `2026-06-${String(i + 1).padStart(2, '0')}`;
+          if (i === 1) return { date, kind: 'actual', value: 7.5 };
+          if (i === 4) return { date, kind: 'actual', value: 6.8 };
+          if (i < 9) return { date, kind: 'incomplete', value: 7.2, predicted: true };
+          return { date, kind: 'future', value: null };
+        }),
+      },
+      energy: {
+        monthlyAvg: 6.5,
+        monthlyN: 3,
+        row: Array.from({ length: 30 }, (_, i) => {
+          const date = `2026-06-${String(i + 1).padStart(2, '0')}`;
+          if (i === 1) return { date, kind: 'actual', value: 6.5 };
+          if (i === 4) return { date, kind: 'actual', value: 7.0 };
+          if (i < 9) return { date, kind: 'incomplete', value: 6.8, predicted: true };
+          return { date, kind: 'future', value: 6.8, predicted: true };
+        }),
+      },
+    },
+    comparison: {
+      deltas: {
+        energy: { comparable: true, dir: 'up', diff: 0.4, upIsGood: true },
       },
     },
     state: {
@@ -71,8 +94,8 @@ function createMockReview(overrides) {
 function createMockViz() {
   return {
     hasCharts: vi.fn(() => true),
-    lineChart: vi.fn(() => {}),
-    barChart: vi.fn(() => {}),
+    lineChart: vi.fn(),
+    barChart: vi.fn(),
     miniBars: vi.fn((values) => {
       const d = document.createElement('div');
       d.textContent = (values || []).map((value) => (value === null ? '·' : '█')).join('');
@@ -131,5 +154,88 @@ describe('MonthlyBoardWidget', () => {
 
     expect(container.textContent).not.toContain('undefined g cap');
     expect(container.textContent).toContain('Allowance-period flower vs cap unavailable');
+  });
+
+  it('renders the day-by-day sleep chart as one continuous line when charts are available', async () => {
+    const viz = createMockViz();
+    const widget = new MonthlyBoardWidget({
+      monthlyReview: createMockReview(),
+      viz,
+      i18n: testI18n,
+    });
+
+    await widget.render({}, container, { i18n: testI18n });
+
+    const sleepCall = /** @type {any} */ (viz.lineChart.mock.calls.find((c) => c[2] && c[2].tag === 'sleepChart'));
+    expect(sleepCall).toBeDefined();
+    expect(sleepCall[1].type).toBe('line');
+    const { labels, datasets } = sleepCall[1].data;
+    expect(labels[0]).toBe('01');
+    expect(labels[29]).toBe('30');
+
+    const sleepDs = datasets.find((ds) => ds.label === 'Sleep h');
+    expect(sleepDs).toBeDefined();
+    expect(sleepDs.data).toHaveLength(30);
+    expect(sleepDs.data[1]).toBe(7.5);
+    expect(sleepDs.data[4]).toBe(6.8);
+    expect(sleepDs.data[0]).toBe(7.2);
+    expect(sleepDs.data[9]).toBeNull();
+    expect(sleepDs.spanGaps).toBe(true);
+    expect(typeof sleepDs.segment.borderDash).toBe('function');
+
+    const dash = sleepDs.segment.borderDash;
+    expect(dash({ p0: { index: 1 }, p1: { index: 4 } })).toBeUndefined();
+    expect(dash({ p0: { index: 1 }, p1: { index: 2 } })).toEqual([5, 5]);
+    expect(dash({ p0: { index: 0 }, p1: { index: 1 } })).toEqual([5, 5]);
+
+    expect(datasets.find((ds) => ds.label === 'Sleep predicted')).toBeUndefined();
+    expect(datasets.some((ds) => ds.label === '7 h target')).toBe(true);
+  });
+
+  it('renders the foundations energy chart with actual + predicted datasets and caption', async () => {
+    const viz = createMockViz();
+    const widget = new MonthlyBoardWidget({
+      monthlyReview: createMockReview(),
+      viz,
+      i18n: testI18n,
+    });
+
+    await widget.render({}, container, { i18n: testI18n });
+
+    const energyCall = /** @type {any} */ (viz.lineChart.mock.calls.find((c) => c[2] && c[2].tag === 'foundationsEnergyChart'));
+    expect(energyCall).toBeDefined();
+    expect(energyCall[1].type).toBe('line');
+    const { labels, datasets } = energyCall[1].data;
+    expect(labels).toHaveLength(30);
+    expect(labels[0]).toBe('01');
+    expect(labels[29]).toBe('30');
+
+    const actualDs = datasets.find((ds) => ds.label === 'Energy actual');
+    expect(actualDs).toBeDefined();
+    expect(actualDs.data).toHaveLength(30);
+    expect(actualDs.data[1]).toBe(6.5);
+    expect(actualDs.data[4]).toBe(7.0);
+    expect(actualDs.data[0]).toBeNull();
+    expect(actualDs.data[9]).toBeNull();
+    expect(actualDs.spanGaps).toBe(false);
+    expect(actualDs.pointRadius).toBe(2);
+
+    const predictedDs = datasets.find((ds) => ds.label === 'Energy predicted');
+    expect(predictedDs).toBeDefined();
+    expect(predictedDs.data[0]).toBe(6.8);
+    expect(predictedDs.data[9]).toBe(6.8);
+    expect(predictedDs.data[29]).toBe(6.8);
+    expect(predictedDs.borderDash).toEqual([5, 5]);
+    expect(predictedDs.spanGaps).toBe(true);
+    expect(predictedDs.pointRadius).toBe(1);
+
+    const y = energyCall[1].options.scales.y;
+    expect(y.min).toBe(0);
+    expect(y.max).toBe(10);
+    expect(y.ticks.stepSize).toBe(2);
+
+    expect(container.textContent).toContain('🔋 Energy 6.5/10');
+    expect(container.textContent).toContain('↗');
+    expect(container.textContent).toContain('vs last month');
   });
 });

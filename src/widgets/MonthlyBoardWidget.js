@@ -187,6 +187,26 @@ export class MonthlyBoardWidget {
           c.appendChild(this._deltaChips(data.comparison));
         }
 
+        if (f.energy) {
+          const e = f.energy;
+          const eCap = document.createElement("div");
+          eCap.style.cssText = "margin: 0 0 8px 0; font-size: 0.92em;";
+          const eAvg = e.monthlyAvg;
+          const eN = e.monthlyN;
+          const dl = data.comparison && data.comparison.deltas ? data.comparison.deltas.energy : null;
+          let arrow = "→";
+          let arrowColour = "var(--text-muted)";
+          if (dl && dl.dir === "up") { arrow = "↗"; arrowColour = "var(--color-green, #4a8a3a)"; }
+          else if (dl && dl.dir === "down") { arrow = "↘"; arrowColour = "var(--color-red, #c84a4a)"; }
+          eCap.innerHTML = `<strong>🔋 Energy ${this._round(eAvg, 1)}/10</strong> `
+            + `<span style="color:${arrowColour}; font-weight:600;">${arrow}</span>`
+            + (data.comparison ? ` <span style="color:var(--text-muted);">vs last month</span>` : "")
+            + ` <span style="color:var(--text-muted); font-size:0.85em;">· ${eN} day${eN === 1 ? "" : "s"} logged</span>`;
+          c.appendChild(eCap);
+
+          this._renderFoundationsEnergyChart(c, f, chartsOK, note);
+        }
+
         this._renderSleepChart(c, meta, f, chartsOK, note, weekLabels);
 
         // Completion strip (days logged in the month).
@@ -466,35 +486,82 @@ export class MonthlyBoardWidget {
     }
   }
 
+  _renderFoundationsEnergyChart(parent, foundations, chartsOK, note) {
+    const row = foundations && foundations.energy && Array.isArray(foundations.energy.row) ? foundations.energy.row : null;
+    if (!row || !row.length) { note(parent, "Energy: no per-day series this month."); return; }
+    if (!chartsOK) { note(parent, "Energy chart unavailable (no Charts plugin) — see the table below."); return; }
+
+    try {
+      const labels = row.map((r) => (r && r.date) ? r.date.slice(8, 10) : "");
+      const actual = row.map((r) => (r && !r.predicted && typeof r.value === "number") ? r.value : null);
+      const predicted = row.map((r) => (r && r.predicted && typeof r.value === "number") ? r.value : null);
+      const grid = "var(--background-modifier-border)";
+
+      const datasets = [
+        { label: "Energy actual", data: actual, borderColor: "rgba(80,150,220,1)", backgroundColor: "rgba(80,150,220,0.15)", tension: 0.3, spanGaps: false, fill: false, pointRadius: 2 },
+      ];
+      if (predicted.some((v) => v !== null)) {
+        datasets.push({ label: "Energy predicted", data: predicted, borderColor: "rgba(80,150,220,0.75)", borderDash: [5, 5], tension: 0.3, spanGaps: true, fill: false, pointRadius: 1, pointStyle: "circle" });
+      }
+
+      const cont = document.createElement("div");
+      cont.style.cssText = "max-width: 100%; min-height: 170px; margin: 4px 0;";
+      parent.appendChild(cont);
+
+      this._viz.lineChart(cont, {
+        type: "line",
+        data: { labels, datasets },
+        options: {
+          responsive: true, maintainAspectRatio: true, aspectRatio: 2.4,
+          scales: {
+            y: { min: 0, max: 10, ticks: { stepSize: 2, color: "var(--text-muted)" }, grid: { color: grid }, title: { display: true, text: "Energy (0\u201310)", color: "var(--text-muted)" } },
+            x: { ticks: { color: "var(--text-muted)", maxRotation: 0, autoSkip: true, maxTicksLimit: 12 }, grid: { display: false } },
+          },
+          plugins: {
+            legend: { position: "bottom", labels: { color: "var(--text-muted)", boxWidth: 12, font: { size: 10 } } },
+            tooltip: { callbacks: {} },
+          },
+        },
+      }, {
+        tag: "foundationsEnergyChart",
+        fallback: () => note(parent, "Energy chart failed to render — see the table below."),
+      });
+      note(parent, "Dashed = predicted days (recent-average projection).");
+    } catch (err) {
+      console.error("[monthly-board:foundationsEnergyChart]", err);
+      note(parent, "Energy chart failed to render — see the table below.");
+    }
+  }
+
   _renderSleepChart(parent, meta, foundations, chartsOK, note, weekLabels) {
-    const weeklyAvgs = foundations && foundations.sleep && Array.isArray(foundations.sleep.weeklyAvgs) ? foundations.sleep.weeklyAvgs : null;
-    if (!weeklyAvgs || !weeklyAvgs.length) { note(parent, "Sleep: no per-week data this month."); return; }
+    const row = foundations && foundations.sleep && Array.isArray(foundations.sleep.row) ? foundations.sleep.row : null;
+    if (!row || !row.length) { note(parent, "Sleep: no per-day series this month."); return; }
     if (!chartsOK) { note(parent, "Sleep chart unavailable (no Charts plugin) — see the table below."); return; }
 
     try {
-      const labels = weekLabels.slice(0, weeklyAvgs.length);
-      const values = weeklyAvgs.map((wk) => (wk && typeof wk.avg === "number") ? wk.avg : null);
-      const barColours = values.map((v) => v === null ? "rgba(120,100,190,0.3)" : "rgba(120,100,190,0.85)");
+      const labels = row.map((r) => (r && r.date) ? r.date.slice(8, 10) : "");
+      const values = row.map((r) => (r && typeof r.value === "number") ? r.value : null);
+      const predictedFlags = row.map((r) => !!(r && r.predicted));
       const flat7 = labels.map(() => 7);
       const grid = "var(--background-modifier-border)";
 
       const datasets = [
         { type: "line", label: "7 h target", data: flat7, borderColor: "rgba(90,180,110,0.7)", borderWidth: 1.5, borderDash: [4, 4], pointRadius: 0, fill: false },
-        { label: "Sleep h", data: values, backgroundColor: barColours, borderColor: barColours, borderWidth: 1, borderRadius: 3 },
+        { label: "Sleep h", data: values, borderColor: "rgba(120,100,190,0.85)", tension: 0.3, spanGaps: true, fill: false, pointRadius: 0, segment: { borderDash: (ctx) => (predictedFlags[ctx.p1.index] || predictedFlags[ctx.p0.index]) ? [5, 5] : undefined } },
       ];
 
       const cont = document.createElement("div");
       cont.style.cssText = "max-width: 100%; min-height: 170px; margin: 8px 0 2px 0;";
       parent.appendChild(cont);
 
-      this._viz.barChart(cont, {
-        type: "bar",
+      this._viz.lineChart(cont, {
+        type: "line",
         data: { labels, datasets },
         options: {
           responsive: true, maintainAspectRatio: true, aspectRatio: 2.4,
           scales: {
             y: { beginAtZero: true, suggestedMax: 10, ticks: { stepSize: 2, color: "var(--text-muted)" }, grid: { color: grid }, title: { display: true, text: "Hours slept", color: "var(--text-muted)" } },
-            x: { ticks: { color: "var(--text-muted)", maxRotation: 0 }, grid: { display: false } },
+            x: { ticks: { color: "var(--text-muted)", maxRotation: 0, autoSkip: true, maxTicksLimit: 12 }, grid: { display: false } },
           },
           plugins: {
             legend: { position: "bottom", labels: { color: "var(--text-muted)", boxWidth: 12, font: { size: 10 } } },
@@ -504,7 +571,7 @@ export class MonthlyBoardWidget {
         tag: "sleepChart",
         fallback: () => note(parent, "Sleep chart failed to render — see the table below."),
       });
-      note(parent, "Predicted nights (recent-average projection) are shown in lighter bars.");
+      note(parent, "Dashed = predicted nights (recent-average projection).");
     } catch (err) {
       console.error("[monthly-board:sleepChart]", err);
       note(parent, "Sleep chart failed to render — see the table below.");

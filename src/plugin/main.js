@@ -29,7 +29,11 @@ import { registerCreateTrackerCommand } from './commands/create-tracker.js';
 import { DEFAULT_SETTINGS, loadSettings, saveSettings } from './settings.js';
 import { FileSystemAdapter } from '../adapters/FileSystemAdapter.js';
 import { FileClassReader } from '../components/FileClassReader.js';
-import { TAGS } from '../constants/tags.js';
+import {
+  WidgetRegistry,
+  registerBuiltinWidgets,
+  registerPersonalWidgets,
+} from '../components/WidgetRegistry.js';
 
 /**
  * Locale messages map for i18n injection.
@@ -812,110 +816,18 @@ await this._exposeGlobal();
     const d = this._dashboardDeps;
     if (!d) return null;
 
-      const {
-        dates, derive, queries, modals, files,
-        correlations, viz, weeklyReview, monthlyReview, yearlyReview, capacity, format,
-        fsAdapter, obsAdapter, i18n, dvAdapter, schema, fileClassReader,
-      } = d;
-
-    switch (name) {
-      case 'today-board': {
-        const CannabisDoseLogReader = Engine.CannabisDoseLogReader;
-        const CannabisCapWidget = Engine.CannabisCapWidget;
-        const doseLogReader = new CannabisDoseLogReader({
-          dates,
-          queryPages: (dv) => queries.safePagesByTag(dv, TAGS.CANNABIS),
-        });
-        return new Engine.TodayBoardWidget({
-          queries,
-          dates,
-          derive,
-          doseLogReader,
-          cannabisCapWidget: new CannabisCapWidget({ dvAdapter, dates, derive, i18n, settings: this._settingsStore, doseLogReader }),
-          settings: this._settingsStore,
-          modals,
-          obsAdapter,
-          fsAdapter,
-          fileClassReader,
-          i18n,
-        });
-      }
-      case 'inventory':
-        return new Engine.InventoryWidget({ derive, dates, i18n, settings: this._settingsStore });
-      case 'to-log-complete':
-        return new Engine.ToLogCompleteWidget({
-          queries,
-          dates,
-          widgetLoader: { load: (n) => this.getDashboardWidget(n) },
-          app: this.app,
-          i18n,
-        });
-      case 'forecast':
-        return new Engine.ForecastWidget({ derive, queries, dates, i18n });
-      case 'state-comparison':
-        return new Engine.StateComparisonWidget({ derive, queries, dates });
-      case 'day-overview': {
-        const dayDoseLogReader = new Engine.CannabisDoseLogReader({
-          dates,
-          queryPages: (dv) => queries.safePagesByTag(dv, TAGS.CANNABIS),
-        });
-        return new Engine.DayOverviewWidget({
-          queries,
-          dates,
-          modals,
-          files,
-          derive,
-          doseLogReader: dayDoseLogReader,
-          i18n,
-          notify: {
-            notify: (msg) => {
-              try { new (require('obsidian').Notice)(msg); } catch (_) { }
-            },
-          },
-        });
-      }
-      case 'weekly-board':
-        return new Engine.WeeklyBoardWidget({ weeklyReview, viz, i18n });
-      case 'monthly-board':
-        return new Engine.MonthlyBoardWidget({ monthlyReview, viz, i18n });
-      case 'yearly-board':
-        return new Engine.YearlyBoardWidget({ yearlyReview, viz, i18n });
-      case 'sleep-cannabis-correlation':
-        return new Engine.SleepCannabisCorrelationWidget({ correlations, dates, i18n });
-      case 'audhd-leverage':
-        return new Engine.AuDHDLeverageWidget({ queries, format });
-      case 'capacity-dashboard':
-        return new Engine.CapacityDashboardWidget({ capacity, dates, i18n });
-      case 'incomplete-logs':
-        return new Engine.IncompleteLogsWidget({ schema, queries, dates });
-      case 'quick-capture':
-        return new Engine.QuickCaptureWidget({
-          capture: new Engine.TemplaterCapture({ obsAdapter, i18n }),
-        });
-      case 'tracker-dashboard': {
-        const configStore = new Engine.ConfigStore({
-          trackerConfigs: this._settings?.trackerConfigs || DEFAULT_SETTINGS.trackerConfigs,
-        });
-        // ConfigStore.init() is purely synchronous — merges settings + defaults, no I/O
-        configStore.init();
-        const widget = new Engine.TrackerDashboardWidget();
-        const ctx = {
-          configStore,
-          dvAdapter: d.dvAdapter,
-          trackerDates: d.dates,
-          i18n: d.i18n,
-          openEntry: async (path) => {
-            try { await this.app.workspace.openLinkText(path, '', false); } catch (_) {}
-          },
-        };
-        return {
-          render: (dv, container, opts) => widget.render(container, ctx),
-        };
-      }
-      default:
-        console.warn(`[TrackerEnginePlugin] Unknown dashboard widget: "${name}"`);
-        return null;
+    if (!this._widgetRegistry) {
+      this._widgetRegistry = new WidgetRegistry();
+      registerBuiltinWidgets(this._widgetRegistry, Engine);
+      registerPersonalWidgets(this._widgetRegistry, Engine);
     }
+
+    const factory = this._widgetRegistry.get(name);
+    if (!factory) {
+      console.warn(`[TrackerEnginePlugin] Unknown dashboard widget: "${name}"`);
+      return null;
+    }
+    return factory(d, this);
   }
 
   /**

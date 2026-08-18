@@ -92,3 +92,29 @@ describe('WidgetRegistry', () => {
     expect(registry.names()).toEqual([]);
   });
 });
+
+describe('registerBuiltinWidgets / registerPersonalWidgets', () => {
+  it('registers the full supported dashboard widget set (Phase 1)', async () => {
+    const { registerBuiltinWidgets, registerPersonalWidgets } = await import('../../src/components/WidgetRegistry.js');
+    const reg = new WidgetRegistry();
+    registerBuiltinWidgets(reg, {});
+    registerPersonalWidgets(reg, {});
+    expect(reg.names().sort()).toEqual([
+      'audhd-leverage',
+      'capacity-dashboard',
+      'day-overview',
+      'forecast',
+      'incomplete-logs',
+      'inventory',
+      'monthly-board',
+      'quick-capture',
+      'sleep-cannabis-correlation',
+      'state-comparison',
+      'to-log-complete',
+      'today-board',
+      'tracker-dashboard',
+      'weekly-board',
+      'yearly-board',
+    ]);
+  });
+});

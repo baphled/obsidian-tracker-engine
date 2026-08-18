@@ -101,7 +101,13 @@ export const EngineInit = {
     const dates = new TrackerDates();
 
     // 7. FileClass reader for Metadata-Menu field lookups.
-    const reader = new FileClassReader({ fsAdapter });
+    // trackerConfigs is required for emoji-prefix resolution of personal
+    // FileClass names (e.g. "💤 Daily Sleep Tracker") — ConfigDefaults alone
+    // has no personal tracker icons, so without it those files are unresolvable
+    // and TrackerView reports "no readable fields (incomplete schema)".
+    const readerTrackerConfigs = {};
+    for (const [tag, cfg] of configStore.allConfigs()) readerTrackerConfigs[tag] = cfg;
+    const reader = new FileClassReader({ fsAdapter, trackerConfigs: readerTrackerConfigs });
 
     // 8. Dataview query boundary.
     const queries = new TrackerQueries({ dvAdapter, fsAdapter });

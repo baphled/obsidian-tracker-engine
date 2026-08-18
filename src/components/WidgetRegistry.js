@@ -189,20 +189,3 @@ export function registerBuiltinWidgets(registry, engine) {
   return registry;
 }
 
-/**
- * Register the personal (cannabis/sleep/AuDHD) widget factories on a registry.
- * Kept separate from the generic set so Phase 3 can relocate them wholesale.
- *
- * @param {WidgetRegistry} registry
- * @param {Object} engine — engine barrel exports (Engine)
- * @returns {WidgetRegistry}
- */
-export function registerPersonalWidgets(registry, engine) {
-  registry.register('sleep-cannabis-correlation', (d) =>
-    new engine.SleepCannabisCorrelationWidget({ correlations: d.correlations, dates: d.dates, i18n: d.i18n }));
-  registry.register('audhd-leverage', (d) =>
-    new engine.AuDHDLeverageWidget({ queries: d.queries, format: d.format }));
-  registry.register('capacity-dashboard', (d) =>
-    new engine.CapacityDashboardWidget({ capacity: d.capacity, dates: d.dates, i18n: d.i18n }));
-  return registry;
-}

@@ -24,6 +24,7 @@
 import { TAGS } from "../constants/tags.js";
 import { THRESHOLDS } from "../constants/thresholds.js";
 import { PERSONAL_TRACKER_DEFINITIONS } from "./capture/personal-tracker-definitions.js";
+import { seedPersonalSettings } from "../personal/settings.js";
 
 /**
  * Per-tracker configuration entry.
@@ -66,8 +67,14 @@ export const DEFAULT_SETTINGS = Object.freeze({
   trackerBasePath: 'Tracker',
   fileClassPath: 'Class',
   recentDaysCount: 7,
-  cannabisCapGrams: 28,
   entryMode: 'modal',
+
+  // Personal settings keys (cannabisCapGrams, capacity_*, snapshot_*,
+  // weeklyReview_*, cannabis_flower_cap_g, cannabis_oil_cap_ml,
+  // capacity_heavyCannabisDayG, defaultWeightKg) live in
+  // personal/settings.js as PERSONAL_SETTINGS_SEED. On load they are merged
+  // UNDER persisted data.json values — user edits always win; the seed only
+  // fills gaps for fresh installs.
 
   // ─── Tracker Configs ──────────────────────────────────────────────────────
   // Intentionally EMPTY: the only config source is plugin settings (data.json)
@@ -95,23 +102,11 @@ export const DEFAULT_SETTINGS = Object.freeze({
   insightsLookbackDays: THRESHOLDS.INSIGHTS_LOOKBACK_DAYS,
   mobileCompactMode: false,
 
-  // ─── Thresholds — TrackerCapacity ─────────────────────────────────────────
-  capacity_shortSleepH: 6.5,
-  capacity_heavyCannabis: 18,
-  capacity_heavyNicotine: 12,
-  capacity_energyDip: 2,
-  capacity_historyDays: 28,
-
-  // ─── Thresholds — DailySnapshot ───────────────────────────────────────────
-  snapshot_tdee: THRESHOLDS.DEFAULT_TDEE_KCAL,
-  snapshot_sleepThreshold: 7,
-  snapshot_hydrationMl: THRESHOLDS.HYDRATION_TARGET_ML,
-
-  // ─── Thresholds — WeeklyReview ────────────────────────────────────────────
-  weeklyReview_predWindowDays: 7,
-  weeklyReview_predMinN: 2,
-  weeklyReview_minEnergyDays: 1,
-  weeklyReview_minSleepNights: 1,
+  // ─── Thresholds — personal ───────────────────────────────────────────────
+  // Capacity/snapshot/weekly-review thresholds are personal (see
+  // PERSONAL_SETTINGS_SEED in personal/settings.js). ThresholdStore falls
+  // back to generic THRESHOLDS constants when a personal seed value is
+  // absent.
 
   // ─── Advanced ─────────────────────────────────────────────────────────────
   settingsPath: 'Settings/Tracker Settings',
@@ -390,14 +385,21 @@ export async function loadSettings(plugin) {
   const raw = await plugin.loadData();
 
   if (raw === null || raw === undefined) {
-    return seedPersonalConfigs({ ...DEFAULT_SETTINGS });
+    return seedPersonalConfigs(seedPersonalSettings(DEFAULT_SETTINGS));
   }
 
   if (typeof raw !== 'object' || Array.isArray(raw)) {
-    return seedPersonalConfigs({ ...DEFAULT_SETTINGS });
+    return seedPersonalConfigs(seedPersonalSettings(DEFAULT_SETTINGS));
   }
 
-  return seedPersonalConfigs(mergeSettings(DEFAULT_SETTINGS, normaliseTrackerConfigs(raw)));
+  // Personal scalar settings seed: persisted data.json values win, the seed
+  // fills gaps (same user-owns-data contract as seedPersonalConfigs).
+  return seedPersonalConfigs(
+    seedPersonalSettings(
+      mergeSettings(DEFAULT_SETTINGS, normaliseTrackerConfigs(raw)),
+      raw
+    )
+  );
 }
 
 /**

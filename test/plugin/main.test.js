@@ -3,6 +3,8 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import TrackerEnginePlugin from '../../src/plugin/main.js';
 import { PickerRegistry } from '../../src/plugin/PickerRegistry.js';
 import * as Engine from '../../src/index.js';
+import { seedPersonalConfigs } from '../../src/plugin/settings.js';
+import { seedPersonalSettings } from '../../src/personal/settings.js';
 
 /**
  * Creates a mock settings tab constructor for testing.
@@ -579,8 +581,8 @@ describe('TrackerEnginePlugin', () => {
   // ─── DEFAULT_SETTINGS ───────────────────────────────────────────────
 
   describe('DEFAULT_SETTINGS', () => {
-    it('contains all expected keys with correct defaults', () => {
-      const defaults = TrackerEnginePlugin.DEFAULT_SETTINGS;
+    it('contains all expected keys with correct defaults (seeded)', () => {
+      const defaults = seedPersonalConfigs(seedPersonalSettings(TrackerEnginePlugin.DEFAULT_SETTINGS));
       expect(defaults).toEqual(
         expect.objectContaining({
           debugLogging: false,

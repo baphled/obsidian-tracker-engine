@@ -32,8 +32,8 @@ import { FileClassReader } from '../components/FileClassReader.js';
 import {
   WidgetRegistry,
   registerBuiltinWidgets,
-  registerPersonalWidgets,
 } from '../components/WidgetRegistry.js';
+import { registerPersonalWidgets } from '../personal/widgets.js';
 
 /**
  * Locale messages map for i18n injection.
@@ -373,8 +373,8 @@ export default class TrackerEnginePlugin extends Plugin {
       const { FileSystemAdapter, FileClassReader, TrackerDerive } = Engine;
       const fsAdapter = new FileSystemAdapter();
       const reader = new FileClassReader({ fsAdapter, trackerConfigs: this._settings?.trackerConfigs || seedPersonalConfigs(DEFAULT_SETTINGS).trackerConfigs });
-      const derive = new TrackerDerive({ fileClassReader: reader });
       const s = settings || this._settings || {};
+      const derive = new TrackerDerive({ fileClassReader: reader, defaultWeightKg: s.defaultWeightKg });
 
       // Wrap derive methods with settings-aware overrides so Templater
       // wizard templates get user-configured values instead of hardcoded
@@ -880,7 +880,7 @@ await this._exposeGlobal();
     });
 
     const dates = new Engine.TrackerDates();
-    const derive = new Engine.TrackerDerive({ fileClassReader });
+    const derive = new Engine.TrackerDerive({ fileClassReader, defaultWeightKg: this._settings?.defaultWeightKg });
     const queries = new Engine.TrackerQueries({ dvAdapter, fsAdapter });
     const schema = new Engine.TrackerSchema();
     const modals = new Engine.TrackerModals({ obsAdapter, i18n });
@@ -931,7 +931,7 @@ await this._exposeGlobal();
    * @private
    */
   _buildDeriveFns() {
-    const derive = new Engine.TrackerDerive({ fileClassReader: this._dashboardDeps?.fileClassReader });
+    const derive = new Engine.TrackerDerive({ fileClassReader: this._dashboardDeps?.fileClassReader, defaultWeightKg: this._settings?.defaultWeightKg });
     const s = this._settings || {};
     return {
       caffeineMgForSource: (source) => derive.caffeineMgForSource(source),

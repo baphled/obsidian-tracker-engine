@@ -121,7 +121,7 @@ export class ExplorerView {
       trackerConfigs: engine.plugin && engine.plugin._settings ? engine.plugin._settings.trackerConfigs : {},
     });
     const dates = new engine.TrackerDates();
-    const derive = new engine.TrackerDerive({ fileClassReader });
+    const derive = new engine.TrackerDerive({ fileClassReader, defaultWeightKg: engine.plugin && engine.plugin._settings ? engine.plugin._settings.defaultWeightKg : undefined });
     const correlations = new engine.TrackerCorrelations ? new engine.TrackerCorrelations() : null;
     const thresholdStore = new engine.ThresholdStore({
       settingsStore,

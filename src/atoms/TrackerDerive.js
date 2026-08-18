@@ -60,6 +60,13 @@ export class TrackerDerive {
     this._pageCacheByDV = new WeakMap();
     /** @type {Object|null} */
     this._fileClassReader = opts.fileClassReader || null;
+    // Default bodyweight (kg) — personal value, supplied via plugin settings
+    // (defaultWeightKg from personal/settings.js seed / data.json) by
+    // callers. Falls back to a generic 70 kg default.
+    /** @type {number} */
+    this._defaultWeightKg = typeof opts.defaultWeightKg === 'number' && opts.defaultWeightKg > 0
+      ? opts.defaultWeightKg
+      : 70;
     this._cannabisDerive = opts.cannabisDerive || new CannabisDerive({
       fileClassReader: this._fileClassReader,
       pageDateISO: (page) => this._pageDateISO(page),
@@ -1597,14 +1604,14 @@ export class TrackerDerive {
    * @returns {number} Assumed bodyweight in kg (user-confirmable).
    */
   get DEFAULT_WEIGHT_KG() {
-    return 70;
+    return this._defaultWeightKg;
   }
 
   /**
    * Estimated calories burned for an exercise entry:
    *   kcal = MET × weight(kg) × (duration_min / 60)
    * MET comes from exerciseMet(type, intensity); weight defaults to
-   * DEFAULT_WEIGHT_KG when no `weight_kg` is supplied (the vault has no reliable
+   * weight_kg when no `weight_kg` is supplied (the vault has no reliable
    * kg bodyweight source — see DEFAULT_WEIGHT_KG). Returns a whole number (the
    * FileClass `calories_burned` step is 1) or null when type/duration are missing
    * so the caller keeps `calories_burned` as a manual override.

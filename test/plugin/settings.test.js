@@ -8,6 +8,7 @@ import {
   saveSettings,
   seedPersonalConfigs,
 } from '../../src/plugin/settings.js';
+import { PERSONAL_SETTINGS_SEED, seedPersonalSettings } from '../../src/personal/settings.js';
 import { PERSONAL_TRACKER_DEFINITIONS } from '../../src/plugin/capture/personal-tracker-definitions.js';
 
 /**
@@ -16,6 +17,8 @@ import { PERSONAL_TRACKER_DEFINITIONS } from '../../src/plugin/capture/personal-
  * (see seedPersonalConfigs in src/plugin/settings.js).
  */
 const SEEDED_DEFAULT_TRACKER_CONFIGS = seedPersonalConfigs(DEFAULT_SETTINGS).trackerConfigs;
+/** Personal-key view of the defaults: seedPersonalSettings(DEFAULT_SETTINGS). */
+const SEEDED = seedPersonalSettings(DEFAULT_SETTINGS);
 
 /**
  * Creates a mock plugin with loadData/saveData.
@@ -70,8 +73,9 @@ describe('settings', () => {
         expect(DEFAULT_SETTINGS).toHaveProperty('recentDaysCount', 7);
       });
 
-      it('cannabisCapGrams defaults to 28', () => {
-        expect(DEFAULT_SETTINGS).toHaveProperty('cannabisCapGrams', 28);
+      it('cannabisCapGrams defaults to 28 (personal seed)', () => {
+        expect(SEEDED).toHaveProperty('cannabisCapGrams', 28);
+        expect(DEFAULT_SETTINGS).not.toHaveProperty('cannabisCapGrams');
       });
 
       it('entryMode defaults to modal', () => {
@@ -143,71 +147,96 @@ describe('settings', () => {
 
     describe('Capacity Thresholds', () => {
       it('capacity_shortSleepH defaults to 6.5', () => {
-        expect(DEFAULT_SETTINGS).toHaveProperty('capacity_shortSleepH', 6.5);
+        expect(SEEDED).toHaveProperty('capacity_shortSleepH', 6.5);
       });
 
       it('capacity_heavyCannabis defaults to 18', () => {
-        expect(DEFAULT_SETTINGS).toHaveProperty('capacity_heavyCannabis', 18);
+        expect(SEEDED).toHaveProperty('capacity_heavyCannabis', 18);
       });
 
       it('capacity_heavyNicotine defaults to 12', () => {
-        expect(DEFAULT_SETTINGS).toHaveProperty('capacity_heavyNicotine', 12);
+        expect(SEEDED).toHaveProperty('capacity_heavyNicotine', 12);
       });
 
       it('capacity_energyDip defaults to 2', () => {
-        expect(DEFAULT_SETTINGS).toHaveProperty('capacity_energyDip', 2);
+        expect(SEEDED).toHaveProperty('capacity_energyDip', 2);
       });
 
       it('capacity_historyDays defaults to 28', () => {
-        expect(DEFAULT_SETTINGS).toHaveProperty('capacity_historyDays', 28);
+        expect(SEEDED).toHaveProperty('capacity_historyDays', 28);
       });
     });
 
     describe('Snapshot Thresholds', () => {
       it('snapshot_tdee defaults to 2650', () => {
-        expect(DEFAULT_SETTINGS).toHaveProperty('snapshot_tdee', 2650);
+        expect(SEEDED).toHaveProperty('snapshot_tdee', 2650);
       });
 
       it('snapshot_sleepThreshold defaults to 7', () => {
-        expect(DEFAULT_SETTINGS).toHaveProperty('snapshot_sleepThreshold', 7);
+        expect(SEEDED).toHaveProperty('snapshot_sleepThreshold', 7);
       });
 
       it('snapshot_hydrationMl defaults to 2000', () => {
-        expect(DEFAULT_SETTINGS).toHaveProperty('snapshot_hydrationMl', 2000);
+        expect(SEEDED).toHaveProperty('snapshot_hydrationMl', 2000);
       });
     });
 
     describe('Weekly Thresholds', () => {
       it('weeklyReview_predWindowDays defaults to 7', () => {
-        expect(DEFAULT_SETTINGS).toHaveProperty('weeklyReview_predWindowDays', 7);
+        expect(SEEDED).toHaveProperty('weeklyReview_predWindowDays', 7);
       });
 
       it('weeklyReview_predMinN defaults to 2', () => {
-        expect(DEFAULT_SETTINGS).toHaveProperty('weeklyReview_predMinN', 2);
+        expect(SEEDED).toHaveProperty('weeklyReview_predMinN', 2);
       });
 
       it('weeklyReview_minEnergyDays defaults to 1', () => {
-        expect(DEFAULT_SETTINGS).toHaveProperty('weeklyReview_minEnergyDays', 1);
+        expect(SEEDED).toHaveProperty('weeklyReview_minEnergyDays', 1);
       });
 
       it('weeklyReview_minSleepNights defaults to 1', () => {
-        expect(DEFAULT_SETTINGS).toHaveProperty('weeklyReview_minSleepNights', 1);
+        expect(SEEDED).toHaveProperty('weeklyReview_minSleepNights', 1);
       });
     });
 
+  });
+
+  describe('seedPersonalSettings', () => {
+    it('persisted user value wins over the seed', () => {
+      const seeded = seedPersonalSettings({ debugLogging: false }, { cannabisCapGrams: 14, capacity_shortSleepH: 5 });
+      expect(seeded.cannabisCapGrams).toBe(14);
+      expect(seeded.capacity_shortSleepH).toBe(5);
+      expect(seeded.snapshot_tdee).toBe(PERSONAL_SETTINGS_SEED.snapshot_tdee);
+    });
+
+    it('seed fills missing personal keys', () => {
+      const seeded = seedPersonalSettings({ debugLogging: true });
+      for (const [key, value] of Object.entries(PERSONAL_SETTINGS_SEED)) {
+        expect(seeded[key]).toBe(value);
+      }
+      expect(seeded.debugLogging).toBe(true);
+    });
+
+    it('does not mutate the base object', () => {
+      const base = Object.freeze({ debugLogging: false });
+      const seeded = seedPersonalSettings(base, { cannabisCapGrams: 7 });
+      expect(seeded).not.toBe(base);
+      expect(base).not.toHaveProperty('cannabisCapGrams');
+      expect(seeded.cannabisCapGrams).toBe(7);
+    });
   });
 
   describe('loadSettings', () => {
     it('returns defaults when loadData returns null', async () => {
       const plugin = createMockPlugin(null);
       const settings = await loadSettings(plugin);
-      expect(settings).toEqual(seedPersonalConfigs(DEFAULT_SETTINGS));
+      expect(settings).toEqual(seedPersonalConfigs(seedPersonalSettings(DEFAULT_SETTINGS)));
     });
 
     it('returns defaults when loadData returns undefined', async () => {
       const plugin = createMockPlugin(undefined);
       const settings = await loadSettings(plugin);
-      expect(settings).toEqual(seedPersonalConfigs(DEFAULT_SETTINGS));
+      expect(settings).toEqual(seedPersonalConfigs(seedPersonalSettings(DEFAULT_SETTINGS)));
     });
 
     it('returns defaults when loadData returns an empty object', async () => {
@@ -404,7 +433,7 @@ describe('settings', () => {
       await saveSettings(plugin, { ...DEFAULT_SETTINGS });
       const loaded = await loadSettings(plugin);
       expect(Object.keys(loaded).sort()).toEqual(
-        Object.keys(DEFAULT_SETTINGS).sort(),
+        Object.keys(seedPersonalSettings(DEFAULT_SETTINGS)).sort(),
       );
     });
 

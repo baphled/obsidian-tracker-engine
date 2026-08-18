@@ -60,10 +60,8 @@
  *   readonly TREND_DELTA_DERIVE: number,
  *   readonly DRIFT_THRESHOLD_PCT: number,
  *   readonly SLEEP_MEAN_WINDOW_DAYS: number,
- *   readonly CANNABIS_FLOWER_CAP_G: number,
  *   readonly CANNABIS_OIL_CAP_ML: number,
  *   readonly HEAVY_CANNABIS_THRESHOLD: number,
- *   readonly HEAVY_CANNABIS_DAY_G: number,
  *   readonly CANNABIS_CAP_HIGH_PCT: number,
  *   readonly CANNABIS_CAP_LOW_PCT: number,
  *   readonly CANNABIS_GRID_CELLS: number,
@@ -75,8 +73,6 @@
  *   readonly EXERCISE_MET_LOW: number,
  *   readonly EXERCISE_MET_MODERATE: number,
  *   readonly EXERCISE_MET_HIGH: number,
- *   readonly DEFAULT_TDEE_KCAL: number,
- *   readonly DEFAULT_WEIGHT_KG: number,
  *   readonly WEEKLY_REVIEW_SLICE_LIMIT: number,
  *   readonly CAPACITY_PROJECTED_DENOMINATOR: number,
  *   readonly CELL_HEIGHT_PX: number,
@@ -85,7 +81,6 @@
  *   readonly INSIGHTS_SLEEP_SPLIT_H: number,
  *   readonly INSIGHTS_MIN_ENERGY_SLEEP_PAIRS: number,
  *   readonly INSIGHTS_MIN_DOW_DOSES: number,
- *   readonly CANNABIS_PRODUCTS: ReadonlyArray<string>,
  *   readonly INSIGHTS_MIN_TREND_WEEKS: number,
  *   readonly INSIGHTS_CANNABIS_TREND_DELTA: number,
  *   readonly RECENT_DOSES_DAYS: number,
@@ -171,10 +166,7 @@ export const THRESHOLDS = Object.freeze({
   SLEEP_MEAN_WINDOW_DAYS: 3,
 
   // ── Cannabis thresholds ──
-  CANNABIS_FLOWER_CAP_G: 60,
-  CANNABIS_OIL_CAP_ML: 30,
-  HEAVY_CANNABIS_THRESHOLD: 12,  // sessions ceiling (secondary signal); kept for backward-compat
-  HEAVY_CANNABIS_DAY_G: 2.0,  // primary threshold: grams of flower per day (>2g/day = prescriber review threshold)
+  HEAVY_CANNABIS_THRESHOLD: 12,  // sessions ceiling (secondary signal); generic-safe default
   CANNABIS_CAP_HIGH_PCT: 85,
   CANNABIS_CAP_LOW_PCT: 65,
   CANNABIS_GRID_CELLS: 10,
@@ -192,8 +184,6 @@ export const THRESHOLDS = Object.freeze({
   EXERCISE_MET_HIGH: 1.25,
 
   // ── Defaults ──
-  DEFAULT_TDEE_KCAL: 2650,
-  DEFAULT_WEIGHT_KG: 70,
 
   // ── Slice/limit constants ──
   WEEKLY_REVIEW_SLICE_LIMIT: 6,
@@ -206,7 +196,6 @@ export const THRESHOLDS = Object.freeze({
   INSIGHTS_SLEEP_SPLIT_H: 7,
   INSIGHTS_MIN_ENERGY_SLEEP_PAIRS: 5,
   INSIGHTS_MIN_DOW_DOSES: 7,
-  CANNABIS_PRODUCTS: Object.freeze(["SOMAÍ T10:C10", "Blackberry CBG", "Tangerine Boost", "Apple Gelato"]),
   INSIGHTS_MIN_TREND_WEEKS: 4,
   INSIGHTS_CANNABIS_TREND_DELTA: 0.5,
 

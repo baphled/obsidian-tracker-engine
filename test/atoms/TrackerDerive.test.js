@@ -388,6 +388,14 @@ it('exerciseCaloriesBurned returns null when type/duration missing', () => {
   expect(td.exerciseCaloriesBurned({ type: 'run' })).toBeNull();
 });
 
+it('DEFAULT_WEIGHT_KG falls back to generic 70 and honours personal defaultWeightKg override', () => {
+  expect(td.DEFAULT_WEIGHT_KG).toBe(70);
+  const personal = new TrackerDerive({ defaultWeightKg: 89 });
+  expect(personal.DEFAULT_WEIGHT_KG).toBe(89);
+  // Personal weight flows into calorie estimates (9 MET × 89 kg × 0.5 h ≈ 401)
+  expect(personal.exerciseCaloriesBurned({ type: 'run', duration_min: 30, intensity: 'moderate' })).toBe(401);
+});
+
 // ---- hydrationCaloriesForType ------------------------------------------------
 
 it('hydrationCaloriesForType estimates kcal for known type x volume', () => {

@@ -95,7 +95,8 @@ describe('WidgetRegistry', () => {
 
 describe('registerBuiltinWidgets / registerPersonalWidgets', () => {
   it('registers the full supported dashboard widget set (Phase 1)', async () => {
-    const { registerBuiltinWidgets, registerPersonalWidgets } = await import('../../src/components/WidgetRegistry.js');
+    const { registerBuiltinWidgets } = await import('../../src/components/WidgetRegistry.js');
+    const { registerPersonalWidgets } = await import('../../src/personal/widgets.js');
     const reg = new WidgetRegistry();
     registerBuiltinWidgets(reg, {});
     registerPersonalWidgets(reg, {});

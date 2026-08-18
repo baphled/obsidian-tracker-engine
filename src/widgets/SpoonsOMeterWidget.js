@@ -60,10 +60,18 @@ export class SpoonsOMeterWidget {
       card.appendChild(this._bar(row, max));
     }
 
+    const credit = read.restorationCredit;
+    if (typeof credit === "number" && credit > 0) {
+      card.appendChild(this._bar({ name: "🌱 Restored", value: credit, colour: "#16a34a" }, max));
+    }
+
     let whyText = null;
     const delta = read.divergence.delta;
     if (flagged && delta !== null) {
       whyText = "Δ believed − modelled = " + delta + " spoons (threshold ±2)";
+      if (typeof credit === "number" && credit > 0) {
+        whyText += ", includes 🌱 +" + credit + " restoration credit";
+      }
     }
 
     const debt = read.debt;

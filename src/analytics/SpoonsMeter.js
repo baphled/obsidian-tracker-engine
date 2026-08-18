@@ -62,6 +62,7 @@ export class SpoonsMeter {
     this.NIGHT_TAG = TAGS.NIGHT_ROUTINE;
     this.SELFCARE_TAG = TAGS.SELFCARE;
     this.EXERCISE_TAG = TAGS.EXERCISE;
+    this.RESTORATION_TAG = TAGS.ENERGY_RESTORATION;
 
     this.MAX_SPOONS = 12;
     this.BASE_SPOONS = 6;
@@ -72,6 +73,7 @@ export class SpoonsMeter {
     this.DECLINE_CAP = 4;
     this.ACTIVITY_CAP = 5;
     this.SOCIAL_CAP = 5;
+    this.MAX_RESTORATION = 3;
   }
 
   // The full read for `dateISO` (defaults to today): believed / modelled /
@@ -79,12 +81,14 @@ export class SpoonsMeter {
   read(dv, dateISO) {
     const day = dateISO || this._dates.todayISO();
     const believed = this._believedFor(day);
-    const modelled = this.modelled(dv, day);
+    const restorationCredit = this.restorationCredit(day);
+    const modelled = this.modelled(dv, day, { restorationCredit });
     const divergence = this.divergence(believed, modelled);
     return {
       date: day,
       believed,
       modelled,
+      restorationCredit,
       spent: this._spentFor(day, believed),
       debt: this.debt(day),
       divergence,
@@ -105,11 +109,16 @@ export class SpoonsMeter {
   // MODELLED spoons for the day starting `dateISO` — a function of the night
   // BEFORE the day, the prior day's State Check energy, minus carry-over debt
   // from the last two days' activity and social/masking load. Scale 0–12.
-  modelled(dv, dateISO) {
+  // opts.restorationCredit lets read() pass a precomputed credit so both are
+  // derived from the same Energy Restoration entries.
+  modelled(dv, dateISO, opts = {}) {
     const day = dateISO || this._dates.todayISO();
     const sleep = this._lastNight(day);
     const priorEnergy = this._priorDayEnergy(day);
     const debt = this.debt(day);
+    const restoration = typeof opts.restorationCredit === "number"
+      ? opts.restorationCredit
+      : this.restorationCredit(day);
 
     let score = this.BASE_SPOONS;
 
@@ -133,7 +142,52 @@ export class SpoonsMeter {
     // Carry-over debt: yesterday/weekend activity and masking load billed late.
     score -= debt.total;
 
+    // Restoration credit from today's 🔋 Energy Restoration entries, added
+    // AFTER the debt subtraction (it cannot mask debt beyond its own cap of
+    // +3) and inside the existing 0–12 clamp.
+    score += restoration;
+
     return Math.round(Math.max(0, Math.min(this.MAX_SPOONS, score)));
+  }
+
+  // DERIVED restoration credit for `dateISO` — how many spoons today's 🔋
+  // Energy Restoration tracker entries "built back". Zero new logging: the
+  // credit is computed from the entry's stabiliser strategies and recovery
+  // pocket. Weighting: each entry earns a per-strategy credit, weighted by
+  // the entry's sleep duration field when present (sleep hours × 0.3/strategy,
+  // i.e. a restorative night multiplies what each strategy is worth); without
+  // a duration each strategy is a flat 0.5 credit. Total capped at +3/day.
+  restorationCredit(dateISO) {
+    const day = dateISO || this._dates.todayISO();
+    const byDate = this._pagesByDate(this.RESTORATION_TAG);
+    const pages = byDate.get(day) || [];
+    let credit = 0;
+    for (const p of pages) {
+      const strategies = this._restorationStrategies(p);
+      if (!strategies) continue;
+      const duration = (typeof p.sleep === "number") ? p.sleep : null;
+      const per = duration !== null ? Math.max(0.25, duration * 0.3) : 0.5;
+      credit += strategies * per;
+    }
+    return Math.min(this.MAX_RESTORATION, this._r2(credit));
+  }
+
+  // Count the restorative strategies on an Energy Restoration entry: the
+  // first-stabiliser booleans plus a protected recovery pocket. wake_capacity
+  // / internal-state fields are descriptive, not restorative acts.
+  _restorationStrategies(page) {
+    let n = 0;
+    for (const key of [
+      "first_stabiliser_water",
+      "first_stabiliser_walk",
+      "first_stabiliser_stretch",
+      "first_stabiliser_silence",
+      "first_stabiliser_other",
+    ]) {
+      if (page[key] === true) n++;
+    }
+    if (page.recovery_pocket_protected === true) n++;
+    return n;
   }
 
   // Carry-over debt for the day starting `dateISO`: delayed spoon costs from

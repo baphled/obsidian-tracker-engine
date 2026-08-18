@@ -281,4 +281,95 @@ describe('SpoonsMeter', () => {
       expect(meter().debtExplanation('2026-08-18')).toBeNull();
     });
   });
+
+  describe('derived restoration credit', () => {
+    it('returns 0 with no Energy Restoration entries', () => {
+      expect(meter().restorationCredit('2026-08-18')).toBe(0);
+    });
+
+    it('computes a flat per-strategy credit when no duration exists', () => {
+      mockDates.pageDateISO.mockImplementation((p) => p.d);
+      stubTag('#type/energy-restoration', [
+        { d: '2026-08-18', first_stabiliser_water: true, first_stabiliser_walk: true, recovery_pocket_protected: true },
+      ]);
+      const r = meter().read({}, '2026-08-18');
+      expect(r.restorationCredit).toBe(1.5); // 3 strategies × flat 0.5
+    });
+
+    it('weights each strategy by the sleep duration field when present', () => {
+      mockDates.pageDateISO.mockImplementation((p) => p.d);
+      stubTag('#type/energy-restoration', [
+        { d: '2026-08-18', sleep: 8, first_stabiliser_water: true, first_stabiliser_walk: true },
+      ]);
+      const r = meter().read({}, '2026-08-18');
+      // raw 4.8 is capped at +3 in the exposed credit
+      expect(r.restorationCredit).toBe(3); // 2 strategies × (8 × 0.3) = 4.8 → capped
+    });
+
+    it('sums across multiple entries and caps the daily credit at +3', () => {
+      mockDates.pageDateISO.mockImplementation((p) => p.d);
+      stubTag('#type/energy-restoration', [
+        { d: '2026-08-18', sleep: 8, first_stabiliser_water: true, first_stabiliser_walk: true, recovery_pocket_protected: true },
+        { d: '2026-08-18', sleep: 7.5, first_stabiliser_stretch: true, first_stabiliser_silence: true },
+      ]);
+      expect(meter().restorationCredit('2026-08-18')).toBe(3);
+    });
+
+    it('adds the credit to modelled spoons after debt subtraction', () => {
+      mockDates.pageDateISO.mockImplementation((p) => p.d);
+      const baseline = () => {
+        stubTag('#type/sleep', [{ d: '2026-08-18', hours_slept: 7.5, restedness: 3 }]);
+      };
+      baseline();
+      const before = meter().modelled({}, '2026-08-18');
+
+      stubTag('#type/energy-restoration', [
+        { d: '2026-08-18', first_stabiliser_water: true, first_stabiliser_walk: true },
+      ]);
+      const after = meter().modelled({}, '2026-08-18');
+
+      expect(after).toBeCloseTo(before + 1, 0);
+    });
+
+    it('cannot offset debt beyond the +3 cap (debt still bites)', () => {
+      mockDates.pageDateISO.mockImplementation((p) => p.d);
+      stubTag('#type/sleep', [{ d: '2026-08-18', hours_slept: 7.5, restedness: 3 }]);
+      // Heavy weekend + yesterday masking: debt caps at 4.
+      stubTag('#type/audhd-log', [
+        { d: '2026-08-17', domain: 'social-masking', valence: 'strain', intensity: 5 },
+        { d: '2026-08-17', domain: 'social-masking', valence: 'strain', intensity: 5 },
+        { d: '2026-08-17', domain: 'social-masking', valence: 'strain', intensity: 5 },
+        { d: '2026-08-17', domain: 'social-masking', valence: 'strain', intensity: 5 },
+      ]);
+      stubTag('#type/self-care', [{ d: '2026-08-16', journaling_reflection: true, rest_without_guilt: true, daylight_10_min: true }]);
+      stubTag('#type/energy-restoration', [
+        { d: '2026-08-18', sleep: 9, first_stabiliser_water: true, first_stabiliser_walk: true, first_stabiliser_stretch: true, first_stabiliser_silence: true, recovery_pocket_protected: true },
+      ]);
+      const m = meter();
+      // baseline 6 + 0 sleep deviation + 0.3 restedness ≈ 6.3 − 4 debt + 3 credit ≈ 5
+      expect(m.restorationCredit('2026-08-18')).toBe(3);
+      expect(m.modelled({}, '2026-08-18')).toBeLessThanOrEqual(6);
+      expect(m.debt('2026-08-18').total).toBe(4);
+    });
+
+    it('credit cannot push modelled past the 12 clamp', () => {
+      mockDates.pageDateISO.mockImplementation((p) => p.d);
+      stubTag('#type/sleep', [{ d: '2026-08-18', hours_slept: 10, restedness: 5 }]);
+      stubTag('#type/state-check-log', [{ d: '2026-08-17', energy: 10 }]);
+      stubTag('#type/energy-restoration', [
+        { d: '2026-08-18', sleep: 9, first_stabiliser_water: true, first_stabiliser_walk: true, first_stabiliser_stretch: true },
+      ]);
+      expect(meter().modelled({}, '2026-08-18')).toBe(12);
+    });
+
+    it('exposes the credit in history() entries', () => {
+      mockDates.pageDateISO.mockImplementation((p) => p.d);
+      stubTag('#type/energy-restoration', [
+        { d: '2026-08-17', first_stabiliser_water: true },
+      ]);
+      const h = meter().history({}, 3);
+      expect(h[1].restorationCredit).toBe(0.5);
+      expect(h[0].restorationCredit).toBe(0);
+    });
+  });
 });

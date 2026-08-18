@@ -96,3 +96,83 @@ describe('createNumber', () => {
     expect(input.getAttribute('max')).toBeNull();
   });
 });
+
+describe('createNumber stepper', () => {
+  it('renders − and + stepper buttons around the input', () => {
+    const store = createStore();
+    const { el } = createNumber(
+      { name: 'planned_spoons', label: 'Planned spoons', type: 'Number', range: { min: 0, max: 12, step: 1 } },
+      store,
+    );
+    const buttons = el.querySelectorAll('button');
+    expect(buttons.length).toBe(2);
+    expect(buttons[0].textContent).toBe('−');
+    expect(buttons[1].textContent).toBe('+');
+  });
+
+  it('increments the value on + click and stores it', () => {
+    const store = createStore({ spoons: '3' });
+    const { el } = createNumber(
+      { name: 'spoons', label: 'Spoons', type: 'Number', range: { min: 0, max: 12, step: 1 } },
+      store,
+    );
+    const input = el.querySelector('input');
+    const inc = el.querySelectorAll('button')[1];
+    inc.click();
+    expect(input.value).toBe('4');
+    expect(store.get('spoons')).toBe('4');
+  });
+
+  it('decrements the value on − click', () => {
+    const store = createStore({ spoons: '3' });
+    const { el } = createNumber(
+      { name: 'spoons', label: 'Spoons', type: 'Number', range: { min: 0, max: 12, step: 1 } },
+      store,
+    );
+    const dec = el.querySelectorAll('button')[0];
+    dec.click();
+    expect(store.get('spoons')).toBe('2');
+  });
+
+  it('clamps to the configured max (0–12 spoons)', () => {
+    const store = createStore({ spoons: '12' });
+    const { el } = createNumber(
+      { name: 'spoons', label: 'Spoons', type: 'Number', range: { min: 0, max: 12, step: 1 } },
+      store,
+    );
+    el.querySelectorAll('button')[1].click();
+    expect(store.get('spoons')).toBe('12');
+  });
+
+  it('clamps to the configured min', () => {
+    const store = createStore({ spoons: '0' });
+    const { el } = createNumber(
+      { name: 'spoons', label: 'Spoons', type: 'Number', range: { min: 0, max: 12, step: 1 } },
+      store,
+    );
+    el.querySelectorAll('button')[0].click();
+    expect(store.get('spoons')).toBe('0');
+  });
+
+  it('starts from the min when the value is empty', () => {
+    const store = createStore();
+    const { el } = createNumber(
+      { name: 'spoons', label: 'Spoons', type: 'Number', range: { min: 0, max: 12, step: 1 } },
+      store,
+    );
+    const input = el.querySelector('input');
+    const inc = el.querySelectorAll('button')[1];
+    inc.click();
+    expect(input.value).toBe('1');
+  });
+
+  it('respects fractional steps', () => {
+    const store = createStore({ amount: '1' });
+    const { el } = createNumber(
+      { name: 'amount', label: 'Amount', type: 'Number', range: { min: 0, max: 10, step: 0.5 } },
+      store,
+    );
+    el.querySelectorAll('button')[1].click();
+    expect(store.get('amount')).toBe('1.5');
+  });
+});

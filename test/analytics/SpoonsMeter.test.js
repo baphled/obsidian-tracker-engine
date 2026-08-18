@@ -91,73 +91,115 @@ describe('SpoonsMeter', () => {
   });
 
   describe('divergence', () => {
-    it('flags overspend risk when believed exceeds modelled by ≥ 2', () => {
+    it('flags over-plan when actual spent exceeds planned by ≥ 2', () => {
       mockDates.pageDateISO.mockImplementation((p) => p.d);
-      stubTag('#type/spoons-check', [{ d: '2026-08-18', believed_spoons: 10 }]);
-      stubTag('#type/sleep', [{ d: '2026-08-18', hours_slept: 4, restedness: 0 }]);
+      stubTag('#type/spoons-check', [{ d: '2026-08-18', planned_spoons: 4, actual_spoons: 8 }]);
       const r = meter().read({}, '2026-08-18');
-      expect(r.divergence.flag).toBe(true);
-      expect(r.divergence.kind).toBe('overspend-risk');
-      expect(r.divergence.delta).toBeGreaterThanOrEqual(2);
+      expect(r.plannedDelta.flag).toBe(true);
+      expect(r.plannedDelta.kind).toBe('over-plan');
+      expect(r.plannedDelta.delta).toBe(4);
     });
 
-    it('flags under-confidence when believed is below modelled by ≥ 2', () => {
+    it('flags under-plan when actual spent is below planned by ≥ 2', () => {
       mockDates.pageDateISO.mockImplementation((p) => p.d);
-      stubTag('#type/spoons-check', [{ d: '2026-08-18', believed_spoons: 3 }]);
+      stubTag('#type/spoons-check', [{ d: '2026-08-18', planned_spoons: 8, actual_spoons: 3 }]);
+      const r = meter().read({}, '2026-08-18');
+      expect(r.plannedDelta.flag).toBe(true);
+      expect(r.plannedDelta.kind).toBe('under-plan');
+    });
+
+    it('flags over-capacity when actual spent exceeds modelled capacity by ≥ 2', () => {
+      mockDates.pageDateISO.mockImplementation((p) => p.d);
+      stubTag('#type/spoons-check', [{ d: '2026-08-18', actual_spoons: 10 }]);
+      stubTag('#type/sleep', [{ d: '2026-08-18', hours_slept: 4, restedness: 0 }]);
+      const r = meter().read({}, '2026-08-18');
+      expect(r.capacityDelta.flag).toBe(true);
+      expect(r.capacityDelta.kind).toBe('over-capacity');
+      expect(r.capacityDelta.delta).toBeGreaterThanOrEqual(2);
+    });
+
+    it('flags spare-capacity when actual spent is well below modelled', () => {
+      mockDates.pageDateISO.mockImplementation((p) => p.d);
+      stubTag('#type/spoons-check', [{ d: '2026-08-18', actual_spoons: 2 }]);
       stubTag('#type/sleep', [{ d: '2026-08-18', hours_slept: 8.5, restedness: 5 }]);
       const r = meter().read({}, '2026-08-18');
-      expect(r.divergence.flag).toBe(true);
-      expect(r.divergence.kind).toBe('under-confidence');
+      expect(r.capacityDelta.flag).toBe(true);
+      expect(r.capacityDelta.kind).toBe('spare-capacity');
     });
 
     it('does not flag when the delta is under the threshold', () => {
       mockDates.pageDateISO.mockImplementation((p) => p.d);
-      stubTag('#type/spoons-check', [{ d: '2026-08-18', believed_spoons: 6 }]);
+      stubTag('#type/spoons-check', [{ d: '2026-08-18', planned_spoons: 6, actual_spoons: 7 }]);
       stubTag('#type/sleep', [{ d: '2026-08-18', hours_slept: 7.5, restedness: 3 }]);
       const r = meter().read({}, '2026-08-18');
-      expect(r.divergence.flag).toBe(false);
+      expect(r.plannedDelta.flag).toBe(false);
+      expect(r.capacityDelta.flag).toBe(false);
     });
 
-    it('returns null believed when no spoons-check exists for the day', () => {
+    it('treats a derived (provisional) spend as non-flagging', () => {
+      mockDates.pageDateISO.mockImplementation((p) => p.d);
+      stubTag('#type/spoons-check', [{ d: '2026-08-18', planned_spoons: 2 }]);
+      stubTag('#type/state-check-log', [
+        { d: '2026-08-18', energy: 8 },
+        { d: '2026-08-18', energy: 4 },
+      ]);
       const r = meter().read({}, '2026-08-18');
-      expect(r.believed).toBeNull();
-      expect(r.divergence.flag).toBe(false);
+      expect(r.actualSpent).toBeNull();
+      expect(r.plannedDelta.provisional).toBe(true);
+      expect(r.plannedDelta.flag).toBe(false);
+      expect(r.capacityDelta.provisional).toBe(true);
+    });
+
+    it('returns null planned when no spoons-check exists for the day', () => {
+      const r = meter().read({}, '2026-08-18');
+      expect(r.planned).toBeNull();
+      expect(r.plannedDelta.flag).toBe(false);
+    });
+
+    it('reads legacy believed_spoons as the planned value (migration fallback)', () => {
+      mockDates.pageDateISO.mockImplementation((p) => p.d);
+      stubTag('#type/spoons-check', [{ d: '2026-08-18', believed_spoons: 7, actual_spoons: 5 }]);
+      const r = meter().read({}, '2026-08-18');
+      expect(r.planned).toBe(7);
+      expect(r.believed).toBe(7);
+      expect(r.spent).toBe(5);
+    });
+
+    it('prefers planned_spoons over legacy believed_spoons when both exist', () => {
+      mockDates.pageDateISO.mockImplementation((p) => p.d);
+      stubTag('#type/spoons-check', [{ d: '2026-08-18', planned_spoons: 6, believed_spoons: 9 }]);
+      const r = meter().read({}, '2026-08-18');
+      expect(r.planned).toBe(6);
     });
   });
 
   describe('spent', () => {
-    it('derives spent as believed − evening actual spoons', () => {
+    it('reads actual_spoons directly as the evening spend', () => {
       mockDates.pageDateISO.mockImplementation((p) => p.d);
-      stubTag('#type/spoons-check', [{ d: '2026-08-18', believed_spoons: 8, actual_spoons: 2 }]);
+      stubTag('#type/spoons-check', [{ d: '2026-08-18', planned_spoons: 8, actual_spoons: 6 }]);
       const r = meter().read({}, '2026-08-18');
+      expect(r.actualSpent).toBe(6);
       expect(r.spent).toBe(6);
-    });
-
-    it('never reports negative spend', () => {
-      mockDates.pageDateISO.mockImplementation((p) => p.d);
-      stubTag('#type/spoons-check', [{ d: '2026-08-18', believed_spoons: 2, actual_spoons: 9 }]);
-      const r = meter().read({}, '2026-08-18');
-      expect(r.spent).toBe(0);
     });
 
     it('spent is null until the evening actual is logged', () => {
       mockDates.pageDateISO.mockImplementation((p) => p.d);
-      stubTag('#type/spoons-check', [{ d: '2026-08-18', believed_spoons: 8 }]);
+      stubTag('#type/spoons-check', [{ d: '2026-08-18', planned_spoons: 8 }]);
       const r = meter().read({}, '2026-08-18');
       expect(r.spent).toBeNull();
     });
   });
 
   describe('7-day rolling window', () => {
-    it('history() returns seven newest-first entries with divergence intact', () => {
+    it('history() returns seven newest-first entries with deltas intact', () => {
       mockDates.pageDateISO.mockImplementation((p) => p.d);
-      stubTag('#type/spoons-check', [{ d: '2026-08-17', believed_spoons: 9, actual_spoons: 1 }]);
+      stubTag('#type/spoons-check', [{ d: '2026-08-17', planned_spoons: 9, actual_spoons: 8 }]);
       stubTag('#type/sleep', [{ d: '2026-08-17', hours_slept: 4, restedness: 0 }]);
       const h = meter().history({}, 7);
       expect(h).toHaveLength(7);
       expect(h[0].date).toBe('2026-08-18');
       expect(h[1].date).toBe('2026-08-17');
-      expect(h[1].divergence.flag).toBe(true);
+      expect(h[1].capacityDelta.flag).toBe(true);
       expect(h[1].spent).toBe(8);
     });
   });
@@ -165,7 +207,7 @@ describe('SpoonsMeter', () => {
   describe('derived spent (before the evening read)', () => {
     it('derives spent from in-day State Check energy decline', () => {
       mockDates.pageDateISO.mockImplementation((p) => p.d);
-      stubTag('#type/spoons-check', [{ d: '2026-08-18', believed_spoons: 8 }]);
+      stubTag('#type/spoons-check', [{ d: '2026-08-18', planned_spoons: 8 }]);
       stubTag('#type/state-check-log', [
         { d: '2026-08-18', energy: 7 },
         { d: '2026-08-18', energy: 3 },
@@ -198,13 +240,13 @@ describe('SpoonsMeter', () => {
 
     it('prefers the evening actual_spoons over the derived estimate', () => {
       mockDates.pageDateISO.mockImplementation((p) => p.d);
-      stubTag('#type/spoons-check', [{ d: '2026-08-18', believed_spoons: 8, actual_spoons: 3 }]);
+      stubTag('#type/spoons-check', [{ d: '2026-08-18', planned_spoons: 8, actual_spoons: 3 }]);
       stubTag('#type/state-check-log', [
         { d: '2026-08-18', energy: 7 },
         { d: '2026-08-18', energy: 2 },
       ]);
       const r = meter().read({}, '2026-08-18');
-      expect(r.spent).toBe(5);
+      expect(r.spent).toBe(3);
     });
 
     it('spent stays null with no evening read and no day activity', () => {

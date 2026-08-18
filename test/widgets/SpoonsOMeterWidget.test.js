@@ -4,11 +4,16 @@ import { SpoonsOMeterWidget } from '../../src/widgets/SpoonsOMeterWidget.js';
 
 const baseRead = {
   date: '2026-08-18',
-  believed: 8,
+  planned: 6,
+  believed: 6, // legacy alias
   modelled: 6,
-  spent: null,
+  spent: 6,
+  actualSpent: 6,
+  derivedSpent: null,
+  restorationCredit: 0,
   debt: { total: 0, breakdown: {} },
-  divergence: { flag: false, delta: 2, kind: null },
+  plannedDelta: { flag: false, delta: 0, kind: null, provisional: false },
+  capacityDelta: { flag: false, delta: 0, kind: null, provisional: false },
 };
 
 describe('SpoonsOMeterWidget', () => {
@@ -25,17 +30,56 @@ describe('SpoonsOMeterWidget', () => {
     await w.render({}, container, { dateISO: read.date });
   };
 
-  it('renders the three bars and labels', async () => {
-    await render({ ...baseRead, modelled: 8, divergence: { flag: false, delta: 0, kind: null } });
-    expect(container.textContent).toContain('Believed');
-    expect(container.textContent).toContain('Modelled');
-    expect(container.textContent).toContain('Spent');
+  it('renders the three bars with the new labels', async () => {
+    await render(baseRead);
+    expect(container.textContent).toContain('Planned');
+    expect(container.textContent).toContain('Actual spent');
+    expect(container.textContent).toContain('Estimated capacity');
+    expect(container.textContent).not.toContain('Believed');
+    expect(container.textContent).not.toContain('Modelled');
   });
 
-  it('renders the divergence banner when flagged', async () => {
-    await render({ ...baseRead, divergence: { flag: true, delta: 3, kind: 'overspend-risk' } });
-    expect(container.textContent).toContain('Overspend risk');
-    expect(container.textContent).toContain('Δ believed − modelled = 3');
+  it('renders the spent-more-than-planned banner', async () => {
+    await render({
+      ...baseRead,
+      spent: 9,
+      actualSpent: 9,
+      plannedDelta: { flag: true, delta: 3, kind: 'over-plan', provisional: false },
+    });
+    expect(container.textContent).toContain('Spent 3 more than planned');
+    expect(container.textContent).toContain('Δ actual − planned = 3');
+  });
+
+  it('renders the spent-less-than-planned banner', async () => {
+    await render({
+      ...baseRead,
+      spent: 3,
+      actualSpent: 3,
+      plannedDelta: { flag: true, delta: -3, kind: 'under-plan', provisional: false },
+    });
+    expect(container.textContent).toContain('Spent 3 less than planned');
+  });
+
+  it('renders the overran-capacity banner', async () => {
+    await render({
+      ...baseRead,
+      spent: 10,
+      actualSpent: 10,
+      plannedDelta: { flag: false, delta: 4, kind: null, provisional: false },
+      capacityDelta: { flag: true, delta: 4, kind: 'over-capacity', provisional: false },
+    });
+    expect(container.textContent).toContain('Overran estimated capacity by 4');
+  });
+
+  it('renders the spare-capacity banner', async () => {
+    await render({
+      ...baseRead,
+      spent: 2,
+      actualSpent: 2,
+      plannedDelta: { flag: false, delta: -4, kind: null, provisional: false },
+      capacityDelta: { flag: true, delta: -4, kind: 'spare-capacity', provisional: false },
+    });
+    expect(container.textContent).toContain('4 spoons spare capacity');
   });
 
   it('renders a carry-over debt indicator when debt is present', async () => {
@@ -50,17 +94,9 @@ describe('SpoonsOMeterWidget', () => {
     expect(container.textContent).toContain('social/masking from 2026-08-17');
   });
 
-  it('explains WHY the model is low when sleep was fine', async () => {
-    await render({
-      ...baseRead,
-      modelled: 4,
-      believed: 8,
-      debt: { total: 3, breakdown: { maskingYesterday: 3 } },
-      divergence: { flag: true, delta: 4, kind: 'overspend-risk' },
-    }, {
-      debtExplanation: () => '−3 carry-over (3 social/masking from 2026-08-17)',
-    });
-    expect(container.textContent).toContain('of which −3 is carry-over debt');
+  it('renders the restored bar when a restoration credit exists', async () => {
+    await render({ ...baseRead, restorationCredit: 1.5 });
+    expect(container.textContent).toContain('Restored');
   });
 
   it('renders no debt line when there is no carry-over debt', async () => {

@@ -3,15 +3,22 @@ import { TIMEOUTS } from "../constants/timeouts.js";
 import { TAGS } from "../constants/tags.js";
 
 /**
- * SpoonsMeter — spoon-theory energy accounting for a day: what you BELIEVED
- * you had at day start (self-estimate, noisy interoception), what the MODEL
- * says you had (computed from last night's sleep + prior-day State Check
- * energy − carry-over debt), and what you SPENT (believed − evening actual,
- * or derived from the day's tracker activity when the evening read is absent).
- * The DIVERGENCE between believed and modelled is the signal:
+ * SpoonsMeter — spoon-theory energy accounting for a day: what you PLANNED
+ * to spend at day start (planned_spoons, morning), what you ACTUALLY spent
+ * (actual_spoons, evening), and the MODELLED capacity for the day (computed
+ * from last night's sleep + prior-day State Check energy − carry-over debt
+ * + restoration credit).
  *
- *   believed − modelled ≥ +2  → overspend risk (you're running on borrowed spoons)
- *   believed − modelled ≤ −2  → under-confidence (learned low self-estimate)
+ * Two comparisons, both signals:
+ *
+ *   actual − planned  ≥ +2 → spent more than planned (forecast missed high)
+ *   actual − planned  ≤ −2 → spent less than planned (spare budget went unused)
+ *   actual − modelled ≥ +2 → overran capacity (ran on borrowed spoons)
+ *   actual − modelled ≤ −2 → had spare capacity (more in the tank than used)
+ *
+ * Legacy migration: believed_spoons (the old "what you think you HAVE"
+ * field) is still read as a fallback for planned_spoons so existing notes
+ * keep rendering until they are re-captured under the new field name.
  *
  * Modelled spoons (0–12, matching Miserandino's classic budget):
  *   base 6
@@ -45,7 +52,7 @@ export class SpoonsMeter {
     * @param {Object} opts
     * @param {Object} opts.queries - TrackerQueries instance
     * @param {Object} opts.dates - TrackerDates instance
-    * @param {number} [opts.divergenceThreshold] - |believed − modelled| at which to flag
+    * @param {number} [opts.divergenceThreshold] - |actual − planned/capacity| at which to flag
     * @param {number} [opts.sleepTargetH] - hours of sleep treated as fully restorative
    */
   constructor(opts = {}) {
@@ -76,22 +83,32 @@ export class SpoonsMeter {
     this.MAX_RESTORATION = 3;
   }
 
-  // The full read for `dateISO` (defaults to today): believed / modelled /
-  // spent plus the divergence verdict and carry-over debt breakdown.
+  // The full read for `dateISO` (defaults to today): planned / modelled /
+  // actualSpent / derivedSpent plus the planned-vs-actual and
+  // actual-vs-capacity verdicts and carry-over debt breakdown.
   read(dv, dateISO) {
     const day = dateISO || this._dates.todayISO();
-    const believed = this._believedFor(day);
+    const planned = this._plannedFor(day);
     const restorationCredit = this.restorationCredit(day);
     const modelled = this.modelled(dv, day, { restorationCredit });
-    const divergence = this.divergence(believed, modelled);
+    const { actualSpent, derived } = this._actualSpentFor(day, planned);
+    const spent = actualSpent !== null ? actualSpent : derived;
+    const plannedDelta = this.plannedDelta(planned, spent, actualSpent === null);
+    const capacityDelta = this.capacityDelta(spent, modelled, actualSpent === null);
     return {
       date: day,
-      believed,
+      // Legacy alias: believed == planned (renamed field).
+      believed: planned,
+      planned,
       modelled,
       restorationCredit,
-      spent: this._spentFor(day, believed),
+      spent,
+      actualSpent,
+      derivedSpent: derived,
       debt: this.debt(day),
-      divergence,
+      plannedDelta,
+      capacityDelta,
+      divergence: capacityDelta,
     };
   }
 
@@ -219,17 +236,30 @@ export class SpoonsMeter {
     return { total, breakdown };
   }
 
-  // Divergence verdict for a believed/modelled pair. Flag when |delta| ≥
-  // threshold (default 2): believed > modelled = overspend risk; believed <
-  // modelled = under-confidence.
-  divergence(believed, modelled) {
-    if (believed === null || modelled === null) {
-      return { flag: false, delta: null, kind: null };
+  // PLANNED-vs-ACTUAL verdict (primary). delta = actual − planned spent;
+  // only conclusive once the evening actual read exists. Kinds:
+  // "over-plan" (spent more than planned) / "under-plan" (spent less).
+  plannedDelta(planned, spent, provisional = false) {
+    if (planned === null || spent === null) {
+      return { flag: false, delta: null, kind: null, provisional: false };
     }
-    const delta = Math.round((believed - modelled) * 10) / 10;
-    const flag = Math.abs(delta) >= this.DIVERGENCE_THRESHOLD;
-    const kind = !flag ? null : delta > 0 ? "overspend-risk" : "under-confidence";
-    return { flag, delta, kind };
+    const delta = Math.round((spent - planned) * 10) / 10;
+    const flag = !provisional && Math.abs(delta) >= this.DIVERGENCE_THRESHOLD;
+    const kind = !flag ? null : delta > 0 ? "over-plan" : "under-plan";
+    return { flag, delta, kind, provisional };
+  }
+
+  // ACTUAL-vs-CAPACITY verdict (context). delta = actual spent − modelled
+  // capacity; conclusive only once the evening read exists. Kinds:
+  // "over-capacity" (overran capacity) / "spare-capacity".
+  capacityDelta(spent, modelled, provisional = false) {
+    if (spent === null || modelled === null) {
+      return { flag: false, delta: null, kind: null, provisional: false };
+    }
+    const delta = Math.round((spent - modelled) * 10) / 10;
+    const flag = !provisional && Math.abs(delta) >= this.DIVERGENCE_THRESHOLD;
+    const kind = !flag ? null : delta > 0 ? "over-capacity" : "spare-capacity";
+    return { flag, delta, kind, provisional };
   }
 
   // Human-readable "why is today low" line built from the debt breakdown —
@@ -353,30 +383,36 @@ export class SpoonsMeter {
     return pages && pages.length ? pages[0] : null;
   }
 
-  _believedFor(dayISO) {
+  // The day's planned spend — planned_spoons (morning), falling back to the
+  // legacy believed_spoons field so pre-rename notes keep rendering.
+  _plannedFor(dayISO) {
     const p = this._spoonsPage(dayISO);
-    return p && (typeof p.believed_spoons === "number") ? p.believed_spoons : null;
+    if (!p) return null;
+    if (typeof p.planned_spoons === "number") return p.planned_spoons;
+    return (typeof p.believed_spoons === "number") ? p.believed_spoons : null;
   }
 
-  // SPENT = believed − evening actual_spoons (never negative). Until the
-  // evening read exists, derive an estimate from the day's own tracker
-  // activity: in-day energy decline + activity + social/masking load.
-  _spentFor(dayISO, believed) {
+  // ACTUAL SPENT = the evening actual_spoons read (what you actually spent
+  // today, 0–12). Until the evening read exists, derive a provisional
+  // estimate from the day's own tracker activity: in-day energy decline +
+  // activity + social/masking load, capped by the planned budget.
+  _actualSpentFor(dayISO, planned) {
     const page = this._spoonsPage(dayISO);
     const actual = page && (typeof page.actual_spoons === "number") ? page.actual_spoons : null;
-    if (believed !== null && actual !== null) {
-      return Math.max(0, believed - actual);
+    if (actual !== null) {
+      return { actualSpent: actual, derived: null };
     }
     const decline = this._inDayDecline(dayISO);
     if (decline === 0) {
       const activity = this._activityLoad(dayISO);
       const social = this._socialLoad(dayISO);
-      if (activity === 0 && social === 0) return null;
+      if (activity === 0 && social === 0) return { actualSpent: null, derived: null };
     }
-    return Math.min(
-      believed !== null ? believed : this.MAX_SPOONS,
+    const derived = Math.min(
+      planned !== null ? planned : this.MAX_SPOONS,
       this._r2(Math.min(this.DECLINE_CAP, decline) + this._activityLoad(dayISO) + this._socialLoad(dayISO))
     );
+    return { actualSpent: null, derived };
   }
 
   _r2(n) {

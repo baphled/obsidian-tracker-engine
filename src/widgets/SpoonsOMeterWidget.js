@@ -1,8 +1,11 @@
 // @ts-check
 /**
- * SpoonsOMeterWidget — renders the spoon-theory read for a day: three bars
- * (BELIEVED / MODELLED / SPENT) against the 0–12 budget, plus the divergence
- * flag when the believed estimate and the model disagree by ≥ 2 spoons.
+ * SpoonsOMeterWidget — renders the spoon-theory read for a day: bars for
+ * PLANNED spend, ACTUAL spent and ESTIMATED CAPACITY against the 0–12
+ * budget, plus the two divergence banners:
+ *   planned vs actual delta  → "spent more/less than planned"
+ *   actual vs modelled       → "overran capacity / had spare capacity"
+ * Carry-over debt and restoration credit lines render when present.
  *
  * Constructor injection for all dependencies — no cJS() calls. Mirrors
  * CapacityReadWidget's rendering approach (DOM card, no framework deps).
@@ -33,15 +36,25 @@ export class SpoonsOMeterWidget {
     if (!read) return;
 
     const max = 12;
-    const flagged = read.divergence && read.divergence.flag;
-    const accent = flagged
-      ? (read.divergence.kind === "overspend-risk" ? "#c2410c" : "#1d4ed8")
-      : "#15803d";
-    const label = flagged
-      ? (read.divergence.kind === "overspend-risk"
-        ? "⚠️ Overspend risk — believed exceeds modelled"
-        : "💡 Under-confidence — modelled exceeds believed")
-      : "🥄 Believed and modelled agree";
+    const provisional = (read.actualSpent === null && read.spent !== null);
+
+    // Primary banner: planned vs actual spend (forecast vs reality).
+    const pd = read.plannedDelta || { flag: false, delta: null, kind: null };
+    const cd = read.capacityDelta || { flag: false, delta: null, kind: null };
+
+    const accent = pd.flag || cd.flag ? "#c2410c" : "#15803d";
+    let label = "🥄 Plan and spend aligned";
+    if (pd.flag) {
+      label = pd.kind === "over-plan"
+        ? "⚠️ Spent " + pd.delta + " more than planned"
+        : "💡 Spent " + Math.abs(pd.delta) + " less than planned";
+    } else if (cd.flag) {
+      label = cd.kind === "over-capacity"
+        ? "⚠️ Overran estimated capacity by " + cd.delta + " spoons"
+        : "💡 Had " + Math.abs(cd.delta) + " spoons spare capacity";
+    } else if (provisional && pd.delta !== null && Math.abs(pd.delta) >= 2) {
+      label = "⏳ Tracking ~" + pd.delta + " spoons " + (pd.delta > 0 ? "over" : "under") + " plan (provisional)";
+    }
 
     const card = document.createElement("div");
     card.style.cssText = "margin: 8px 0; padding: 10px 14px; border-radius: 6px; background: var(--background-secondary); border-left: 4px solid " + accent + ";";
@@ -52,9 +65,9 @@ export class SpoonsOMeterWidget {
     card.appendChild(head);
 
     const rows = [
-      { name: "Believed", value: read.believed, colour: "#1d4ed8" },
-      { name: "Modelled", value: read.modelled, colour: "#7c3aed" },
-      { name: "Spent", value: read.spent, colour: "#c2410c" },
+      { name: "Planned", value: read.planned !== undefined ? read.planned : read.believed, colour: "#1d4ed8" },
+      { name: "Actual spent", value: read.spent, colour: "#c2410c" },
+      { name: "Estimated capacity", value: read.modelled, colour: "#7c3aed" },
     ];
     for (const row of rows) {
       card.appendChild(this._bar(row, max));
@@ -66,12 +79,19 @@ export class SpoonsOMeterWidget {
     }
 
     let whyText = null;
-    const delta = read.divergence.delta;
-    if (flagged && delta !== null) {
-      whyText = "Δ believed − modelled = " + delta + " spoons (threshold ±2)";
-      if (typeof credit === "number" && credit > 0) {
-        whyText += ", includes 🌱 +" + credit + " restoration credit";
-      }
+    const pdDelta = pd.delta;
+    const cdDelta = cd.delta;
+    if (pdDelta !== null) {
+      whyText = "Δ actual − planned = " + pdDelta + " spoons (threshold ±2)"
+        + (provisional ? ", provisional estimate" : "");
+    } else if (cdDelta !== null) {
+      whyText = "Δ actual − capacity = " + cdDelta + " spoons (threshold ±2)";
+    }
+    if (whyText === null && cdDelta === null && pdDelta === null) {
+      whyText = null;
+    }
+    if (typeof credit === "number" && credit > 0 && whyText) {
+      whyText += ", includes 🌱 +" + credit + " restoration credit";
     }
 
     const debt = read.debt;
@@ -82,9 +102,6 @@ export class SpoonsOMeterWidget {
       debtEl.textContent = "📉 Carry-over debt: −" + debt.total + " from yesterday/weekend"
         + (explanation ? " — " + explanation : "");
       card.appendChild(debtEl);
-      if (delta !== null) {
-        whyText = "Δ believed − modelled = " + delta + " spoons, of which −" + debt.total + " is carry-over debt";
-      }
     }
 
     if (whyText) {
@@ -98,14 +115,14 @@ export class SpoonsOMeterWidget {
   }
 
   // One labelled horizontal bar; renders "—" (empty track) for null values
-  // (believed before the day-start estimate, spent before the evening read).
+  // (planned before the morning estimate, actual before the evening read).
   /** @private */
   _bar(row, max) {
     const wrap = document.createElement("div");
     wrap.style.cssText = "display: flex; align-items: center; gap: 8px; margin: 4px 0;";
 
     const name = document.createElement("span");
-    name.style.cssText = "width: 72px; font-size: 0.85em; color: var(--text-muted);";
+    name.style.cssText = "width: 140px; font-size: 0.85em; color: var(--text-muted);";
     name.textContent = row.name;
     wrap.appendChild(name);
 

@@ -29,7 +29,7 @@ describe('settings — extended trackerConfigs schema', () => {
 
   describe('PERSONAL_TRACKER_DEFINITIONS — all 24 entries', () => {
     it('contains exactly 24 entries', () => {
-      expect(Object.keys(PERSONAL_TRACKER_DEFINITIONS).length).toBe(24);
+      expect(Object.keys(PERSONAL_TRACKER_DEFINITIONS).length).toBe(25);
     });
 
     it('cannabis-dose-log still has core fields', () => {
@@ -43,7 +43,7 @@ describe('settings — extended trackerConfigs schema', () => {
 
     it('all 24 personal entries retain their label and icon', () => {
       const entries = Object.entries(PERSONAL_TRACKER_DEFINITIONS);
-      expect(entries.length).toBe(24);
+      expect(entries.length).toBe(25);
       for (const [, cfg] of entries) {
         expect(typeof cfg.label).toBe('string');
         expect(typeof cfg.icon).toBe('string');

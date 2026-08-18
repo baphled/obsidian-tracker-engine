@@ -23,6 +23,7 @@
  *   readonly WEEKLY_REVIEW: string,
  *   readonly CALORIE_TRACKER: string,
  *   readonly NIGHT_ROUTINE: string,
+ *   readonly SPOONS_CHECK: string,
  * }}
  */
 export const TAGS = Object.freeze({
@@ -47,4 +48,5 @@ export const TAGS = Object.freeze({
   WEEKLY_REVIEW: "#type/weekly-checkin",
   CALORIE_TRACKER: "#type/calorie-tracker",
   NIGHT_ROUTINE: "#type/night-routine",
+  SPOONS_CHECK: "#type/spoons-check",
 });

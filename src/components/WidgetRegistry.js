@@ -186,6 +186,14 @@ export function registerBuiltinWidgets(registry, engine) {
       render: (dv, container, opts) => widget.render(container, ctx),
     };
   });
+  registry.register('spoons-o-meter', (d) => {
+    const meter = new engine.SpoonsMeter({
+      queries: d.queries,
+      dates: d.dates,
+      thresholdStore: d.thresholdStore,
+    });
+    return new engine.SpoonsOMeterWidget({ meter, dates: d.dates });
+  });
   return registry;
 }
 

@@ -110,6 +110,7 @@ describe('registerBuiltinWidgets / registerPersonalWidgets', () => {
       'monthly-board',
       'quick-capture',
       'sleep-cannabis-correlation',
+      'spoons-o-meter',
       'state-comparison',
       'to-log-complete',
       'today-board',

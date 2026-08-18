@@ -93,6 +93,8 @@ export { WeeklyReview } from './analytics/WeeklyReview.js';
 export { MonthlyReview } from './analytics/MonthlyReview.js';
 export { YearlyReview } from './analytics/YearlyReview.js';
 export { TrackerCapacity } from './analytics/TrackerCapacity.js';
+export { SpoonsMeter } from './analytics/SpoonsMeter.js';
+export { SpoonsOMeterWidget } from './widgets/SpoonsOMeterWidget.js';
 
 // ─── i18n ─────────────────────────────────────────────────────────────────
 export { LocalisationAdapter } from './i18n/index.js';

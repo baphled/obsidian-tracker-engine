@@ -887,6 +887,7 @@ await this._exposeGlobal();
     const files = new Engine.TrackerFiles({ fsAdapter, i18n });
     const correlations = new Engine.TrackerCorrelations();
     const capacity = new Engine.TrackerCapacity({ queries, dates, thresholdStore });
+    const spoonsMeter = new Engine.SpoonsMeter({ queries, dates, thresholdStore });
     const weeklyReview = new Engine.WeeklyReview({ queries, dates, derive, correlations, capacity, thresholdStore });
     const monthlyReview = new Engine.MonthlyReview({ queries, dates, derive, correlations, capacity, thresholdStore });
     const yearlyReview = new Engine.YearlyReview({ queries, dates, derive, capacity, thresholdStore });
@@ -903,6 +904,7 @@ await this._exposeGlobal();
       monthlyReview,
       yearlyReview,
       capacity,
+      spoonsMeter,
       thresholdStore,
       format: Engine.TrackerFormat,
       fsAdapter,

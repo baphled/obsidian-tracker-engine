@@ -295,6 +295,27 @@ export const PERSONAL_TRACKER_DEFINITIONS = {
     ],
   },
 
+  'type/spoons-check': {
+    label: 'Spoons Check',
+    icon: '🥄',
+    folder: '1. Projects/_total Development/Trackers/Health/Spoons',
+    required: ['believed_spoons'],
+    active: true,
+    template: '',
+    group: 'health-vitals',
+    fileClassName: '🥄 Spoons Check',
+    topicTag: 'topic/spoons',
+    timeField: null,
+    filenameMode: 'date',
+    bodySnippet: 'observations',
+    placeholderFields: ['overspend_note'],
+    fallbackFields: [
+      { name: 'believed_spoons', label: 'Believed spoons (0-12)', type: 'Number', range: { min: 0, max: 12, step: 1 } },
+      { name: 'actual_spoons', label: 'Actual spoons left (0-12, evening)', type: 'Number', range: { min: 0, max: 12, step: 1 } },
+      { name: 'overspend_note', label: 'Overspend note', type: 'Input' },
+    ],
+  },
+
   'type/energy-restoration': {
     label: 'Energy Restoration',
     icon: '🔋',

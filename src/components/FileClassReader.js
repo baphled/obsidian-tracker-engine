@@ -23,10 +23,54 @@ import { ConfigDefaults } from '../atoms/ConfigDefaults.js';
  */
 
 /** @type {Object<string, string>|null} */
-let _emojiByBaseName = null;
-
-/** @type {Object<string, string>|null} */
 let _customEmojiMap = null;
+
+/**
+ * Build a fresh emoji prefix map from trackerConfigs merged over ConfigDefaults.
+ *
+ * Each entry's `fileClassName` field is the declarative source of truth; the
+ * tag-derived title-cased name is only a fallback when `fileClassName` is
+ * absent.
+ *
+ * Built per call (per reader instance) — deliberately NOT cached at module
+ * level. A module-level cache poisoned the map first-caller-wins: if a reader
+ * was constructed before personal tracker configs were available
+ * (ConfigDefaults-only build, e.g. module init or a dataviewjs context), later
+ * readers never saw personal emoji mappings (e.g. "Daily Sleep Tracker" → 💤)
+ * even when constructed with the correct trackerConfigs.
+ *
+ * A custom emoji map set via {@link setCustomEmojiMap} (testing) still
+ * overrides everything.
+ *
+ * @param {Object<string, {icon?: string, fileClassName?: string}>} [trackerConfigs]
+ * @returns {Object<string, string>}
+ */
+function emojiByBaseName(trackerConfigs = {}) {
+  if (_customEmojiMap) return _customEmojiMap;
+
+  const map = {};
+  for (const [tag, config] of Object.entries({ ...ConfigDefaults, ...trackerConfigs })) {
+    if (!config || !config.icon) continue;
+    map[baseNameFromConfig(tag, config)] = config.icon;
+  }
+  return map;
+}
+
+/**
+ * Set a custom emoji map (for testing or when trackerConfigs not available).
+ * Applies to readers constructed after this call.
+ * @param {Object<string, string>} emojiMap
+ */
+export function setCustomEmojiMap(emojiMap) {
+  _customEmojiMap = emojiMap;
+}
+
+/**
+ * Clear any custom emoji map set via setCustomEmojiMap.
+ */
+export function clearEmojiCache() {
+  _customEmojiMap = null;
+}
 
 /**
  * Derive a base name (no emoji prefix) from a tracker config entry, preferring
@@ -43,46 +87,6 @@ function baseNameFromConfig(tag, config) {
       return segment.charAt(0).toUpperCase() + segment.slice(1);
     }).join(' ');
   return String(raw).replace(/^[^\p{L}\p{N}]+/u, '').trim();
-}
-
-/**
- * Build (or return cached) emoji prefix map from trackerConfigs or ConfigDefaults.
- *
- * Each entry's `fileClassName` field is the declarative source of truth; the
- * tag-derived title-cased name is only a fallback when `fileClassName` is
- * absent.
- *
- * @param {Object<string, {icon?: string, fileClassName?: string}>} [trackerConfigs]
- * @returns {Object<string, string>}
- */
-function emojiByBaseName(trackerConfigs = {}) {
-  if (_customEmojiMap) return _customEmojiMap;
-  if (_emojiByBaseName) return _emojiByBaseName;
-
-  _emojiByBaseName = {};
-
-  for (const [tag, config] of Object.entries({ ...ConfigDefaults, ...trackerConfigs })) {
-    if (!config || !config.icon) continue;
-    _emojiByBaseName[baseNameFromConfig(tag, config)] = config.icon;
-  }
-
-  return _emojiByBaseName;
-}
-
-/**
- * Set a custom emoji map (for testing or when trackerConfigs not available).
- * @param {Object<string, string>} emojiMap
- */
-export function setCustomEmojiMap(emojiMap) {
-  _customEmojiMap = emojiMap;
-  _emojiByBaseName = null;
-}
-
-/**
- * Clear the emoji map cache.
- */
-export function clearEmojiCache() {
-  _emojiByBaseName = null;
 }
 
 export class FileClassReader {

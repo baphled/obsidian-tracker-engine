@@ -267,4 +267,43 @@ describe('FileClassReader', () => {
     reader.fields('Alcohol Log');
     expect(fs.calls.length).toBe(callCount);
   });
+
+  // Regression: module-level emoji map used to be first-caller-wins, so a
+  // defaults-only reader poisoned it and later readers constructed WITH
+  // personal tracker configs (e.g. sleep → 💤) never resolved their emoji
+  // FileClass paths. The map is now derived per call from the reader's own
+  // trackerConfigs, so construction order no longer matters.
+  it('resolves personal emoji FileClass even after a defaults-only reader was constructed first (cache poisoning regression)', () => {
+    fs._addFile('Class/💤 Daily Sleep Tracker.md', fileClassFrontmatter([
+      { name: 'restedness', type: 'Number' },
+      { name: 'quality', type: 'Select' },
+    ]));
+
+    // Defaults-only reader first — would poison a module-level cache.
+    const defaultsOnlyReader = new FileClassReader({ fsAdapter: fs });
+    expect(defaultsOnlyReader.fields('Daily Sleep Tracker')).toEqual({});
+
+    // Reader WITH the sleep tracker config must still resolve correctly.
+    const sleepConfigs = {
+      'type/sleep': { label: 'Sleep', icon: '💤', fileClassName: '💤 Daily Sleep Tracker', active: true },
+    };
+    const seededReader = new FileClassReader({ fsAdapter: fs, trackerConfigs: sleepConfigs });
+    const fields = seededReader.fields('Daily Sleep Tracker');
+    expect(Object.keys(fields).length).toBe(2);
+    expect(fields.restedness.type).toBe('Number');
+    expect(fields.quality.type).toBe('Select');
+  });
+
+  it('resolves settings-seeded configs end-to-end (seedPersonalConfigs → reader)', async () => {
+    fs._addFile('Class/💤 Daily Sleep Tracker.md', fileClassFrontmatter([
+      { name: 'restedness', type: 'Number' },
+    ]));
+
+    const { DEFAULT_SETTINGS, seedPersonalConfigs } = await import('../../src/plugin/settings.js');
+    const seeded = seedPersonalConfigs(DEFAULT_SETTINGS).trackerConfigs;
+    expect(seeded['type/sleep'].fileClassName).toBe('💤 Daily Sleep Tracker');
+
+    const reader2 = new FileClassReader({ fsAdapter: fs, trackerConfigs: seeded });
+    expect(reader2.fields('Daily Sleep Tracker').restedness.type).toBe('Number');
+  });
 });

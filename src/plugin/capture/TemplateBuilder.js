@@ -334,6 +334,7 @@ export const TEMPLATES = {
     body: BodySnippets.get('observations'),
     fallbackFields: [
       { name: 'sleepiness', label: 'Sleepiness (0-10)', type: 'Number', inputType: 'stepper', range: { min: 0, max: 10, step: 1 } },
+      { name: 'restoration', label: 'Restoration', type: 'Multi', inputType: 'multiSelect', options: ['sleep', 'rest', 'movement', 'social', 'solitude', 'nature', 'hobby', 'none'] },
       { name: 'mood', label: 'Mood', type: 'Select', options: ['positive', 'neutral', 'negative'] },
       { name: 'focus', label: 'Focus', type: 'Select', options: ['scattered', 'mixed', 'locked'] },
     ],

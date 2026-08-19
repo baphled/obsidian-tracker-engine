@@ -233,7 +233,7 @@ const MOCK_TRACKER_CONFIGS = {
       expect(tpl.timeField).toBe('check_time');
       expect(tpl.tags).toContain('type/state-check-log');
       expect(tpl.tags).toContain('topic/state-check');
-      expect(tpl.placeholderFields).toEqual(['mood', 'focus']);
+      expect(tpl.placeholderFields).toEqual(['mood', 'focus', 'sleepiness']);
       const body = tpl.body('Test');
       expect(body).toContain('app.plugins.plugins["tracker-engine"].renderView(dv);');
       expect(body).toContain('## 📝 Observations');

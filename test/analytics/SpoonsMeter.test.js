@@ -93,7 +93,7 @@ describe('SpoonsMeter', () => {
   describe('divergence', () => {
     it('flags over-plan when actual spent exceeds planned by ≥ 2', () => {
       mockDates.pageDateISO.mockImplementation((p) => p.d);
-      stubTag('#type/spoons-check', [{ d: '2026-08-18', planned_spoons: 4, actual_spoons: 8 }]);
+      stubTag('#type/spoons-check', [{ d: '2026-08-18', planned_spoons: 4, actual_spend_spoons: 8 }]);
       const r = meter().read({}, '2026-08-18');
       expect(r.plannedDelta.flag).toBe(true);
       expect(r.plannedDelta.kind).toBe('over-plan');
@@ -102,7 +102,7 @@ describe('SpoonsMeter', () => {
 
     it('flags under-plan when actual spent is below planned by ≥ 2', () => {
       mockDates.pageDateISO.mockImplementation((p) => p.d);
-      stubTag('#type/spoons-check', [{ d: '2026-08-18', planned_spoons: 8, actual_spoons: 3 }]);
+      stubTag('#type/spoons-check', [{ d: '2026-08-18', planned_spoons: 8, actual_spend_spoons: 3 }]);
       const r = meter().read({}, '2026-08-18');
       expect(r.plannedDelta.flag).toBe(true);
       expect(r.plannedDelta.kind).toBe('under-plan');
@@ -110,7 +110,7 @@ describe('SpoonsMeter', () => {
 
     it('flags over-capacity when actual spent exceeds modelled capacity by ≥ 2', () => {
       mockDates.pageDateISO.mockImplementation((p) => p.d);
-      stubTag('#type/spoons-check', [{ d: '2026-08-18', actual_spoons: 10 }]);
+      stubTag('#type/spoons-check', [{ d: '2026-08-18', actual_spend_spoons: 10 }]);
       stubTag('#type/sleep', [{ d: '2026-08-18', hours_slept: 4, restedness: 0 }]);
       const r = meter().read({}, '2026-08-18');
       expect(r.capacityDelta.flag).toBe(true);
@@ -120,7 +120,7 @@ describe('SpoonsMeter', () => {
 
     it('flags spare-capacity when actual spent is well below modelled', () => {
       mockDates.pageDateISO.mockImplementation((p) => p.d);
-      stubTag('#type/spoons-check', [{ d: '2026-08-18', actual_spoons: 2 }]);
+      stubTag('#type/spoons-check', [{ d: '2026-08-18', actual_spend_spoons: 2 }]);
       stubTag('#type/sleep', [{ d: '2026-08-18', hours_slept: 8.5, restedness: 5 }]);
       const r = meter().read({}, '2026-08-18');
       expect(r.capacityDelta.flag).toBe(true);
@@ -129,7 +129,7 @@ describe('SpoonsMeter', () => {
 
     it('does not flag when the delta is under the threshold', () => {
       mockDates.pageDateISO.mockImplementation((p) => p.d);
-      stubTag('#type/spoons-check', [{ d: '2026-08-18', planned_spoons: 6, actual_spoons: 7 }]);
+      stubTag('#type/spoons-check', [{ d: '2026-08-18', planned_spoons: 6, actual_spend_spoons: 7 }]);
       stubTag('#type/sleep', [{ d: '2026-08-18', hours_slept: 7.5, restedness: 3 }]);
       const r = meter().read({}, '2026-08-18');
       expect(r.plannedDelta.flag).toBe(false);
@@ -158,7 +158,7 @@ describe('SpoonsMeter', () => {
 
     it('reads legacy believed_spoons as the planned value (migration fallback)', () => {
       mockDates.pageDateISO.mockImplementation((p) => p.d);
-      stubTag('#type/spoons-check', [{ d: '2026-08-18', believed_spoons: 7, actual_spoons: 5 }]);
+      stubTag('#type/spoons-check', [{ d: '2026-08-18', believed_spoons: 7, actual_spend_spoons: 5 }]);
       const r = meter().read({}, '2026-08-18');
       expect(r.planned).toBe(7);
       expect(r.believed).toBe(7);
@@ -174,12 +174,27 @@ describe('SpoonsMeter', () => {
   });
 
   describe('spent', () => {
-    it('reads actual_spoons directly as the evening spend', () => {
+    it('reads actual_spend_spoons directly as the evening spend', () => {
+      mockDates.pageDateISO.mockImplementation((p) => p.d);
+      stubTag('#type/spoons-check', [{ d: '2026-08-18', planned_spoons: 8, actual_spend_spoons: 6 }]);
+      const r = meter().read({}, '2026-08-18');
+      expect(r.actualSpent).toBe(6);
+      expect(r.spent).toBe(6);
+    });
+
+    it('reads legacy actual_spoons as the evening spend (migration fallback)', () => {
       mockDates.pageDateISO.mockImplementation((p) => p.d);
       stubTag('#type/spoons-check', [{ d: '2026-08-18', planned_spoons: 8, actual_spoons: 6 }]);
       const r = meter().read({}, '2026-08-18');
       expect(r.actualSpent).toBe(6);
       expect(r.spent).toBe(6);
+    });
+
+    it('prefers actual_spend_spoons over legacy actual_spoons when both exist', () => {
+      mockDates.pageDateISO.mockImplementation((p) => p.d);
+      stubTag('#type/spoons-check', [{ d: '2026-08-18', planned_spoons: 8, actual_spend_spoons: 4, actual_spoons: 9 }]);
+      const r = meter().read({}, '2026-08-18');
+      expect(r.actualSpent).toBe(4);
     });
 
     it('spent is null until the evening actual is logged', () => {
@@ -193,7 +208,7 @@ describe('SpoonsMeter', () => {
   describe('7-day rolling window', () => {
     it('history() returns seven newest-first entries with deltas intact', () => {
       mockDates.pageDateISO.mockImplementation((p) => p.d);
-      stubTag('#type/spoons-check', [{ d: '2026-08-17', planned_spoons: 9, actual_spoons: 8 }]);
+      stubTag('#type/spoons-check', [{ d: '2026-08-17', planned_spoons: 9, actual_spend_spoons: 8 }]);
       stubTag('#type/sleep', [{ d: '2026-08-17', hours_slept: 4, restedness: 0 }]);
       const h = meter().history({}, 7);
       expect(h).toHaveLength(7);
@@ -238,9 +253,9 @@ describe('SpoonsMeter', () => {
       expect(r.spent).toBe(2.1);
     });
 
-    it('prefers the evening actual_spoons over the derived estimate', () => {
+    it('prefers the evening actual_spend_spoons over the derived estimate', () => {
       mockDates.pageDateISO.mockImplementation((p) => p.d);
-      stubTag('#type/spoons-check', [{ d: '2026-08-18', planned_spoons: 8, actual_spoons: 3 }]);
+      stubTag('#type/spoons-check', [{ d: '2026-08-18', planned_spoons: 8, actual_spend_spoons: 3 }]);
       stubTag('#type/state-check-log', [
         { d: '2026-08-18', energy: 7 },
         { d: '2026-08-18', energy: 2 },

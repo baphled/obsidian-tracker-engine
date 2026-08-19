@@ -5,7 +5,7 @@ import { TAGS } from "../constants/tags.js";
 /**
  * SpoonsMeter — spoon-theory energy accounting for a day: what you PLANNED
  * to spend at day start (planned_spoons, morning), what you ACTUALLY spent
- * (actual_spoons, evening), and the MODELLED capacity for the day (computed
+ * (actual_spend_spoons, evening), and the MODELLED capacity for the day (computed
  * from last night's sleep + prior-day State Check energy − carry-over debt
  * + restoration credit).
  *
@@ -28,7 +28,7 @@ import { TAGS } from "../constants/tags.js";
  *   − carry-over debt  (see _debtFor)
  *   clamped to [0, 12]
  *
- * Derived daily SPENT (until the evening actual_spoons read exists):
+ * Derived daily SPENT (until the evening actual_spend_spoons read exists):
  *   in-day State Check energy decline (max − min energy, capped 4)
  *   + activity load (routine/self-care completions × 0.25 + exercise 0.5 per 30 min, capped 5)
  *   + social/masking load (AuDHD social-masking strain entries × intensity, capped 5)
@@ -392,13 +392,19 @@ export class SpoonsMeter {
     return (typeof p.believed_spoons === "number") ? p.believed_spoons : null;
   }
 
-  // ACTUAL SPENT = the evening actual_spoons read (what you actually spent
-  // today, 0–12). Until the evening read exists, derive a provisional
+  // ACTUAL SPENT = the evening actual_spend_spoons read (what you actually
+  // spent today, 0–12), falling back to the legacy actual_spoons field name
+  // so pre-rename notes keep rendering. Until the evening read exists,
+  // derive a provisional
   // estimate from the day's own tracker activity: in-day energy decline +
   // activity + social/masking load, capped by the planned budget.
   _actualSpentFor(dayISO, planned) {
     const page = this._spoonsPage(dayISO);
-    const actual = page && (typeof page.actual_spoons === "number") ? page.actual_spoons : null;
+    let actual = null;
+    if (page) {
+      if (typeof page.actual_spend_spoons === "number") actual = page.actual_spend_spoons;
+      else if (typeof page.actual_spoons === "number") actual = page.actual_spoons;
+    }
     if (actual !== null) {
       return { actualSpent: actual, derived: null };
     }

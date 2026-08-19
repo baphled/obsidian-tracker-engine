@@ -253,7 +253,12 @@ export const PERSONAL_TRACKER_DEFINITIONS = {
     topicTag: 'topic/state-check',
     timeField: 'check_time',
     bodySnippet: 'observations',
-    placeholderFields: ['mood', 'focus'],
+    placeholderFields: ['mood', 'focus', 'sleepiness'],
+    fallbackFields: [
+      { name: 'sleepiness', label: 'Sleepiness (0-10)', type: 'Number', inputType: 'stepper', range: { min: 0, max: 10, step: 1 } },
+      { name: 'mood', label: 'Mood', type: 'Select', options: ['positive', 'neutral', 'negative'] },
+      { name: 'focus', label: 'Focus', type: 'Select', options: ['scattered', 'mixed', 'locked'] },
+    ],
     formDefaults: { mode: 'Quick state', energy_source: 'logged' },
     formVisibility: {
       sensations: { when: 'mode', equals: 'Effect check-in' },

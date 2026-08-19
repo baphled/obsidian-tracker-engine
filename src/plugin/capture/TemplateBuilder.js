@@ -328,10 +328,15 @@ export const TEMPLATES = {
   'State Check': {
     titlePrefix: '📊 State Check',
     tags: ['type/state-check-log', 'type/tracker', 'topic/state-check', 'resources/health'],
-    placeholderFields: ['mood', 'focus'],
+    placeholderFields: ['mood', 'focus', 'sleepiness'],
     structuralFields: [],
     timeField: 'check_time',
     body: BodySnippets.get('observations'),
+    fallbackFields: [
+      { name: 'sleepiness', label: 'Sleepiness (0-10)', type: 'Number', inputType: 'stepper', range: { min: 0, max: 10, step: 1 } },
+      { name: 'mood', label: 'Mood', type: 'Select', options: ['positive', 'neutral', 'negative'] },
+      { name: 'focus', label: 'Focus', type: 'Select', options: ['scattered', 'mixed', 'locked'] },
+    ],
     formConfig: {
       defaults: { mode: 'Quick state', energy_source: 'logged' },
       visibility: {

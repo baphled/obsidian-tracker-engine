@@ -32,11 +32,16 @@ describe('SpoonsOMeterWidget', () => {
 
   it('renders the three bars with the new labels', async () => {
     await render(baseRead);
-    expect(container.textContent).toContain('Planned');
-    expect(container.textContent).toContain('Spent');
+    expect(container.textContent).toContain('Planned spoons');
+    expect(container.textContent).toContain('Actual spent');
     expect(container.textContent).toContain('Modelled');
     expect(container.textContent).not.toContain('Believed');
     expect(container.textContent).not.toContain('Believed spoons');
+  });
+
+  it('renders the planned-vs-actual aligned banner wording', async () => {
+    await render(baseRead);
+    expect(container.textContent).toContain('Planned and actual spend aligned');
   });
 
   it('renders the spent-more-than-planned banner', async () => {

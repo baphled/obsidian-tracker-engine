@@ -44,7 +44,7 @@ export class SpoonsOMeterWidget {
     const cd = read.capacityDelta || { flag: false, delta: null, kind: null };
 
     const accent = pd.flag || cd.flag ? "#c2410c" : "#15803d";
-    let label = "🥄 Plan and spend aligned";
+    let label = "🥄 Planned and actual spend aligned";
     if (pd.flag) {
       label = pd.kind === "over-plan"
         ? "⚠️ Overspent plan by " + pd.delta + " spoons — overspend risk"
@@ -66,9 +66,9 @@ export class SpoonsOMeterWidget {
     card.appendChild(head);
 
     const rows = [
-      { name: "Planned", value: read.planned, colour: "#1d4ed8" },
+      { name: "Planned spoons", value: read.planned, colour: "#1d4ed8" },
       { name: "Modelled", value: read.modelled, colour: "#7c3aed" },
-      { name: "Spent", value: read.spent, colour: "#c2410c" },
+      { name: "Actual spent", value: read.spent, colour: "#c2410c" },
     ];
     for (const row of rows) {
       card.appendChild(this._bar(row, max));

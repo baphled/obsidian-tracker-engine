@@ -46,12 +46,12 @@ export class SpoonsOMeterWidget {
     let label = "🥄 Plan and spend aligned";
     if (pd.flag) {
       label = pd.kind === "over-plan"
-        ? "⚠️ Spent " + pd.delta + " more than planned"
-        : "💡 Spent " + Math.abs(pd.delta) + " less than planned";
+        ? "⚠️ Overspent plan by " + pd.delta + " spoons — overspend risk"
+        : "💡 Spent " + Math.abs(pd.delta) + " less than planned — under-planning (budget under-used)";
     } else if (cd.flag) {
       label = cd.kind === "over-capacity"
-        ? "⚠️ Overran estimated capacity by " + cd.delta + " spoons"
-        : "💡 Had " + Math.abs(cd.delta) + " spoons spare capacity";
+        ? "⚠️ Planned over modelled capacity by " + cd.delta + " spoons — overspend risk"
+        : "💡 Planned under modelled capacity by " + Math.abs(cd.delta) + " spoons — spare headroom";
     } else if (provisional && pd.delta !== null && Math.abs(pd.delta) >= 2) {
       label = "⏳ Tracking ~" + pd.delta + " spoons " + (pd.delta > 0 ? "over" : "under") + " plan (provisional)";
     }
@@ -66,8 +66,8 @@ export class SpoonsOMeterWidget {
 
     const rows = [
       { name: "Planned", value: read.planned !== undefined ? read.planned : read.believed, colour: "#1d4ed8" },
-      { name: "Actual spent", value: read.spent, colour: "#c2410c" },
-      { name: "Estimated capacity", value: read.modelled, colour: "#7c3aed" },
+      { name: "Spent", value: read.spent, colour: "#c2410c" },
+      { name: "Modelled", value: read.modelled, colour: "#7c3aed" },
     ];
     for (const row of rows) {
       card.appendChild(this._bar(row, max));

@@ -32,8 +32,8 @@ describe('SpoonsOMeterWidget', () => {
 
   it('renders the three bars with the new labels', async () => {
     await render(baseRead);
-    expect(container.textContent).toContain('Planned spoons');
-    expect(container.textContent).toContain('Actual spent');
+    expect(container.textContent).toContain('Planned');
+    expect(container.textContent).toContain('Spent (actual)');
     expect(container.textContent).toContain('Modelled');
     expect(container.textContent).not.toContain('Believed');
     expect(container.textContent).not.toContain('Believed spoons');

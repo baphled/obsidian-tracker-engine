@@ -66,9 +66,9 @@ export class SpoonsOMeterWidget {
     card.appendChild(head);
 
     const rows = [
-      { name: "Planned spoons", value: read.planned, colour: "#1d4ed8" },
+      { name: "Planned", value: read.planned, colour: "#1d4ed8" },
       { name: "Modelled", value: read.modelled, colour: "#7c3aed" },
-      { name: "Actual spent", value: read.spent, colour: "#c2410c" },
+      { name: "Spent (actual)", value: read.spent, colour: "#c2410c" },
     ];
     for (const row of rows) {
       card.appendChild(this._bar(row, max));

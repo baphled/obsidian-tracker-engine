@@ -15,6 +15,7 @@ import { createSelect } from './fields/selectField.js';
 import { createNumber } from './fields/numberField.js';
 import { createText } from './fields/textField.js';
 import { createBoolean } from './fields/booleanField.js';
+import { createStepperField } from '../../widgets/NumberStepper.js';
 
 /**
  * @typedef {Object} FieldDescriptor
@@ -46,6 +47,18 @@ const TYPE_DISPATCH = {
   Input: createText,
 };
 
+/**
+ * Explicit control opt-ins keyed by descriptor.inputType. A descriptor with a
+ * matching inputType renders the named control instead of the default for its
+ * FileClass type — e.g. `inputType: 'stepper'` gives any Number field a +/- one-tap
+ * stepper without forking the rendering path.
+ *
+ * @type {Object<string, (descriptor: FieldDescriptor, store: ReactiveStore) => { el: HTMLElement, unsubscribe: () => void }>}
+ */
+const INPUT_TYPE_DISPATCH = {
+  stepper: createStepperField,
+};
+
 export class FormRenderer {
   /**
    * @param {Object} [opts]
@@ -69,7 +82,7 @@ export class FormRenderer {
     const unsubscribers = [];
 
     for (const descriptor of descriptors) {
-      const factory = TYPE_DISPATCH[descriptor.type];
+      const factory = INPUT_TYPE_DISPATCH[descriptor.inputType] || TYPE_DISPATCH[descriptor.type];
       const field = factory
         ? factory(descriptor, store)
         : this._fallbackField(descriptor, store);

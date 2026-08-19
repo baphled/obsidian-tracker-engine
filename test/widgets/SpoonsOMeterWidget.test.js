@@ -33,7 +33,7 @@ describe('SpoonsOMeterWidget', () => {
   it('renders the three bars with the new labels', async () => {
     await render(baseRead);
     expect(container.textContent).toContain('Planned');
-    expect(container.textContent).toContain('Spent (actual)');
+    expect(container.textContent).toContain('Spent');
     expect(container.textContent).toContain('Modelled');
     expect(container.textContent).not.toContain('Believed');
     expect(container.textContent).not.toContain('Believed spoons');
@@ -73,7 +73,7 @@ describe('SpoonsOMeterWidget', () => {
       plannedDelta: { flag: false, delta: 4, kind: null, provisional: false },
       capacityDelta: { flag: true, delta: 4, kind: 'over-capacity', provisional: false },
     });
-    expect(container.textContent).toContain('Planned over modelled capacity by 4');
+    expect(container.textContent).toContain('Spent over modelled capacity by 4');
   });
 
   it('renders the spare-capacity banner', async () => {
@@ -84,7 +84,7 @@ describe('SpoonsOMeterWidget', () => {
       plannedDelta: { flag: false, delta: -4, kind: null, provisional: false },
       capacityDelta: { flag: true, delta: -4, kind: 'spare-capacity', provisional: false },
     });
-    expect(container.textContent).toContain('Planned under modelled capacity by 4 spoons — spare headroom');
+    expect(container.textContent).toContain('Spent under modelled capacity by 4 spoons — spare headroom');
   });
 
   it('renders a carry-over debt indicator when debt is present', async () => {

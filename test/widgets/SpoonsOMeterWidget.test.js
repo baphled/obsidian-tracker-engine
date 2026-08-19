@@ -36,7 +36,7 @@ describe('SpoonsOMeterWidget', () => {
     expect(container.textContent).toContain('Spent');
     expect(container.textContent).toContain('Modelled');
     expect(container.textContent).not.toContain('Believed');
-    expect(container.textContent).not.toContain('Actual spent');
+    expect(container.textContent).not.toContain('Believed spoons');
   });
 
   it('renders the spent-more-than-planned banner', async () => {

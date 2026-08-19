@@ -38,7 +38,8 @@ export class SpoonsOMeterWidget {
     const max = 12;
     const provisional = (read.actualSpent === null && read.spent !== null);
 
-    // Primary banner: planned vs actual spend (forecast vs reality).
+    // Primary banner: planned vs actual vs modelled (forecast vs reality
+    // vs estimated capacity).
     const pd = read.plannedDelta || { flag: false, delta: null, kind: null };
     const cd = read.capacityDelta || { flag: false, delta: null, kind: null };
 
@@ -65,9 +66,9 @@ export class SpoonsOMeterWidget {
     card.appendChild(head);
 
     const rows = [
-      { name: "Planned", value: read.planned !== undefined ? read.planned : read.believed, colour: "#1d4ed8" },
-      { name: "Spent", value: read.spent, colour: "#c2410c" },
+      { name: "Planned", value: read.planned, colour: "#1d4ed8" },
       { name: "Modelled", value: read.modelled, colour: "#7c3aed" },
+      { name: "Spent", value: read.spent, colour: "#c2410c" },
     ];
     for (const row of rows) {
       card.appendChild(this._bar(row, max));

@@ -5,7 +5,7 @@ import { TAGS } from "../constants/tags.js";
 /**
  * SpoonsMeter — spoon-theory energy accounting for a day: what you PLANNED
  * to spend at day start (planned_spoons, morning), what you ACTUALLY spent
- * (actual_spend_spoons, evening), and the MODELLED capacity for the day (computed
+ * (spent_spoons, evening), and the MODELLED capacity for the day (computed
  * from last night's sleep + prior-day State Check energy − carry-over debt
  * + restoration credit).
  *
@@ -28,7 +28,7 @@ import { TAGS } from "../constants/tags.js";
  *   − carry-over debt  (see _debtFor)
  *   clamped to [0, 12]
  *
- * Derived daily SPENT (until the evening actual_spend_spoons read exists):
+ * Derived daily SPENT (until the evening spent_spoons read exists):
  *   in-day State Check energy decline (max − min energy, capped 4)
  *   + activity load (routine/self-care completions × 0.25 + exercise 0.5 per 30 min, capped 5)
  *   + social/masking load (AuDHD social-masking strain entries × intensity, capped 5)
@@ -392,7 +392,7 @@ export class SpoonsMeter {
     return (typeof p.believed_spoons === "number") ? p.believed_spoons : null;
   }
 
-  // ACTUAL SPENT = the evening actual_spend_spoons read (what you actually
+  // ACTUAL SPENT = the evening spent_spoons read (what you actually
   // spent today, 0–12), falling back to the legacy actual_spoons field name
   // so pre-rename notes keep rendering. Until the evening read exists,
   // derive a provisional
@@ -402,7 +402,7 @@ export class SpoonsMeter {
     const page = this._spoonsPage(dayISO);
     let actual = null;
     if (page) {
-      if (typeof page.actual_spend_spoons === "number") actual = page.actual_spend_spoons;
+      if (typeof page.spent_spoons === "number") actual = page.spent_spoons;
       else if (typeof page.actual_spoons === "number") actual = page.actual_spoons;
     }
     if (actual !== null) {

@@ -311,7 +311,7 @@ export const PERSONAL_TRACKER_DEFINITIONS = {
     placeholderFields: ['overspend_note'],
     fallbackFields: [
       { name: 'planned_spoons', label: 'Planned spoons (day start) — what you plan to spend, 0-12', type: 'Number', range: { min: 0, max: 12, step: 1 } },
-      { name: 'actual_spend_spoons', label: 'Actual spoons spent (day end) — what you actually spent, 0-12', type: 'Number', range: { min: 0, max: 12, step: 1 } },
+      { name: 'spent_spoons', label: 'Spent spoons (evening) — what you actually spent, 0-12', type: 'Number', range: { min: 0, max: 12, step: 1 } },
       { name: 'overspend_note', label: 'Overspend note', type: 'Input' },
     ],
   },

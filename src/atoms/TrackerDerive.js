@@ -49,9 +49,33 @@ import { PARAMS } from "../constants/params.js";
 import { TIMEOUTS } from "../constants/timeouts.js";
 import { TrackerDates } from "./TrackerDates.js";
 import { CannabisDerive, normalizeSessionRole, normalizeDoseIntent, isLoadBearingIntent } from "./CannabisDerive.js";
+import { calculateDurationHours } from "../plugin/capture/timeUtils.js";
 const _td = new TrackerDates();
 
 export { normalizeSessionRole, normalizeDoseIntent, isLoadBearingIntent } from "./CannabisDerive.js";
+
+/**
+ * Read one sleep entry's duration in hours. `hours_slept` is canonical; when
+ * absent, fall back to deriving it from `bedtime` → `wake_time` (midnight wrap
+ * handled), plausibility-bounded to 0.5–16h — Phase 5 parity with the 💤 Sleep
+ * Dashboard. Returns `null` when no valid duration is available.
+ *
+ * Shared by TrackerDerive.dateMapNumber and the Review classes' sleep scans.
+ *
+ * @param {Object} p - Dataview page from the sleep log.
+ * @returns {number|null}
+ */
+export function sleepHoursFromPage(p) {
+  const SLEEP_MIN_H = 0.5, SLEEP_MAX_H = 16;
+  let v = p.hours_slept;
+  if (typeof v === "string" && v.trim() !== "" && Number.isFinite(parseFloat(v))) {
+    v = parseFloat(v);
+  }
+  if (typeof v === "number" && Number.isFinite(v)) return v;
+  const derived = calculateDurationHours(p.bedtime, p.wake_time);
+  if (derived === null || derived < SLEEP_MIN_H || derived > SLEEP_MAX_H) return null;
+  return derived;
+}
 
 export class TrackerDerive {
   constructor(opts = {}) {
@@ -294,10 +318,23 @@ export class TrackerDerive {
     // Side tally of (sum, count) per date, used only by the "mean" aggregator so
     // the other paths stay allocation-free. Resolved into `out` at the end.
     const tally = agg === "mean" ? new Map() : null;
+    // Sleep-duration fallback (Phase 5 parity with the 💤 Sleep Dashboard): when
+    // the requested field is `hours_slept` and the entry lacks it, derive the
+    // duration from bedtime → wake_time (midnight wrap handled by
+    // calculateDurationHours) and plausibility-bound it to 0.5–16h. This is
+    // READ-side only — capture (EntryModal) deliberately skips midnight-crossing
+    // derivation; here it must be handled. Canonical hours_slept always wins.
+    const sleepFallback = field === "hours_slept";
     for (const p of this._pagesByTag(dv, sourceTag)) {
       const d = this._pageDateISO(p);
       if (!d) continue;
-      const v = p[field];
+      let v = p[field];
+      if (typeof v === "string" && v.trim() !== "" && Number.isFinite(parseFloat(v))) {
+        v = parseFloat(v);
+      }
+      if ((typeof v !== "number" || !Number.isFinite(v)) && sleepFallback) {
+        v = sleepHoursFromPage(p);
+      }
       if (typeof v !== "number" || !Number.isFinite(v)) continue;
       if (agg === "mean") {
         const t = tally.get(d) || { sum: 0, count: 0 };

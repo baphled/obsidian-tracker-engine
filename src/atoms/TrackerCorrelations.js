@@ -15,6 +15,7 @@
 import { CannabisCorrelation } from "../analytics/CannabisCorrelation.js";
 import { TrackerDates } from './TrackerDates.js';
 import { TIMEOUTS } from "../constants/timeouts.js";
+import { sleepHoursFromPage } from "./TrackerDerive.js";
 const _td = new TrackerDates();
 
 class TrackerCorrelations {
@@ -49,7 +50,7 @@ class TrackerCorrelations {
       if (!matchesRange) continue;
       if (!result.has(d)) {
         result.set(d, {
-          hours: typeof p.hours_slept === "number" ? p.hours_slept : null,
+          hours: sleepHoursFromPage(p),
           energy: typeof p.energy === "number" ? p.energy : null,
           mood: typeof p.sleep_mood === "string" ? p.sleep_mood : (typeof p.mood === "string" ? p.mood : null), // backcompat
           quality: typeof p.quality === "string" ? p.quality : null

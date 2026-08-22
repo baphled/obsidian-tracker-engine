@@ -28,6 +28,7 @@ import { TAGS } from "../constants/tags.js";
 import { TIMEOUTS } from "../constants/timeouts.js";
 
 import { CannabisDerive } from "../atoms/CannabisDerive.js";
+import { sleepHoursFromPage } from "../atoms/TrackerDerive.js";
 
 export class TrackerCapacity {
   /**
@@ -188,7 +189,7 @@ export class TrackerCapacity {
     const sleepList = sleepPages
       .map((p) => ({
         d: this._dates.pageDateISO(p),
-        hrs: (typeof p.hours_slept === "number") ? p.hours_slept : null,
+        hrs: sleepHoursFromPage(p),
         fragmented: p.slept_fragmented === true
           || String(p.quality || "").toLowerCase() === "fragmented",
       }))

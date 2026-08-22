@@ -264,6 +264,84 @@ it('dateMapNumber aggregates with "mean"', () => {
   expect(result.get('2026-06-01')).toBe(7);
 });
 
+// ---- dateMapNumber: sleep fallback (bedtime → wake_time) ---------------------
+
+it('dateMapNumber derives sleep hours from bedtime→wake_time when hours_slept absent', () => {
+  const pages = [
+    { file: { day: { toISODate: () => '2026-06-01' } }, bedtime: '23:00', wake_time: '07:00' },
+  ];
+  const dv = mockDv(pages);
+  const result = td.dateMapNumber(dv, 'type/sleep', 'hours_slept');
+  expect(result.get('2026-06-01')).toBe(8);
+});
+
+it('dateMapNumber sleep fallback handles midnight wrap', () => {
+  const pages = [
+    { file: { day: { toISODate: () => '2026-06-01' } }, bedtime: '01:00', wake_time: '09:30' },
+  ];
+  const dv = mockDv(pages);
+  const result = td.dateMapNumber(dv, 'type/sleep', 'hours_slept');
+  expect(result.get('2026-06-01')).toBe(8.5);
+});
+
+it('dateMapNumber prefers hours_slept when both exist', () => {
+  const pages = [
+    { file: { day: { toISODate: () => '2026-06-01' } }, hours_slept: 7, bedtime: '23:00', wake_time: '05:00' },
+  ];
+  const dv = mockDv(pages);
+  const result = td.dateMapNumber(dv, 'type/sleep', 'hours_slept');
+  expect(result.get('2026-06-01')).toBe(7);
+});
+
+it('dateMapNumber bounds derived sleep hours to 0.5–16h (below)', () => {
+  const pages = [
+    { file: { day: { toISODate: () => '2026-06-01' } }, bedtime: '07:00', wake_time: '07:15' },
+  ];
+  const dv = mockDv(pages);
+  const result = td.dateMapNumber(dv, 'type/sleep', 'hours_slept');
+  expect(result.has('2026-06-01')).toBe(false);
+});
+
+it('dateMapNumber bounds derived sleep hours to 0.5–16h (above)', () => {
+  const pages = [
+    { file: { day: { toISODate: () => '2026-06-01' } }, bedtime: '18:00', wake_time: '13:00' },
+  ];
+  const dv = mockDv(pages);
+  const result = td.dateMapNumber(dv, 'type/sleep', 'hours_slept');
+  expect(result.has('2026-06-01')).toBe(false);
+});
+
+it('dateMapNumber skips invalid bedtime/wake_time', () => {
+  const pages = [
+    { file: { day: { toISODate: () => '2026-06-01' } }, bedtime: 'banana', wake_time: '07:00' },
+    { file: { day: { toISODate: () => '2026-06-02' } }, bedtime: '23:00' },
+    { file: { day: { toISODate: () => '2026-06-03' } }, wake_time: '07:00' },
+    { file: { day: { toISODate: () => '2026-06-04' } }, bedtime: '25:00', wake_time: '07:00' },
+  ];
+  const dv = mockDv(pages);
+  const result = td.dateMapNumber(dv, 'type/sleep', 'hours_slept');
+  expect(result.size).toBe(0);
+});
+
+it('dateMapNumber applies sleep fallback per-entry and still aggregates', () => {
+  const pages = [
+    { file: { day: { toISODate: () => '2026-06-01' } }, bedtime: '23:00', wake_time: '05:00' }, // 6h
+    { file: { day: { toISODate: () => '2026-06-01' } }, hours_slept: 4 }, // lower → min picks 4
+  ];
+  const dv = mockDv(pages);
+  expect(td.dateMapNumber(dv, 'type/sleep', 'hours_slept', 'min').get('2026-06-01')).toBe(4);
+  expect(td.dateMapNumber(dv, 'type/sleep', 'hours_slept', 'max').get('2026-06-01')).toBe(6);
+});
+
+it('dateMapNumber does NOT apply sleep fallback for other fields', () => {
+  const pages = [
+    { file: { day: { toISODate: () => '2026-06-01' } }, bedtime: '23:00', wake_time: '07:00' },
+  ];
+  const dv = mockDv(pages);
+  const result = td.dateMapNumber(dv, 'type/sleep', 'energy');
+  expect(result.size).toBe(0);
+});
+
 // ---- dateMapThreshold --------------------------------------------------------
 
 it('dateMapThreshold compares with default >=', () => {

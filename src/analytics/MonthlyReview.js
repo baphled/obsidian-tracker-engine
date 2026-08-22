@@ -2,6 +2,7 @@
 import { TIMEOUTS } from "../constants/timeouts.js";
 import { TAGS } from "../constants/tags.js";
 import { buildMonthlyCannabisReview, cannabisFlowerTotalInRange, cannabisFlowerTotalsByWindow } from "./CannabisReview.js";
+import { sleepHoursFromPage } from "../atoms/TrackerDerive.js";
 /**
  * MonthlyReview — a pure DATA ENGINE for the dynamic Month lens.
  *
@@ -214,9 +215,7 @@ export class MonthlyReview {
         const d = dateOf(p);
         const w = monthIndex(d);
         if (w < 0) continue;
-        const h = (typeof p.hours_slept === "number") ? p.hours_slept
-          : (typeof p.hours_slept === "string" && p.hours_slept.trim() !== "" && Number.isFinite(parseFloat(p.hours_slept)))
-            ? parseFloat(p.hours_slept) : null;
+        const h = sleepHoursFromPage(p);
         if (h === null) continue;
         const cur = sleepDayVal[w].get(d);
         if (cur === undefined || h < cur) sleepDayVal[w].set(d, h);

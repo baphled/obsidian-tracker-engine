@@ -1,6 +1,7 @@
 // @ts-nocheck
 import { TIMEOUTS } from "../constants/timeouts.js";
 import { TAGS } from "../constants/tags.js";
+import { sleepHoursFromPage } from "../atoms/TrackerDerive.js";
 
 /**
  * SpoonsMeter — spoon-theory energy accounting for a day: what you PLANNED
@@ -305,7 +306,7 @@ export class SpoonsMeter {
     if (!pages || !pages.length) return null;
     const p = pages[0];
     return {
-      hours: (typeof p.hours_slept === "number") ? p.hours_slept : null,
+      hours: sleepHoursFromPage(p),
       restedness: (typeof p.restedness === "number") ? p.restedness : null,
     };
   }

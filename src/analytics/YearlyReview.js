@@ -4,6 +4,7 @@ import { TAGS } from "../constants/tags.js";
 import { TrackerStats } from "../atoms/TrackerStats.js";
 import { buildYearlyCannabisReview, cannabisFlowerTotalInRange, cannabisFlowerTotalsByWindow } from "./CannabisReview.js";
 import { contentHash, fnv1a } from "../atoms/ContentHash.js";
+import { sleepHoursFromPage } from "../atoms/TrackerDerive.js";
 /**
  * YearlyReview — a pure DATA ENGINE for the dynamic Year lens.
  *
@@ -259,9 +260,7 @@ export class YearlyReview {
         const d = dateOf(p);
         const w = winIndexOf(d);
         if (w < 0) continue;
-        const h = (typeof p.hours_slept === "number") ? p.hours_slept
-          : (typeof p.hours_slept === "string" && p.hours_slept.trim() !== "" && Number.isFinite(parseFloat(p.hours_slept)))
-            ? parseFloat(p.hours_slept) : null;
+        const h = sleepHoursFromPage(p);
         if (h === null) continue;
         const cur = sleepDayVal[w].get(d);
         if (cur === undefined || h < cur) sleepDayVal[w].set(d, h);

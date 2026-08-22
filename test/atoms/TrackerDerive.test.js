@@ -1,6 +1,6 @@
 // @ts-check
 import { describe, it, expect, vi } from 'vitest';
-import { TrackerDerive } from '../../src/atoms/TrackerDerive.js';
+import { TrackerDerive, sleepHoursFromPage } from '../../src/atoms/TrackerDerive.js';
 import { normalizeSessionRole, normalizeDoseIntent, isLoadBearingIntent } from '../../src/atoms/TrackerDerive.js';
 
 /**
@@ -705,6 +705,50 @@ describe('normalizeDoseIntent', () => {
 
   it('returns "" for an unrecognised value', () => {
     expect(normalizeDoseIntent('unknown_value')).toBe('');
+  });
+});
+
+// ── sleepHoursFromPage (absent hours_slept fallback) ────────────────────────
+
+describe('sleepHoursFromPage fallback (hours_slept key entirely absent)', () => {
+  it('derives duration from bedtime → wake_time when hours_slept key is missing', () => {
+    // hours_slept key entirely absent from frontmatter — not empty string
+    const page = { bedtime: '23:00', wake_time: '07:00' };
+    expect(sleepHoursFromPage(page)).toBe(8);
+  });
+
+  it('handles midnight-wrap: 23:30 → 06:15', () => {
+    const page = { bedtime: '23:30', wake_time: '06:15' };
+    expect(sleepHoursFromPage(page)).toBeCloseTo(6.75);
+  });
+
+  it('handles same-day (no wrap): 01:00 → 09:00', () => {
+    const page = { bedtime: '01:00', wake_time: '09:00' };
+    expect(sleepHoursFromPage(page)).toBe(8);
+  });
+
+  it('falls back even when hours_slept is empty string', () => {
+    const page = { hours_slept: '', bedtime: '22:00', wake_time: '06:00' };
+    expect(sleepHoursFromPage(page)).toBe(8);
+  });
+
+  it('prefers hours_slept when present', () => {
+    const page = { hours_slept: 7.5, bedtime: '23:00', wake_time: '07:00' };
+    expect(sleepHoursFromPage(page)).toBe(7.5);
+  });
+
+  it('returns null when both hours_slept and bedtime/wake_time are absent', () => {
+    expect(sleepHoursFromPage({})).toBeNull();
+  });
+
+  it('returns null when derived duration is below the 0.5h plausibility floor', () => {
+    // 0.25h < 0.5h minimum → null
+    expect(sleepHoursFromPage({ bedtime: '18:00', wake_time: '18:15' })).toBeNull();
+  });
+
+  it('returns null when derived duration exceeds the 16h plausibility ceiling', () => {
+    // bedtime 05:00 → wake 22:00 same-day clock = 17h > 16h maximum
+    expect(sleepHoursFromPage({ bedtime: '05:00', wake_time: '22:00' })).toBeNull();
   });
 });
 

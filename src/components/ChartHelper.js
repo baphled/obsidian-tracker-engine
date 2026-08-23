@@ -18,6 +18,55 @@ const DEFAULT_FALLBACK =
 
 export class ChartHelper {
   /**
+   * Render a bar chart with a mobile-first three-branch fallback.
+   *
+   * Decision tree:
+   *   1. `mobileDetection.isMobile()` → delegate to `tableBuilder`, return 'table'
+   *   2. desktop + Charts plugin present → render a bar chart via
+   *      {@link ChartHelper.renderChartInto}, return 'chart'
+   *   3. desktop + no Charts plugin → fall back to `tableBuilder`, return
+   *      'table-fallback' (an i18n notice is emitted via `i18n.t()`)
+   *
+   * No real Chart.js rendering happens inside this method; the chart branch
+   * is delegated to `renderChartInto`, which tests may spy on.
+   *
+   * @param {{ createEl?: function } | object} container — target container
+   *   (Dataview-like). Passed through to `tableBuilder` and `renderChartInto`.
+   * @param {Object} opts
+   * @param {Array<string>} opts.labels — bar category labels
+   * @param {Array<Object>} opts.datasets — Chart.js dataset objects
+   * @param {{ isMobile: function(): boolean }} opts.mobileDetection — mobile gate
+   * @param {{ t: function(string, Object?): string }} opts.i18n — LocalisationAdapter
+   * @param {function(object, { labels: Array<string>, datasets: Array<Object> }): void} opts.tableBuilder
+   *   Callback that renders a plain table into the container.
+   * @returns {'table' | 'chart' | 'table-fallback'} which branch was taken
+   */
+  static renderBarChartOrTable(container, {
+    labels,
+    datasets,
+    mobileDetection,
+    i18n,
+    tableBuilder,
+  }) {
+    if (mobileDetection && typeof mobileDetection.isMobile === 'function' && mobileDetection.isMobile()) {
+      tableBuilder(container, { labels, datasets });
+      return 'table';
+    }
+
+    if (ChartHelper.hasChartsPlugin()) {
+      ChartHelper.renderChartInto(container, {
+        type: 'bar',
+        data: { labels, datasets },
+      });
+      return 'chart';
+    }
+
+    i18n.t('widget.historyChart.no_plugin_notice');
+    tableBuilder(container, { labels, datasets });
+    return 'table-fallback';
+  }
+
+  /**
    * Detect whether the Obsidian Charts plugin is available.
    *
    * Checks for `window.renderChart` being a callable function.

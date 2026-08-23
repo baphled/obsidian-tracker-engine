@@ -70,6 +70,54 @@
     "no_data": "no-data"
   },
   "widget": {
+    "weeklyOverview": {
+      "col_week": "Week",
+      "col_energy": "Energy",
+      "col_sleep": "Sleep",
+      "col_flower": "Flower",
+      "col_events": "Events",
+      "col_state": "State",
+      "empty": "No weeks to show yet."
+    },
+    "dayLens": {
+      "prev": "‹ Prev",
+      "next": "Next ›",
+      "today": "Today",
+      "body_unavailable": "Day overview unavailable."
+    },
+    "historyChart": {
+      "title": "📊 Energy history (14d)",
+      "no_plugin_notice": "_Charts plugin not detected — showing a table fallback. Install the Obsidian Charts plugin for the bar chart._",
+      "no_data": "No history data available.",
+      "dataset_eaten": "Calories eaten",
+      "dataset_burn": "Exercise burn",
+      "table_date": "Date",
+      "table_eaten": "Calories eaten",
+      "table_burn": "Exercise burn"
+    },
+    "energyStrip": {
+      "title": "⚡ Energy (14d)",
+      "no_data": "No history data available.",
+      "trend_up": "↑ rising ({{recent}}/{{prior}} HIGH last 7d vs prior 7d)",
+      "trend_steady": "→ steady ({{recent}}/{{prior}} HIGH last 7d vs prior 7d)",
+      "trend_down": "↓ falling ({{recent}}/{{prior}} HIGH last 7d vs prior 7d)",
+      "emoji_high": "🟢",
+      "emoji_medium": "🟡",
+      "emoji_low": "🔴"
+    },
+    "historyTable": {
+      "title": "📅 History (7d)",
+      "no_data": "No history data available.",
+      "col_date": "Date",
+      "col_eaten": "Calories eaten",
+      "col_burn": "Exercise burn",
+      "col_deficit": "Deficit",
+      "col_sleep": "Slept 7h",
+      "col_daylight": "Daylight",
+      "col_movement": "Movement",
+      "col_hydration": "Hydration",
+      "col_meals": "Meals"
+    },
     "new_entry": {
       "vault_unavailable": "Vault API not available",
       "template_not_found": "Template not found: {{path}}",
@@ -136,6 +184,27 @@
       "template_not_found": "Template not found: {{path}}",
       "created": "Created {{tracker}} entry",
       "create_failed": "Failed to create {{tracker}} entry: {{error}}"
+    },
+    "lensController": {
+      "chip_reflect": "Reflect",
+      "chip_history": "History",
+      "chip_day": "Day",
+      "chip_week": "Week",
+      "error_message": "⚠ {{name}} unavailable"
+    },
+    "historyLens": {
+      "section_energy_strip": "Energy strip",
+      "section_history_table": "History table",
+      "section_history_chart": "History chart",
+      "section_unavailable": "⚠ {{name}} unavailable"
+    },
+    "powerDashboard": {
+      "lens_reflect": "Reflect",
+      "lens_history": "History",
+      "lens_day": "Day",
+      "lens_week": "Week",
+      "reflect_insights_failed": "Insights widget unavailable",
+      "reflect_forecast_failed": "Forecast widget unavailable"
     }
   },
   "modal": {

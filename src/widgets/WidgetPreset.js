@@ -25,6 +25,14 @@ import { CapacityDashboardWidget } from './CapacityDashboardWidget.js';
 import { ForecastWidget } from './ForecastWidget.js';
 import { StateComparisonWidget } from './StateComparisonWidget.js';
 import { WhatHelpedWidget } from './WhatHelpedWidget.js';
+import { InventoryWidget } from './InventoryWidget.js';
+import { EnergyStripWidget } from './EnergyStripWidget.js';
+import { HistoryTableWidget } from './HistoryTableWidget.js';
+import { HistoryChartWidget } from './HistoryChartWidget.js';
+import { WeeklyOverviewTableWidget } from './WeeklyOverviewTableWidget.js';
+import { DayLensWidget } from './DayLensWidget.js';
+import { HistoryLensWidget } from './HistoryLensWidget.js';
+import { PowerDashboard } from './PowerDashboard.js';
 
 export class WidgetPreset {
   /**
@@ -45,6 +53,14 @@ export class WidgetPreset {
     reg.register('forecast', ForecastWidget);
     reg.register('state-comparison', StateComparisonWidget);
     reg.register('what-helped', WhatHelpedWidget);
+    reg.register('inventory', InventoryWidget);
+    reg.register('energy-strip', EnergyStripWidget);
+    reg.register('history-table', HistoryTableWidget);
+    reg.register('history-chart', HistoryChartWidget);
+    reg.register('weekly-overview-table', WeeklyOverviewTableWidget);
+    reg.register('day-lens', DayLensWidget);
+    reg.register('history-lens', HistoryLensWidget);
+    reg.register('power-dashboard', PowerDashboard);
     return reg;
   }
 }

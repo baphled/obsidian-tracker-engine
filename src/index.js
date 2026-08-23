@@ -25,6 +25,7 @@ export { TrackerViz } from './atoms/TrackerViz.js';
 export { boardCard, boardNote, boardDetails, BOARD_TONES } from './atoms/BoardCards.js';
 export { fnv1a, stableStringify, contentHash } from './atoms/ContentHash.js';
 export { TrackerStats } from './atoms/TrackerStats.js';
+export { classify as EnergyClassifier, classify } from './atoms/EnergyClassifier.js';
 
 // ─── Adapters ─────────────────────────────────────────────────────────────
 export { ObsidianAdapter } from './adapters/ObsidianAdapter.js';
@@ -47,6 +48,7 @@ export { WidgetRegistry } from './components/WidgetRegistry.js';
 export { CrossTrackerTimeline } from './components/CrossTrackerTimeline.js';
 export { ChartHelper } from './components/ChartHelper.js';
 export { DailySnapshot } from './components/DailySnapshot.js';
+export { HistoryData } from './components/HistoryData.js';
 export { SafeSection } from './components/SafeSection.js';
 export { DashboardSection } from './components/DashboardSection.js';
 export { LensController } from './components/LensController.js';
@@ -87,6 +89,15 @@ export { RecentDosesWidget } from './widgets/RecentDosesWidget.js';
 export { PhaseChecklistWidget } from './widgets/PhaseChecklistWidget.js';
 export { InventoryWidget } from './widgets/InventoryWidget.js';
 export { TrackerDashboardWidget } from './widgets/TrackerDashboardWidget.js';
+export { WeeklyOverviewTableWidget } from './widgets/WeeklyOverviewTableWidget.js';
+export { DayLensWidget } from './widgets/DayLensWidget.js';
+
+// ─── M6.5 Power Dashboard ─────────────────────────────────────────────────
+export { EnergyStripWidget } from './widgets/EnergyStripWidget.js';
+export { HistoryTableWidget } from './widgets/HistoryTableWidget.js';
+export { HistoryChartWidget } from './widgets/HistoryChartWidget.js';
+export { HistoryLensWidget } from './widgets/HistoryLensWidget.js';
+export { PowerDashboard } from './widgets/PowerDashboard.js';
 
 // ─── Analytics ──────────────────────────────────────────────────────────
 export { WeeklyReview } from './analytics/WeeklyReview.js';

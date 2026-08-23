@@ -16,6 +16,7 @@ import { createNumber } from './fields/numberField.js';
 import { createText } from './fields/textField.js';
 import { createBoolean } from './fields/booleanField.js';
 import { createStepperField } from '../../widgets/NumberStepper.js';
+import { createMultiSelectField } from './fields/multiSelectField.js';
 
 /**
  * @typedef {Object} FieldDescriptor
@@ -57,6 +58,7 @@ const TYPE_DISPATCH = {
  */
 const INPUT_TYPE_DISPATCH = {
   stepper: createStepperField,
+  multiSelect: createMultiSelectField,
 };
 
 export class FormRenderer {

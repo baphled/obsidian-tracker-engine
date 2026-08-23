@@ -317,8 +317,10 @@ export class EntryWriter {
     // 5-6. Created and time field (per-tracker, skipped when null)
     ordered.created = isoNow;
     if (template.timeField) {
-      ordered[template.timeField] = userFields[template.timeField] !== undefined
-        ? userFields[template.timeField]
+      // Blank-string values count as absent (defect D3): auto-derive from creation time.
+      const explicit = userFields[template.timeField];
+      ordered[template.timeField] = explicit !== undefined && String(explicit) !== ''
+        ? explicit
         : timeValue;
     }
 

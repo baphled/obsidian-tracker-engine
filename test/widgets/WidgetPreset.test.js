@@ -61,6 +61,7 @@ describe('WidgetPreset', () => {
       'forecast': { derive: mockDerive, queries: mockQueries, dates: mockDates },
       'state-comparison': { derive: mockDerive, queries: mockQueries, dates: mockDates },
       'what-helped': { derive: mockDerive },
+      'inventory': { derive: mockDerive, dates: mockDates },
     };
 
     for (const name of reg.names()) {

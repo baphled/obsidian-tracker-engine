@@ -1,13 +1,27 @@
 // @ts-check
 /**
- * ConfigStore — reads per-tracker UI configuration from plugin settings.
+ * ConfigStore — reads per-tracker UI configuration from plugin settings,
+ * FileClass notes, and bundled defaults.
  *
  * Tracker configs are stored in the plugin's settings under `trackerConfigs`
  * (an object keyed by tag). ConfigDefaults provides the fallback for unknown tags.
  *
  * Merge priority (highest to lowest):
  *   1. Plugin settings trackerConfigs (user-editable via Settings → Tracker Configs)
- *   2. ConfigDefaults atom (bundled fallback for built-in trackers)
+ *   2. Vault layer — `tracker:` manifest blocks from FileClass notes
+ *   3. ConfigDefaults atom (bundled fallback for built-in trackers)
+ *
+ * Vault discovery (optional — skipped silently when no `fileClassReader` is
+ * supplied, e.g. headless tests):
+ *   - FileClass feed: for each settings/defaults entry with a `fileClassName`, the
+ *     FileClassReader's `tracker()` manifest block is merged, keyed by
+ *     `tagFor(fileClassName)` when non-null.
+ *
+ * Tags discovered from the feed are treated as built-in: `deleteConfig()`
+ * refuses them, and `discoveredTags()` reports them.
+ *
+ * Unknown/extra fields on any layer are preserved; the standard fields
+ * (label/icon/folder/template/required/active) are normalised as before.
  *
  * Usage:
  *   import { ConfigStore } from './ConfigStore.js';
@@ -16,6 +30,7 @@
  *   const store = new ConfigStore({
  *     trackerConfigs: plugin.settings.trackerConfigs,
  *     defaults: ConfigDefaults,
+ *     fileClassReader: reader,        // optional — enables the FileClass feed
  *   });
  *   await store.init();
  *   const cfg = store.config("type/caffeine-log");
@@ -26,11 +41,15 @@
 
 import { ConfigDefaults } from '../atoms/ConfigDefaults.js';
 
+/** Standard config fields that receive explicit normalisation. */
+const STANDARD_FIELDS = ['tag', 'label', 'icon', 'folder', 'template', 'required', 'active'];
+
 export class ConfigStore {
   /**
    * @param {Object} opts
    * @param {Object<string, {label:string, icon:string, folder:string, required:string[], active:boolean, template:string}>} opts.trackerConfigs — tracker configs from plugin settings
    * @param {Object<string, {folder:string, label:string, icon:string, required:string[]}>} [opts.defaults] — ConfigDefaults object (defaults to imported)
+   * @param {Object} [opts.fileClassReader] — FileClassReader instance for `tracker:` manifest blocks (FileClass notes)
    */
   constructor(opts) {
     opts = opts || {};
@@ -40,6 +59,12 @@ export class ConfigStore {
     this._settingsConfigs = opts.trackerConfigs || {};
     // Track which tags were in the initial settings to prevent their deletion
     this._builtinTags = new Set(Object.keys(this._settingsConfigs));
+
+    /** @type {Object|null} — FileClassReader for FileClass discovery */
+    this._fileClassReader = opts.fileClassReader || null;
+
+    /** @type {Set<string>} — tags introduced by vault discovery (subset of _builtinTags) */
+    this._discoveredTags = new Set();
 
     /** @type {Map<string, Object>} — tag → merged config */
     this._configs = new Map();
@@ -52,50 +77,114 @@ export class ConfigStore {
   }
 
   /**
-   * Initialise: merge settings configs with ConfigDefaults.
+   * Initialise: merge settings configs, vault-discovered configs, and ConfigDefaults.
    * Safe to call multiple times (re-reads from scratch).
    * @returns {Promise<ConfigStore>}
    */
   async init() {
     this._configs.clear();
+    this._discoveredTags.clear();
 
-    // Merge each settings config with its ConfigDefaults fallback
+    const vaultLayer = this._discoverVaultConfigs();
+
+    // Merge each settings config with vault + ConfigDefaults fallbacks
     for (const [tag, settingsCfg] of Object.entries(this._settingsConfigs)) {
-      const defaults = this._defaults[tag] || {};
-
-      /** @type {Object} */
-      const merged = {
-        tag,
-        label: settingsCfg.label || defaults.label || tag,
-        icon: settingsCfg.icon || defaults.icon || '📋',
-        folder: settingsCfg.folder || defaults.folder || '',
-        template: settingsCfg.template || '',
-        required: Array.isArray(settingsCfg.required)
-          ? settingsCfg.required
-          : (Array.isArray(defaults.required) ? defaults.required : []),
-        active: settingsCfg.active !== false, // default to active
-      };
-
-      this._configs.set(tag, merged);
+      this._configs.set(tag, this._mergeConfig(tag, this._defaults[tag], vaultLayer[tag], settingsCfg));
     }
 
     // Ensure all ConfigDefaults entries are represented (even without settings entry)
-    for (const [tag, defaults] of Object.entries(this._defaults)) {
+    for (const tag of Object.keys(this._defaults)) {
       if (!this._configs.has(tag)) {
-        this._configs.set(tag, {
-          tag,
-          label: defaults.label || tag,
-          icon: defaults.icon || '📋',
-          folder: defaults.folder || '',
-          template: '',
-          required: Array.isArray(defaults.required) ? defaults.required : [],
-          active: true,
-        });
+        this._configs.set(tag, this._mergeConfig(tag, this._defaults[tag], vaultLayer[tag]));
+      }
+    }
+
+    // Ensure vault-discovered tags are represented (even without settings/defaults entry)
+    for (const tag of Object.keys(vaultLayer)) {
+      if (!this._configs.has(tag)) {
+        this._configs.set(tag, this._mergeConfig(tag, this._defaults[tag], vaultLayer[tag]));
       }
     }
 
     this._initialized = true;
     return this;
+  }
+
+  /**
+   * Merge one tag's config across layers: defaults < vault < settings.
+   * Standard fields are normalised; extra fields pass through with the same precedence.
+   * @param {string} tag
+   * @param {Object} [defaults] — ConfigDefaults entry
+   * @param {Object} [vault] — vault-discovered config (FileClass notes)
+   * @param {Object} [settingsCfg] — plugin settings entry (highest priority)
+   * @returns {Object}
+   * @private
+   */
+  _mergeConfig(tag, defaults, vault, settingsCfg) {
+    defaults = defaults || {};
+    vault = vault || {};
+
+    const extras = {};
+    for (const src of [defaults, vault, settingsCfg]) {
+      if (!src) continue;
+      for (const [key, value] of Object.entries(src)) {
+        if (STANDARD_FIELDS.includes(key)) continue;
+        if (value === undefined) continue;
+        extras[key] = value;
+      }
+    }
+
+    const source = settingsCfg || vault;
+
+    return {
+      tag,
+      label: (settingsCfg && settingsCfg.label) || vault.label || defaults.label || tag,
+      icon: (settingsCfg && settingsCfg.icon) || vault.icon || defaults.icon || '📋',
+      folder: (settingsCfg && settingsCfg.folder) || vault.folder || defaults.folder || '',
+      template: (settingsCfg && settingsCfg.template) || vault.template || '',
+      required: Array.isArray(source && source.required)
+        ? source.required
+        : (Array.isArray(vault.required)
+          ? vault.required
+          : (Array.isArray(defaults.required) ? defaults.required : [])),
+      active: source ? source.active !== false : true,
+      ...extras,
+    };
+  }
+
+  /**
+   * Discover vault-layer configs. The FileClass feed reads `tracker:` manifest blocks via
+   * the FileClassReader. Returns {} when no adapter was supplied (headless).
+   * @returns {Object<string, Object>} — tag → raw vault config
+   * @private
+   */
+  _discoverVaultConfigs() {
+    /** @type {Object<string, Object>} */
+    const vaultLayer = {};
+
+    if (this._fileClassReader) {
+      try {
+        for (const cfg of Object.values({ ...this._defaults, ...this._settingsConfigs })) {
+          if (!cfg || !cfg.fileClassName) continue;
+          const block = this._fileClassReader.tracker(cfg.fileClassName);
+          if (!block || !Object.keys(block).length) continue;
+          const tag = this._fileClassReader.tagFor(cfg.fileClassName);
+          if (!tag) continue;
+          vaultLayer[tag] = { ...block };
+        }
+      } catch (e) {
+        console.warn('[ConfigStore] FileClass discovery failed:', e);
+      }
+    }
+
+    for (const tag of Object.keys(vaultLayer)) {
+      if (this._settingsConfigs[tag] || this._defaults[tag]) continue;
+      this._discoveredTags.add(tag);
+    }
+    for (const tag of this._discoveredTags) {
+      this._builtinTags.add(tag);
+    }
+    return vaultLayer;
   }
 
   // ─── Public API ──────────────────────────────────────────────────────────
@@ -132,6 +221,15 @@ export class ConfigStore {
    */
   tags() {
     return Array.from(this._configs.keys());
+  }
+
+  /**
+   * Tags introduced by vault discovery (not present in settings or defaults).
+   * These are protected from deletion like built-in tags.
+   * @returns {string[]}
+   */
+  discoveredTags() {
+    return Array.from(this._discoveredTags);
   }
 
   /**

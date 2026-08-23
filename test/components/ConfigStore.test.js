@@ -2,6 +2,8 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { ConfigStore } from '../../src/components/ConfigStore.js';
 import { ConfigDefaults } from '../../src/atoms/ConfigDefaults.js';
+import { FileClassReader } from '../../src/components/FileClassReader.js';
+import { MockFileSystemAdapter } from '../mocks/MockFileSystemAdapter.js';
 
 /**
  * Helper: create a settings config object for a tracker.
@@ -257,5 +259,173 @@ describe('ConfigStore', () => {
     // After destroy, config() falls back to ConfigDefaults (uninitialized behavior)
     // Since ConfigDefaults is now empty, it returns null
     expect(store.config('type/caffeine-log')).toBeNull();
+  });
+});
+
+/**
+ * Helper: build a FileClass (Feed A) markdown body.
+ */
+function fileClassNote(fields, extras = {}) {
+  const fm = { fields, ...extras };
+  const lines = Object.entries(fm).map(([k, v]) => `${k}: ${JSON.stringify(v)}`);
+  return `---\n${lines.join('\n')}\n---\nbody`;
+}
+
+describe('ConfigStore vault discovery', () => {
+  /** @type {Object<string, any>} */
+  let trackerConfigs;
+  /** @type {MockFileSystemAdapter} */
+  let fs;
+
+  beforeEach(() => {
+    trackerConfigs = {
+      'type/caffeine-log': settingsConfig({
+        label: 'Caffeine',
+        icon: '☕',
+        folder: 'Trackers/Caffeine',
+        required: ['mg_estimated'],
+        active: true,
+        fileClassName: 'Caffeine Log',
+      }),
+    };
+    fs = new MockFileSystemAdapter();
+  });
+
+  it('discovers tracker blocks from FileClass notes (Feed A) filling settings gaps', async () => {
+    fs._addFile('Class/Caffeine Log.md', fileClassNote([], {
+      tagNames: ['type/caffeine-log'],
+      tracker: { icon: '⚡', folder: 'Trackers/FromVault', timeField: 'logged_at' },
+    }));
+
+    // Settings entry deliberately lacks icon/folder so the vault block fills them
+    const leanConfigs = { 'type/caffeine-log': { label: 'Caffeine', fileClassName: 'Caffeine Log' } };
+    const reader = new FileClassReader({ fsAdapter: fs, trackerConfigs: leanConfigs });
+    const store = new ConfigStore({ trackerConfigs: leanConfigs, fileClassReader: reader });
+    await store.init();
+
+    const cfg = store.config('type/caffeine-log');
+    // Label comes from settings; vault block fills icon/folder and extras
+    expect(cfg.label).toBe('Caffeine');
+    expect(cfg.icon).toBe('⚡');
+    expect(cfg.folder).toBe('Trackers/FromVault');
+    expect(cfg.timeField).toBe('logged_at');
+  });
+
+  it('settings win over FileClass tracker blocks on conflicts', async () => {
+    fs._addFile('Class/Caffeine Log.md', fileClassNote([], {
+      tagNames: ['type/caffeine-log'],
+      tracker: { label: 'Vault Label', icon: '⚡', folder: 'Trackers/FromVault' },
+    }));
+
+    const reader = new FileClassReader({ fsAdapter: fs, trackerConfigs });
+    const store = new ConfigStore({ trackerConfigs, fileClassReader: reader });
+    await store.init();
+
+    const cfg = store.config('type/caffeine-log');
+    expect(cfg.label).toBe('Caffeine');
+    expect(cfg.icon).toBe('☕');
+    expect(cfg.folder).toBe('Trackers/Caffeine');
+  });
+
+  it('key Feed A entries by reader.tagFor when it differs from the settings tag', async () => {
+    // Settings tag says "type/wrong-tag" but the FileClass declares "type/right-tag"
+    fs._addFile('Class/Caffeine Log.md', fileClassNote([], {
+      tagNames: ['type/right-tag'],
+      tracker: { label: 'Relabelled', icon: '♻️' },
+    }));
+
+    const mismatchConfigs = { 'type/wrong-tag': settingsConfig({ label: 'Wrong', fileClassName: 'Caffeine Log' }) };
+    const reader = new FileClassReader({ fsAdapter: fs, trackerConfigs: mismatchConfigs });
+    const store = new ConfigStore({ trackerConfigs: mismatchConfigs, fileClassReader: reader });
+    await store.init();
+
+    expect(store.config('type/right-tag')).not.toBeNull();
+    expect(store.config('type/right-tag').label).toBe('Relabelled');
+    expect(store.tags()).toContain('type/right-tag');
+    expect(store.discoveredTags()).toContain('type/right-tag');
+  });
+
+  it('skips FileClass entries with an empty tracker block or no tag', async () => {
+    fs._addFile('Class/No Tracker.md', fileClassNote([], { tagNames: ['type/no-block'] }));
+    fs._addFile('Class/No Tag.md', fileClassNote([], { tracker: { label: 'Untagged' } }));
+
+    const reader = new FileClassReader({ fsAdapter: fs, trackerConfigs });
+    const store = new ConfigStore({ trackerConfigs, fileClassReader: reader });
+    await store.init();
+
+    expect(store.config('type/no-block')).toBeNull();
+    expect(store.tags().length).toBe(1);
+  });
+
+  it('resolves settings > vault > defaults across one conflicting field', async () => {
+    const defaults = {
+      'type/sleep': { label: 'Default Sleep', icon: '😴', folder: 'Trackers/DefaultSleep', required: ['default_field'] },
+    };
+    // Settings entry deliberately lacks icon so the defaults icon survives
+    const settings = { 'type/sleep': { label: 'Settings Sleep', folder: 'Trackers/SettingsSleep' } };
+
+    const store = new ConfigStore({ trackerConfigs: settings, defaults, fileClassReader: null });
+    await store.init();
+
+    const cfg = store.config('type/sleep');
+    expect(cfg.label).toBe('Settings Sleep');
+    expect(cfg.folder).toBe('Trackers/SettingsSleep');
+    expect(cfg.icon).toBe('😴'); // from defaults
+  });
+
+  it('discovered tags are refused by deleteConfig', async () => {
+    fs._addFile('Class/Mood Log.md', fileClassNote([], {
+      tagNames: ['type/mood'],
+      tracker: { label: 'Mood', icon: '🧠' },
+    }));
+
+    const defaults = { 'type/mood-log': { label: 'Anchor', fileClassName: 'Mood Log' } };
+    const reader = new FileClassReader({ fsAdapter: fs, trackerConfigs: {} });
+    const store = new ConfigStore({ trackerConfigs: {}, defaults, fileClassReader: reader });
+    await store.init();
+
+    expect(store.config('type/mood')).not.toBeNull();
+    await store.deleteConfig('type/mood');
+    // Refused — still present
+    expect(store.config('type/mood')).not.toBeNull();
+  });
+
+  it('headless (no reader): discovery silently skipped, behaviour unchanged', async () => {
+    const store = new ConfigStore({ trackerConfigs, defaults: ConfigDefaults });
+    await store.init();
+
+    expect(store.config('type/caffeine-log')).not.toBeNull();
+    expect(store.config('type/mood')).toBeNull();
+    expect(store.tags().length).toBe(1);
+    expect(store.discoveredTags()).toEqual([]);
+  });
+
+  it('discovery re-runs cleanly on refresh', async () => {
+    const defaults = {
+      'type/mood-log': { label: 'Mood Anchor', fileClassName: 'Mood Log' },
+      'type/energy-log': { label: 'Energy Anchor', fileClassName: 'Energy Log' },
+    };
+    fs._addFile('Class/Mood Log.md', fileClassNote([], {
+      tagNames: ['type/mood'],
+      tracker: { label: 'Mood', icon: '🧠' },
+    }));
+
+    const reader = new FileClassReader({ fsAdapter: fs, trackerConfigs: {} });
+    const store = new ConfigStore({ trackerConfigs: {}, defaults, fileClassReader: reader });
+    await store.init();
+    expect(store.discoveredTags()).toEqual(['type/mood']);
+
+    // Add a second FileClass note after first init. The reader caches resolved
+    // files per fileClassName (a failed lookup is cached as null), so a fresh
+    // file only becomes visible after the cache is busted.
+    fs._addFile('Class/Energy Log.md', fileClassNote([], {
+      tagNames: ['type/energy'],
+      tracker: { label: 'Energy', icon: '⚡' },
+    }));
+    reader.clear();
+    await store.refresh();
+
+    expect(store.discoveredTags().sort()).toEqual(['type/energy', 'type/mood']);
+    expect(store.config('type/energy')).not.toBeNull();
   });
 });

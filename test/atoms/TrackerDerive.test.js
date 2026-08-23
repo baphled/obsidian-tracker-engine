@@ -1,6 +1,6 @@
 // @ts-check
 import { describe, it, expect, vi } from 'vitest';
-import { TrackerDerive } from '../../src/atoms/TrackerDerive.js';
+import { TrackerDerive, sleepHoursFromPage } from '../../src/atoms/TrackerDerive.js';
 import { normalizeSessionRole, normalizeDoseIntent, isLoadBearingIntent } from '../../src/atoms/TrackerDerive.js';
 
 /**
@@ -17,8 +17,39 @@ function mockDv(pages = []) {
   };
 }
 
+function mockCannabisFileClassReader() {
+  return {
+    tracker: () => ({
+      cannabis: {
+        prescription: [
+          { product: 'Blackberry CBG', type: 'flower', status: 'active' },
+          { product: 'Tangerine Boost', type: 'flower', status: 'active' },
+          { product: 'SOMAÍ T10:C10', type: 'oil', status: 'active' },
+          { product: 'Apple Gelato', type: 'flower', status: 'active' },
+        ],
+        productRoute: {
+          'SOMAÍ T10:C10': 'oil',
+          'Blackberry CBG': 'flower',
+          'ABV (re-vape)': 'flower',
+        },
+        productDevice: {
+          'Blackberry CBG': 'PAX Mini',
+          'ABV (re-vape)': 'S&B Craft+',
+        },
+        productSessionRole: {
+          'ABV (re-vape)': 're-vape',
+        },
+        deviceTemp: {
+          'PAX Mini': 'Green ~193°C',
+          'S&B Craft+': '175°C',
+        },
+      },
+    }),
+  };
+}
+
 describe('TrackerDerive', () => {
-  const td = new TrackerDerive();
+  const td = new TrackerDerive({ fileClassReader: mockCannabisFileClassReader() });
 
   it('can be instantiated', () => {
     expect(td).toBeInstanceOf(TrackerDerive);
@@ -96,6 +127,20 @@ describe('TrackerDerive', () => {
     // Backward-compat: entries without session_role must behave exactly as the
     // pre-migration inline sum did.
     expect(td.cannabisCapContribution({ route: 'flower', amount_g: 0.3 })).toBe(0.3);
+  });
+
+  it('delegates Cannabis methods to the injected CannabisDerive seam', () => {
+    const seam = {
+      cannabisCapContribution: vi.fn(() => 1.25),
+      cannabisProductRoute: vi.fn(() => 'flower'),
+    };
+    const derived = new TrackerDerive({ cannabisDerive: seam });
+
+    expect(derived.cannabisCapContribution({ route: 'flower', amount_g: 0.3 })).toBe(1.25);
+    expect(seam.cannabisCapContribution).toHaveBeenCalledWith({ route: 'flower', amount_g: 0.3 });
+
+    expect(derived.cannabisProductRoute('Blackberry CBG')).toBe('flower');
+    expect(seam.cannabisProductRoute).toHaveBeenCalledWith('Blackberry CBG');
   });
 
   it('hydrationVolumeMlMap returns volume mappings', () => {
@@ -217,6 +262,84 @@ it('dateMapNumber aggregates with "mean"', () => {
   const dv = mockDv(pages);
   const result = td.dateMapNumber(dv, 'type/sleep', 'hours', 'mean');
   expect(result.get('2026-06-01')).toBe(7);
+});
+
+// ---- dateMapNumber: sleep fallback (bedtime → wake_time) ---------------------
+
+it('dateMapNumber derives sleep hours from bedtime→wake_time when hours_slept absent', () => {
+  const pages = [
+    { file: { day: { toISODate: () => '2026-06-01' } }, bedtime: '23:00', wake_time: '07:00' },
+  ];
+  const dv = mockDv(pages);
+  const result = td.dateMapNumber(dv, 'type/sleep', 'hours_slept');
+  expect(result.get('2026-06-01')).toBe(8);
+});
+
+it('dateMapNumber sleep fallback handles midnight wrap', () => {
+  const pages = [
+    { file: { day: { toISODate: () => '2026-06-01' } }, bedtime: '01:00', wake_time: '09:30' },
+  ];
+  const dv = mockDv(pages);
+  const result = td.dateMapNumber(dv, 'type/sleep', 'hours_slept');
+  expect(result.get('2026-06-01')).toBe(8.5);
+});
+
+it('dateMapNumber prefers hours_slept when both exist', () => {
+  const pages = [
+    { file: { day: { toISODate: () => '2026-06-01' } }, hours_slept: 7, bedtime: '23:00', wake_time: '05:00' },
+  ];
+  const dv = mockDv(pages);
+  const result = td.dateMapNumber(dv, 'type/sleep', 'hours_slept');
+  expect(result.get('2026-06-01')).toBe(7);
+});
+
+it('dateMapNumber bounds derived sleep hours to 0.5–16h (below)', () => {
+  const pages = [
+    { file: { day: { toISODate: () => '2026-06-01' } }, bedtime: '07:00', wake_time: '07:15' },
+  ];
+  const dv = mockDv(pages);
+  const result = td.dateMapNumber(dv, 'type/sleep', 'hours_slept');
+  expect(result.has('2026-06-01')).toBe(false);
+});
+
+it('dateMapNumber bounds derived sleep hours to 0.5–16h (above)', () => {
+  const pages = [
+    { file: { day: { toISODate: () => '2026-06-01' } }, bedtime: '18:00', wake_time: '13:00' },
+  ];
+  const dv = mockDv(pages);
+  const result = td.dateMapNumber(dv, 'type/sleep', 'hours_slept');
+  expect(result.has('2026-06-01')).toBe(false);
+});
+
+it('dateMapNumber skips invalid bedtime/wake_time', () => {
+  const pages = [
+    { file: { day: { toISODate: () => '2026-06-01' } }, bedtime: 'banana', wake_time: '07:00' },
+    { file: { day: { toISODate: () => '2026-06-02' } }, bedtime: '23:00' },
+    { file: { day: { toISODate: () => '2026-06-03' } }, wake_time: '07:00' },
+    { file: { day: { toISODate: () => '2026-06-04' } }, bedtime: '25:00', wake_time: '07:00' },
+  ];
+  const dv = mockDv(pages);
+  const result = td.dateMapNumber(dv, 'type/sleep', 'hours_slept');
+  expect(result.size).toBe(0);
+});
+
+it('dateMapNumber applies sleep fallback per-entry and still aggregates', () => {
+  const pages = [
+    { file: { day: { toISODate: () => '2026-06-01' } }, bedtime: '23:00', wake_time: '05:00' }, // 6h
+    { file: { day: { toISODate: () => '2026-06-01' } }, hours_slept: 4 }, // lower → min picks 4
+  ];
+  const dv = mockDv(pages);
+  expect(td.dateMapNumber(dv, 'type/sleep', 'hours_slept', 'min').get('2026-06-01')).toBe(4);
+  expect(td.dateMapNumber(dv, 'type/sleep', 'hours_slept', 'max').get('2026-06-01')).toBe(6);
+});
+
+it('dateMapNumber does NOT apply sleep fallback for other fields', () => {
+  const pages = [
+    { file: { day: { toISODate: () => '2026-06-01' } }, bedtime: '23:00', wake_time: '07:00' },
+  ];
+  const dv = mockDv(pages);
+  const result = td.dateMapNumber(dv, 'type/sleep', 'energy');
+  expect(result.size).toBe(0);
 });
 
 // ---- dateMapThreshold --------------------------------------------------------
@@ -343,6 +466,14 @@ it('exerciseCaloriesBurned returns null when type/duration missing', () => {
   expect(td.exerciseCaloriesBurned({ type: 'run' })).toBeNull();
 });
 
+it('DEFAULT_WEIGHT_KG falls back to generic 70 and honours personal defaultWeightKg override', () => {
+  expect(td.DEFAULT_WEIGHT_KG).toBe(70);
+  const personal = new TrackerDerive({ defaultWeightKg: 89 });
+  expect(personal.DEFAULT_WEIGHT_KG).toBe(89);
+  // Personal weight flows into calorie estimates (9 MET × 89 kg × 0.5 h ≈ 401)
+  expect(personal.exerciseCaloriesBurned({ type: 'run', duration_min: 30, intensity: 'moderate' })).toBe(401);
+});
+
 // ---- hydrationCaloriesForType ------------------------------------------------
 
 it('hydrationCaloriesForType estimates kcal for known type x volume', () => {
@@ -462,32 +593,29 @@ it('projectMonthEnd returns null for dayOfMonth <= 0', () => {
 
 // ---- cannabisAvailableProducts -----------------------------------------------
 
-it('cannabisAvailableProducts returns products with stock', () => {
-  const ordered = new Map([
-    ['Blackberry CBG', { g: 5, ml: 0 }],
-    ['SOMA\u00cd T10:C10', { g: 0, ml: 10 }],
-    ['Apple Gelato', { g: 0, ml: 0 }],
+it('CANNABIS_PRESCRIPTION is metadata-backed', () => {
+  expect(td.CANNABIS_PRESCRIPTION).toEqual([
+    { product: 'Blackberry CBG', type: 'flower', status: 'active' },
+    { product: 'Tangerine Boost', type: 'flower', status: 'active' },
+    { product: 'SOMAÍ T10:C10', type: 'oil', status: 'active' },
+    { product: 'Apple Gelato', type: 'flower', status: 'active' },
   ]);
-  vi.spyOn(td, 'cannabisOrderedByProduct').mockReturnValue(ordered);
-  try {
-    const result = td.cannabisAvailableProducts({});
-    expect(result).toEqual(['Blackberry CBG', 'SOMA\u00cd T10:C10']);
-  } finally {
-    vi.restoreAllMocks();
-  }
+});
+
+it('cannabisAvailableProducts returns products with stock', () => {
+  const seam = { cannabisAvailableProducts: vi.fn(() => ['Blackberry CBG', 'SOMA\u00cd T10:C10']) };
+  const derived = new TrackerDerive({ cannabisDerive: seam });
+
+  expect(derived.cannabisAvailableProducts({})).toEqual(['Blackberry CBG', 'SOMA\u00cd T10:C10']);
+  expect(seam.cannabisAvailableProducts).toHaveBeenCalledWith({});
 });
 
 it('cannabisAvailableProducts returns empty when no stock', () => {
-  const ordered = new Map([
-    ['Apple Gelato', { g: 0, ml: 0 }],
-  ]);
-  vi.spyOn(td, 'cannabisOrderedByProduct').mockReturnValue(ordered);
-  try {
-    const result = td.cannabisAvailableProducts({});
-    expect(result).toEqual([]);
-  } finally {
-    vi.restoreAllMocks();
-  }
+  const seam = { cannabisAvailableProducts: vi.fn(() => []) };
+  const derived = new TrackerDerive({ cannabisDerive: seam });
+
+  expect(derived.cannabisAvailableProducts({})).toEqual([]);
+  expect(seam.cannabisAvailableProducts).toHaveBeenCalledWith({});
 });
 
 // ---- weeklyEnergyTrend -------------------------------------------------------
@@ -577,6 +705,50 @@ describe('normalizeDoseIntent', () => {
 
   it('returns "" for an unrecognised value', () => {
     expect(normalizeDoseIntent('unknown_value')).toBe('');
+  });
+});
+
+// ── sleepHoursFromPage (absent hours_slept fallback) ────────────────────────
+
+describe('sleepHoursFromPage fallback (hours_slept key entirely absent)', () => {
+  it('derives duration from bedtime → wake_time when hours_slept key is missing', () => {
+    // hours_slept key entirely absent from frontmatter — not empty string
+    const page = { bedtime: '23:00', wake_time: '07:00' };
+    expect(sleepHoursFromPage(page)).toBe(8);
+  });
+
+  it('handles midnight-wrap: 23:30 → 06:15', () => {
+    const page = { bedtime: '23:30', wake_time: '06:15' };
+    expect(sleepHoursFromPage(page)).toBeCloseTo(6.75);
+  });
+
+  it('handles same-day (no wrap): 01:00 → 09:00', () => {
+    const page = { bedtime: '01:00', wake_time: '09:00' };
+    expect(sleepHoursFromPage(page)).toBe(8);
+  });
+
+  it('falls back even when hours_slept is empty string', () => {
+    const page = { hours_slept: '', bedtime: '22:00', wake_time: '06:00' };
+    expect(sleepHoursFromPage(page)).toBe(8);
+  });
+
+  it('prefers hours_slept when present', () => {
+    const page = { hours_slept: 7.5, bedtime: '23:00', wake_time: '07:00' };
+    expect(sleepHoursFromPage(page)).toBe(7.5);
+  });
+
+  it('returns null when both hours_slept and bedtime/wake_time are absent', () => {
+    expect(sleepHoursFromPage({})).toBeNull();
+  });
+
+  it('returns null when derived duration is below the 0.5h plausibility floor', () => {
+    // 0.25h < 0.5h minimum → null
+    expect(sleepHoursFromPage({ bedtime: '18:00', wake_time: '18:15' })).toBeNull();
+  });
+
+  it('returns null when derived duration exceeds the 16h plausibility ceiling', () => {
+    // bedtime 05:00 → wake 22:00 same-day clock = 17h > 16h maximum
+    expect(sleepHoursFromPage({ bedtime: '05:00', wake_time: '22:00' })).toBeNull();
   });
 });
 

@@ -12,8 +12,7 @@
  * @module
  */
 
-import { TAGS } from "../constants/tags.js";
-import { THRESHOLDS } from "../constants/thresholds.js";
+import { PARAMS } from "../constants/params.js";
 
 /** @type {string} */
 const CARD_SHELL =
@@ -41,16 +40,13 @@ const ROW_STYLE = "border-bottom: 1px solid var(--background-modifier-border);";
 export class RecentDosesWidget {
   /**
    * @param {Object} deps
-   * @param {Object} deps.queries — TrackerQueries-like (has safePagesByTag).
-   * @param {Object} deps.dates — TrackerDates-like (has pageDateISO, todayISO,
-   *   daysAgoISO, lastDayInfo, lastLabel).
+   * @param {Object} deps.doseLogReader - CannabisDoseLogReader-like seam.
    */
   constructor(deps) {
-    if (!deps || !deps.queries || !deps.dates) {
-      throw new Error("RecentDosesWidget requires { queries, dates }");
+    if (!deps || !deps.doseLogReader) {
+      throw new Error("RecentDosesWidget requires { doseLogReader }");
     }
-    /** @private */ this._queries = deps.queries;
-    /** @private */ this._dates = deps.dates;
+    /** @private */ this._reader = deps.doseLogReader;
   }
 
   /**
@@ -59,34 +55,21 @@ export class RecentDosesWidget {
    * @param {Object} dv — Dataview API (may provide dv.container as fallback).
    * @param {HTMLElement|null} container
    * @param {Object} [opts]
-   * @param {number} [opts.days] — lookback window (default THRESHOLDS.RECENT_DOSES_DAYS).
-   * @param {"table"|"compact"} [opts.mode] — display mode (default "table").
+ * @param {number} [opts.days] - lookback window (default PARAMS.RECENT_DOSES_DAYS).
+ * @param {"table"|"compact"} [opts.mode] - display mode (default "table").
    */
   async render(dv, container, opts) {
     try {
-      const td = this._dates;
-      const days = (opts && opts.days) || THRESHOLDS.RECENT_DOSES_DAYS;
+      const days = (opts && opts.days) || PARAMS.RECENT_DOSES_DAYS;
       const mode = (opts && opts.mode) || "table";
 
-      const pages = this._queries.safePagesByTag(dv, TAGS.CANNABIS) || [];
-      const cutoffISO = td.daysAgoISO(days - 1);
-
-      const recent = pages.filter((p) => {
-        const iso = td.pageDateISO(p);
-        return iso && iso >= cutoffISO;
-      });
-
-      recent.sort((a, b) => {
-        const da = td.pageDateISO(a) || "";
-        const db = td.pageDateISO(b) || "";
-        return db > da ? 1 : db < da ? -1 : 0;
-      });
+      const recent = this._reader.recentPages(dv, days);
 
       const target = container || (dv && dv.container);
       if (!target) return;
 
       if (mode === "compact") {
-        this._renderCompact(target, recent, days, td);
+        this._renderCompact(target, recent, days);
         return;
       }
 
@@ -105,13 +88,7 @@ export class RecentDosesWidget {
    * @private
    */
   _formatDose(p) {
-    if (typeof p.amount_g === "number" && Number.isFinite(p.amount_g)) {
-      return p.amount_g.toFixed(1) + "g";
-    }
-    if (typeof p.amount_ml === "number" && Number.isFinite(p.amount_ml)) {
-      return p.amount_ml.toFixed(1) + "ml";
-    }
-    return "—";
+    return this._reader.formatDose(p);
   }
 
   /**
@@ -122,19 +99,8 @@ export class RecentDosesWidget {
    * @returns {string}
    * @private
    */
-  _lastLabel(pages, td) {
-    if (!pages || pages.length === 0) return "never";
-    if (td.lastDayInfo && td.lastLabel) {
-      return td.lastLabel(td.lastDayInfo(pages));
-    }
-    const iso = td.pageDateISO(pages[0]);
-    if (!iso) return "never";
-    const todayMs = Date.parse(td.todayISO() + "T00:00:00");
-    const pageMs = Date.parse(iso + "T00:00:00");
-    const days = Math.round((todayMs - pageMs) / 86400000);
-    if (days <= 0) return "today";
-    if (days === 1) return "yesterday";
-    return days + "d ago";
+  _lastLabel(pages) {
+    return this._reader.lastDoseLabel(pages);
   }
 
   /**
@@ -183,7 +149,7 @@ export class RecentDosesWidget {
 
       const tdDate = document.createElement("td");
       tdDate.style.cssText = TD_STYLE;
-      tdDate.textContent = this._dates.pageDateISO(p) || "—";
+      tdDate.textContent = this._reader.pageDateISO(p) || "—";
       const filePath = p.file && p.file.path ? String(p.file.path) : null;
       if (filePath) tdDate.title = filePath;
 
@@ -216,14 +182,13 @@ export class RecentDosesWidget {
    * @param {HTMLElement} target
    * @param {Array<Object>} recent
    * @param {number} days
-   * @param {Object} td — TrackerDates instance.
    * @private
    */
-  _renderCompact(target, recent, days, td) {
+  _renderCompact(target, recent, days) {
     const line = document.createElement("div");
     line.style.cssText = CARD_SHELL;
 
-    const lbl = this._lastLabel(recent, td);
+    const lbl = this._lastLabel(recent);
     line.textContent = `🌿 ${recent.length} doses in last ${days} days (last: ${lbl})`;
     target.appendChild(line);
   }

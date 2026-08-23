@@ -108,30 +108,57 @@ export class ExplorerView {
    */
   async _buildProductionLensBuilders(engine) {
     const app = /** @type {any} */ (globalThis).app;
+    const settingsStore = engine.plugin && engine.plugin._settingsStore ? engine.plugin._settingsStore : null;
     const dvApi = app && app.plugins && app.plugins.plugins && app.plugins.plugins.dataview
       ? app.plugins.plugins.dataview.api
       : null;
 
     // Core atoms — zero Obsidian dependencies
     const dvAdapter = dvApi ? new engine.DataviewAdapter(dvApi) : null;
+    const fsAdapter = new engine.FileSystemAdapter();
+    const fileClassReader = new engine.FileClassReader({
+      fsAdapter,
+      trackerConfigs: engine.plugin && engine.plugin._settings ? engine.plugin._settings.trackerConfigs : {},
+    });
     const dates = new engine.TrackerDates();
-    const derive = new engine.TrackerDerive();
+    const derive = new engine.TrackerDerive({ fileClassReader, defaultWeightKg: engine.plugin && engine.plugin._settings ? engine.plugin._settings.defaultWeightKg : undefined });
     const correlations = new engine.TrackerCorrelations ? new engine.TrackerCorrelations() : null;
+    const thresholdStore = new engine.ThresholdStore({
+      settingsStore,
+      pluginSettings: engine.plugin && engine.plugin._settings ? engine.plugin._settings : {},
+    });
 
     // Adapter-backed components
     const tq = dvAdapter ? new engine.TrackerQueries({ dvAdapter }) : null;
-    const dailySnapshot = new engine.DailySnapshot({ derive, dates });
+    const dailySnapshot = new engine.DailySnapshot({ derive, dates, thresholdStore });
     const insightsWidget = new engine.InsightsWidget({
       dvAdapter,
       dates,
       derive,
       correlations,
+      thresholdStore,
+      settings: settingsStore,
+      fileClassReader,
     });
     const weeklyReview = new engine.WeeklyReview({
       queries: tq,
       dates,
       derive,
       correlations,
+      thresholdStore,
+    });
+    const monthlyReview = new engine.MonthlyReview({
+      queries: tq,
+      dates,
+      derive,
+      correlations,
+      thresholdStore,
+    });
+    const yearlyReview = new engine.YearlyReview({
+      queries: tq,
+      dates,
+      derive,
+      thresholdStore,
     });
 
     // Obsidian-specific adapters (available in plugin context)
@@ -156,10 +183,14 @@ export class ExplorerView {
       dates,
       derive,
       correlations,
+      thresholdStore,
+      settingsStore,
       tq,
       dailySnapshot,
       insightsWidget,
       weeklyReview,
+      monthlyReview,
+      yearlyReview,
       dv: dvApi,
       app,
       viz,
@@ -168,13 +199,15 @@ export class ExplorerView {
       notify,
     };
 
-    const { buildReflect, buildHistory, buildDay, buildWeek } = await import('./ExploreLensBuilders.js');
+    const { buildReflect, buildHistory, buildDay, buildWeek, buildMonth, buildYear } = await import('./ExploreLensBuilders.js');
 
     return {
       reflect: (/** @type {HTMLElement} */ el) => buildReflect(el, deps),
       history: (/** @type {HTMLElement} */ el) => buildHistory(el, deps),
       day: (/** @type {HTMLElement} */ el) => buildDay(el, deps),
       week: (/** @type {HTMLElement} */ el) => buildWeek(el, deps),
+      month: (/** @type {HTMLElement} */ el) => buildMonth(el, deps),
+      year: (/** @type {HTMLElement} */ el) => buildYear(el, deps),
     };
   }
 

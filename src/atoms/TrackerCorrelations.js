@@ -12,11 +12,18 @@
  * @module
  */
 
+import { CannabisCorrelation } from "../analytics/CannabisCorrelation.js";
 import { TrackerDates } from './TrackerDates.js';
 import { TIMEOUTS } from "../constants/timeouts.js";
+import { sleepHoursFromPage } from "./TrackerDerive.js";
 const _td = new TrackerDates();
 
 class TrackerCorrelations {
+  constructor() {
+    /** @type {CannabisCorrelation} */
+    this._cannabis = new CannabisCorrelation();
+  }
+
   // The local calendar date `delta` days after `dateISO` (YYYY-MM-DD).
   _shiftISO(dateISO, delta) {
     const ms = Date.parse(dateISO + "T00:00:00") + delta * TIMEOUTS.ONE_DAY_MS;
@@ -29,26 +36,7 @@ class TrackerCorrelations {
 
   // Aggregate cannabis doses by calendar date. Returns Map<dateISO, { g, ml, sessions, products }>.
   dailyCannabisTotals(dv, days) {
-    const result = new Map();
-    const allDoses = this._safePagesByTag(dv, "#type/cannabis-dose-log");
-    for (const p of allDoses) {
-      const d = _td.pageDateISO(p);
-      if (!d) continue;
-      const matchesRange = days.some((day) => day === d);
-      if (!matchesRange) continue;
-      if (!result.has(d)) {
-        result.set(d, { g: 0, ml: 0, sessions: 0, products: new Set() });
-      }
-      const entry = result.get(d);
-      entry.sessions++;
-      if (p.route === "flower" && typeof p.amount_g === "number") entry.g += p.amount_g;
-      if (p.route === "oil" && typeof p.amount_ml === "number") entry.ml += p.amount_ml;
-      if (p.product) entry.products.add(String(p.product));
-    }
-    for (const entry of result.values()) {
-      entry.products = [...entry.products];
-    }
-    return result;
+    return this._cannabis.dailyCannabisTotals(dv, days);
   }
 
   // Aggregate sleep by calendar date. Returns Map<dateISO, { hours, energy, mood, quality }>.
@@ -62,7 +50,7 @@ class TrackerCorrelations {
       if (!matchesRange) continue;
       if (!result.has(d)) {
         result.set(d, {
-          hours: typeof p.hours_slept === "number" ? p.hours_slept : null,
+          hours: sleepHoursFromPage(p),
           energy: typeof p.energy === "number" ? p.energy : null,
           mood: typeof p.sleep_mood === "string" ? p.sleep_mood : (typeof p.mood === "string" ? p.mood : null), // backcompat
           quality: typeof p.quality === "string" ? p.quality : null

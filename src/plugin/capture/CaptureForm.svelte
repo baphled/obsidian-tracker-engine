@@ -24,6 +24,7 @@
   import RecentDosePickerField from './fields/RecentDosePickerField.svelte';
   import LoadOriginPickerField from './fields/LoadOriginPickerField.svelte';
   import { getTemplate } from './NoteTemplates.js';
+  import * as SmartDefaultsRegistry from './SmartDefaultsRegistry.js';
 
   /** @type {{ get: Function, set: Function, subscribe: Function, snapshot: Function }} */
   export let store;
@@ -124,10 +125,12 @@
         }
       }
     }
-    // Smart defaults from recentDoses
-    if (typeof config.smartDefaults === 'function') {
+    // Smart defaults from recentDoses — resolve named registry keys or use
+    // inline functions (legacy) via SmartDefaultsRegistry.resolve
+    const smartDefaultsFn = SmartDefaultsRegistry.resolve(config.smartDefaults);
+    if (typeof smartDefaultsFn === 'function') {
       try {
-        const smart = config.smartDefaults(recentDoses, recentEntries) || {};
+        const smart = smartDefaultsFn(recentDoses, recentEntries) || {};
         for (const [key, value] of Object.entries(smart)) {
           if (store.get(key) === undefined || store.get(key) === '') {
             store.set(key, value);
@@ -194,6 +197,7 @@
    */
   function buildDescriptors(reader, fcName) {
     const template = getTemplate(fcName, tag, trackerConfigs);
+    const isSleepTracker = template?.titlePrefix === '💤 Daily Sleep Tracker';
     const fields = reader?.fields(fcName) || {};
     const fieldIds = Object.keys(fields);
     const hasDeviceTempField = fieldIds.some((fieldId) => {
@@ -227,6 +231,7 @@
       for (const key of orderedNames) {
         const field = fieldById[key] || fields[key];
         if (!field || !field.name) continue;
+        if (isSleepTracker && field.name === 'hours_slept') continue;
         const type = reader.type(fcName, field.name);
         pushDescriptor({
           name: field.name,
@@ -243,6 +248,7 @@
     // schema omitted (for example amount_g, amount_ml, or temp).
     if (template?.fallbackFields?.length > 0) {
       for (const f of template.fallbackFields) {
+        if (isSleepTracker && f.name === 'hours_slept') continue;
         if (f.name === 'temp' && hasDeviceTempField) continue;
         pushDescriptor({
           name: f.name,

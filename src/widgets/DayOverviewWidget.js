@@ -22,19 +22,21 @@ export class DayOverviewWidget {
     * @param {Object} deps.queries   - TrackerQueries-like (safePagesByTag)
     * @param {Object} deps.dates     - TrackerDates-like (pageDateISO, timeToMinutes)
     * @param {Object} deps.modals    - TrackerModals-like (pickFrom)
-    * @param {Object} deps.files     - TrackerFiles-like (createDatedEntry)
-    * @param {Object} deps.derive    - TrackerDerive-like (ACTION_LOG_SPECS)
-    * @param {{ notify: (msg: string) => void }} [deps.notify] - Notice-like
+   * @param {Object} deps.files     - TrackerFiles-like (createDatedEntry)
+   * @param {Object} deps.derive    - TrackerDerive-like (ACTION_LOG_SPECS)
+   * @param {Object} [deps.doseLogReader] - CannabisDoseLogReader-like seam
+   * @param {{ notify: (msg: string) => void }} [deps.notify] - Notice-like
    * @param {Object} [deps.i18n] - LocalisationAdapter instance
    */
   constructor(deps) {
-    /** @private */ this._queries = deps.queries;
-    /** @private */ this._dates = deps.dates;
-    /** @private */ this._modals = deps.modals;
-    /** @private */ this._files = deps.files;
-    /** @private */ this._derive = deps.derive;
-    /** @private */ this._notify = deps.notify || { notify: () => {} };
-    /** @private */ this._i18n = deps.i18n || null;
+    this._queries = deps.queries;
+    this._dates = deps.dates;
+    this._modals = deps.modals;
+    this._files = deps.files;
+    this._derive = deps.derive;
+    this._doseLogReader = deps.doseLogReader || null;
+    this._notify = deps.notify || { notify: () => {} };
+    this._i18n = deps.i18n || null;
   }
 
   /**
@@ -171,17 +173,6 @@ export class DayOverviewWidget {
       const timelineConfigs = [
         // ── Timed trackers only (daily entries shown in day summary) ──
         {
-          tag: TAGS.CANNABIS, kind: "cannabis", label: "Cannabis", icon: "🌿",
-          timeFields: ["dose_time"],
-          summaryFn: (p) => {
-            const product = cleanStr(p.product) || "?";
-            const dose = numOrNull(p.amount_g) !== null
-              ? `${p.amount_g}g`
-              : (numOrNull(p.amount_ml) !== null ? `${p.amount_ml}ml` : "");
-            return [product, dose].filter(Boolean).join(" · ");
-          },
-        },
-        {
           tag: TAGS.SUPPLEMENT, kind: "supplement", label: "Supplement", icon: "💊",
           timeFields: ["consumed_time"],
           summaryFn: (p) => {
@@ -264,7 +255,18 @@ export class DayOverviewWidget {
       ];
 
       const ctl = new CrossTrackerTimeline({ queries: tq, dates: td });
-      const tly = new TimelineWidget({ timeline: ctl, i18n: { t: (key, params) => t(key, params) } });
+      const tly = new TimelineWidget({
+        timeline: {
+          gatherEvents: (dvArg, todayArg, configs) => {
+            const events = ctl.gatherEvents(dvArg, todayArg, configs);
+            const cannabisEvents = this._doseLogReader
+              ? this._doseLogReader.dayTimelineEvents(dvArg, todayArg)
+              : [];
+            return events.concat(cannabisEvents).sort((a, b) => a.sortKey - b.sortKey);
+          },
+        },
+        i18n: { t: (key, params) => t(key, params) },
+      });
 
       const heading = document.createElement("div");
       heading.textContent = t('day_overview.timeline_heading');
@@ -279,14 +281,38 @@ export class DayOverviewWidget {
     // ═══ 3. Compact day summary ══════════════════════════════════════════
     // Quick-reference lines: sleep, energy avg, cannabis, calories.
     try {
-      const lines = [];
+      const summary = document.createElement("div");
+      const openTitle = t("day_overview.open_title") || "Open this entry";
+      const clickableLine = (page, text) => {
+        const div = document.createElement("div");
+        div.textContent = text;
+        div.title = openTitle;
+        div.style.cssText = "margin: 3px 0; cursor: pointer;";
+        div.addEventListener("click", async (e) => {
+          e.preventDefault();
+          try {
+            await app.workspace.openLinkText(page.file.path, "", false);
+          } catch (err) {
+            console.error("[day-overview:summary:open]", page?.file?.path, err);
+          }
+        });
+        return div;
+      };
+      const textLine = (text) => {
+        const div = document.createElement("div");
+        div.textContent = text;
+        div.style.cssText = "margin: 3px 0;";
+        return div;
+      };
+      const addClickRow = (page, text) => summary.appendChild(clickableLine(page, text));
+      const addTextRow = (text) => summary.appendChild(textLine(text));
+      const pagesForTag = (tag) => tq.safePagesByTag(dv, tag)
+        .filter((p) => td.pageDateISO(p) === dateISO);
+      const dosePages = this._doseLogReader ? this._doseLogReader.pagesForDate(dv, dateISO) : [];
 
-      // Sleep (one line)
       try {
-        const sleep = tq.safePagesByTag(dv, TAGS.SLEEP)
-          .filter((p) => td.pageDateISO(p) === dateISO);
-        if (sleep.length) {
-          const s = sleep[0];
+        const sleep = pagesForTag(TAGS.SLEEP);
+        for (const s of sleep) {
           const hours = numOrNull(s.hours_slept);
           const quality = cleanStr(s.quality);
           const restedness = numOrNull(s.restedness);
@@ -298,18 +324,15 @@ export class DayOverviewWidget {
           const waketime = cleanStr(s.wake_time);
           if (bedtime) extra.push(`bed ${bedtime}`);
           if (waketime) extra.push(`wake ${waketime}`);
-          lines.push(t('day_overview.sleep_line', {
+          addClickRow(s, t('day_overview.sleep_line', {
             detail: [...parts, ...extra].length ? [...parts, ...extra].join(" · ") : "logged",
           }));
         }
       } catch (err) { console.error("[day-overview:summary:sleep]", err); }
 
-      // Morning routine (one line)
       try {
-        const mr = tq.safePagesByTag(dv, TAGS.MORNING_ROUTINE)
-          .filter((p) => td.pageDateISO(p) === dateISO);
-        if (mr.length) {
-          const p = mr[0];
+        const mr = pagesForTag(TAGS.MORNING_ROUTINE);
+        for (const p of mr) {
           const fields = [
             "wake_no_phone", "slow_breaths", "water",
             "brush_teeth", "light_move", "stillness",
@@ -321,16 +344,13 @@ export class DayOverviewWidget {
           const detail = done.length
             ? `${done.length}/${fields.length} items`
             : "no items done";
-          lines.push(t('day_overview.morning_routine_line', { detail }));
+          addClickRow(p, t('day_overview.morning_routine_line', { detail }));
         }
       } catch (err) { console.error("[day-overview:summary:morning-routine]", err); }
 
-      // Self-care (one line)
       try {
-        const sc = tq.safePagesByTag(dv, TAGS.SELFCARE)
-          .filter((p) => td.pageDateISO(p) === dateISO);
-        if (sc.length) {
-          const p = sc[0];
+        const sc = pagesForTag(TAGS.SELFCARE);
+        for (const p of sc) {
           const fields = [
             "daylight_10_min", "grounding_breathing", "journaling_reflection",
             "screen_break_30_min", "connected_safe", "feelings_named",
@@ -340,16 +360,13 @@ export class DayOverviewWidget {
           const detail = done.length
             ? `${done.length}/${fields.length} items`
             : "no items done";
-          lines.push(t('day_overview.self_care_line', { detail }));
+          addClickRow(p, t('day_overview.self_care_line', { detail }));
         }
       } catch (err) { console.error("[day-overview:summary:self-care]", err); }
 
-      // Wind-down (one line)
       try {
-        const wd = tq.safePagesByTag(dv, TAGS.NIGHT_ROUTINE)
-          .filter((p) => td.pageDateISO(p) === dateISO);
-        if (wd.length) {
-          const p = wd[0];
+        const wd = pagesForTag(TAGS.NIGHT_ROUTINE);
+        for (const p of wd) {
           const fields = [
             "light_tidy", "prep_tomorrow", "regulating_drink",
             "warm_light", "stop_scroll", "calming_input",
@@ -361,16 +378,13 @@ export class DayOverviewWidget {
           const detail = done.length
             ? `${done.length}/${fields.length} items`
             : "no items done";
-          lines.push(t('day_overview.wind_down_line', { detail }));
+          addClickRow(p, t('day_overview.wind_down_line', { detail }));
         }
       } catch (err) { console.error("[day-overview:summary:wind-down]", err); }
 
-      // Energy restoration (one line)
       try {
-        const er = tq.safePagesByTag(dv, TAGS.ENERGY_RESTORATION)
-          .filter((p) => td.pageDateISO(p) === dateISO);
-        if (er.length) {
-          const p = er[0];
+        const er = pagesForTag(TAGS.ENERGY_RESTORATION);
+        for (const p of er) {
           const parts = [];
           const sleepHours = numOrNull(p.sleep);
           const wakeCap = numOrNull(p.wake_capacity);
@@ -385,82 +399,112 @@ export class DayOverviewWidget {
             parts.push(`state: ${active.map((f) => f.replace(/internal_state_/, "")).join(", ")}`);
           }
           const detail = parts.length ? parts.join(" · ") : "logged";
-          lines.push(t('day_overview.energy_restoration_line', { detail }));
+          addClickRow(p, t('day_overview.energy_restoration_line', { detail }));
         }
       } catch (err) { console.error("[day-overview:summary:energy-restoration]", err); }
 
-      // Energy (one line — average from state checks)
       try {
-        const checks = tq.safePagesByTag(dv, TAGS.STATE_CHECK)
-          .filter((p) => td.pageDateISO(p) === dateISO);
+        const checks = pagesForTag(TAGS.STATE_CHECK);
         const energies = checks
           .map((p) => numOrNull(p.energy))
           .filter((n) => n !== null);
         if (energies.length) {
           const mean = energies.reduce((a, b) => a + b, 0) / energies.length;
           const band = mean >= 7 ? "high" : mean >= 4 ? "steady" : "low";
-          lines.push(t('day_overview.energy_line', { band, mean: mean.toFixed(1) }));
+          addTextRow(t('day_overview.energy_line', { band, mean: mean.toFixed(1) }));
         }
       } catch (err) { console.error("[day-overview:summary:energy]", err); }
 
-      // Cannabis (one line)
       try {
-        const cannabis = tq.safePagesByTag(dv, TAGS.CANNABIS)
-          .filter((p) => td.pageDateISO(p) === dateISO);
-        if (cannabis.length) {
-          let flowerG = 0, oilMl = 0;
-          for (const p of cannabis) {
-            if (p.route === "flower" && numOrNull(p.amount_g) !== null) flowerG += p.amount_g;
-            if (p.route === "oil" && numOrNull(p.amount_ml) !== null) oilMl += p.amount_ml;
+        if (dosePages.length) {
+          for (const p of dosePages) {
+            addClickRow(p, t('day_overview.cannabis_line', { count: 1, detail: this._doseLogReader.describeDose(p) }));
           }
-          const parts = [
-            flowerG > 0 ? `${flowerG.toFixed(2)} g flower` : null,
-            oilMl > 0 ? `${oilMl.toFixed(1)} ml oil` : null,
-          ].filter(Boolean);
-          lines.push(t('day_overview.cannabis_line', {
-            count: cannabis.length,
-            detail: parts.length ? parts.join(" · ") : "",
+          addTextRow(t('day_overview.cannabis_line', {
+            count: dosePages.length,
+            detail: this._doseLogReader.daySummaryDetail(dosePages, this._derive),
           }));
         }
       } catch (err) { console.error("[day-overview:summary:cannabis]", err); }
 
-      // Calories (one line)
       try {
         let calIn = 0, hadCalIn = false;
-        for (const tag of [TAGS.FOOD, TAGS.HYDRATION]) {
-          const pages = tq.safePagesByTag(dv, tag)
-            .filter((p) => td.pageDateISO(p) === dateISO);
-          for (const p of pages) {
-            const c = numOrNull(p.calories_estimated);
-            if (c !== null) { calIn += c; hadCalIn = true; }
-          }
+        const food = pagesForTag(TAGS.FOOD);
+        for (const p of food) {
+          const item = cleanStr(p.item) || "?";
+          const cal = numOrNull(p.calories_estimated);
+          const detail = [item, cal !== null ? `~${cal} cal` : null].filter(Boolean).join(" · ");
+          addClickRow(p, `${t('day_overview.tracker_names.food')}: ${detail}`);
+          if (cal !== null) { calIn += cal; hadCalIn = true; }
         }
+
+        const hydration = pagesForTag(TAGS.HYDRATION);
+        for (const p of hydration) {
+          const type = cleanStr(p.type) || "?";
+          const volume = cleanStr(p.volume);
+          const cal = numOrNull(p.calories_estimated);
+          const detail = [type, volume, cal !== null ? `~${cal} cal` : null].filter(Boolean).join(" · ");
+          addClickRow(p, `${t('day_overview.tracker_names.hydration')}: ${detail}`);
+          if (cal !== null) { calIn += cal; hadCalIn = true; }
+        }
+
         let calOut = 0, hadCalOut = false;
-        for (const p of tq.safePagesByTag(dv, TAGS.EXERCISE)
-          .filter((p) => td.pageDateISO(p) === dateISO)) {
-          const c = numOrNull(p.calories_burned);
-          if (c !== null) { calOut += c; hadCalOut = true; }
+        const exercise = pagesForTag(TAGS.EXERCISE);
+        for (const p of exercise) {
+          const type = cleanStr(p.type) || "?";
+          const dur = numOrNull(p.duration_min);
+          const burned = numOrNull(p.calories_burned);
+          const detail = [type, dur !== null ? `${dur} min` : null, burned !== null ? `~${burned} cal` : null].filter(Boolean).join(" · ");
+          addClickRow(p, `${t('day_overview.tracker_names.exercise')}: ${detail}`);
+          if (burned !== null) { calOut += burned; hadCalOut = true; }
         }
+
+        const nicotine = pagesForTag(TAGS.NICOTINE);
+        for (const p of nicotine) {
+          const amount = cleanStr(p.amount);
+          const form = cleanStr(p.form) || "?";
+          addClickRow(p, `${t('day_overview.tracker_names.nicotine')}: ${[amount ? `${amount}mg` : null, form].filter(Boolean).join(' ')}`);
+        }
+
+        const caffeine = pagesForTag(TAGS.CAFFEINE);
+        for (const p of caffeine) {
+          const source = cleanStr(p.source) || "?";
+          const mg = numOrNull(p.mg_estimated);
+          addClickRow(p, `${t('day_overview.tracker_names.caffeine')}: ${[source, mg !== null ? `${mg}mg` : null].filter(Boolean).join(' · ')}`);
+        }
+
+        const alcohol = pagesForTag(TAGS.ALCOHOL);
+        for (const p of alcohol) {
+          const type = cleanStr(p.type) || "?";
+          const units = numOrNull(p.units);
+          addClickRow(p, `${t('day_overview.tracker_names.alcohol')}: ${[type, units !== null ? `${units} units` : null].filter(Boolean).join(' · ')}`);
+        }
+
+        const supplements = pagesForTag(TAGS.SUPPLEMENT);
+        for (const p of supplements) {
+          const supp = cleanStr(p.supplement) || "?";
+          const amount = p.amount;
+          const unit = cleanStr(p.unit) || "";
+          const context = cleanStr(p.context) || "";
+          const detail = [supp, amount !== null && amount !== "" ? `${amount}${unit}` : null, context || null].filter(Boolean).join(" · ");
+          addClickRow(p, `💊 Supplement: ${detail}`);
+        }
+
         if (hadCalIn || hadCalOut) {
           const parts = [
             hadCalIn ? `in ~${calIn.toFixed(0)}` : null,
             hadCalOut ? `out ~${calOut.toFixed(0)}` : null,
           ].filter(Boolean);
-          lines.push(t('day_overview.calories_line', { detail: parts.join(" · ") }));
+          addTextRow(t('day_overview.calories_line', { detail: parts.join(" · ") }));
         }
       } catch (err) { console.error("[day-overview:summary:calories]", err); }
 
-      if (lines.length) {
+      if (summary.childElementCount) {
         const heading = document.createElement("div");
         heading.textContent = "📋 Day summary";
         heading.style.cssText = "font-weight: 600; margin: 12px 0 4px 0;";
         root.appendChild(heading);
-        for (const l of lines) {
-          const div = document.createElement("div");
-          div.textContent = l;
-          div.style.cssText = "margin: 3px 0;";
-          root.appendChild(div);
-        }
+        root.appendChild(summary);
       }
     } catch (err) {
       sectionFail("Day summary", err);

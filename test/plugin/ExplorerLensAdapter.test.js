@@ -32,24 +32,26 @@ class MockLensCtrl {
 }
 
 describe('ExplorerLensAdapter', () => {
-  // ─── Construction ────────────────────────────────────────────────────────
-
   describe('construction', () => {
-    it('registers 4 lenses', () => {
+    it('registers 6 lenses', () => {
       const root = document.createElement('div');
       const builders = {
         reflect: vi.fn(),
         history: vi.fn(),
         day: vi.fn(),
         week: vi.fn(),
+        month: vi.fn(),
+        year: vi.fn(),
       };
       const adapter = new ExplorerLensAdapter({ rootEl: root, lensBuilders: builders, LensCtrl: MockLensCtrl });
 
-      expect(adapter._ctrl._lenses.size).toBe(4);
+      expect(adapter._ctrl._lenses.size).toBe(6);
       expect(adapter._ctrl._lenses.has('reflect')).toBe(true);
       expect(adapter._ctrl._lenses.has('history')).toBe(true);
       expect(adapter._ctrl._lenses.has('day')).toBe(true);
       expect(adapter._ctrl._lenses.has('week')).toBe(true);
+      expect(adapter._ctrl._lenses.has('month')).toBe(true);
+      expect(adapter._ctrl._lenses.has('year')).toBe(true);
     });
 
     it('creates a rootEl when none provided', () => {
@@ -57,8 +59,6 @@ describe('ExplorerLensAdapter', () => {
       expect(adapter.rootEl).toBeInstanceOf(HTMLElement);
     });
   });
-
-  // ─── Mount ───────────────────────────────────────────────────────────────
 
   describe('mount', () => {
     it('mount delegates to LensController and renders chip bar', async () => {
@@ -71,8 +71,6 @@ describe('ExplorerLensAdapter', () => {
     });
   });
 
-  // ─── switchTo ────────────────────────────────────────────────────────────
-
   describe('switchTo', () => {
     it('delegates to LensController.switchTo', async () => {
       const root = document.createElement('div');
@@ -84,8 +82,6 @@ describe('ExplorerLensAdapter', () => {
       expect(spy).toHaveBeenCalledWith('day');
     });
   });
-
-  // ─── jumpToDay ───────────────────────────────────────────────────────────
 
   describe('jumpToDay', () => {
     beforeEach(() => {
@@ -109,8 +105,6 @@ describe('ExplorerLensAdapter', () => {
     });
   });
 
-  // ─── setExploreLens ──────────────────────────────────────────────────────
-
   describe('setExploreLens', () => {
     beforeEach(() => {
       delete window.__powerExploreLens;
@@ -124,8 +118,6 @@ describe('ExplorerLensAdapter', () => {
     });
   });
 
-  // ─── getActiveLens ──────────────────────────────────────────────────────
-
   describe('getActiveLens', () => {
     it('returns the current active lens key after mount', async () => {
       const root = document.createElement('div');
@@ -134,6 +126,8 @@ describe('ExplorerLensAdapter', () => {
         history: async () => {},
         day: async () => {},
         week: async () => {},
+        month: async () => {},
+        year: async () => {},
       };
       const adapter = new ExplorerLensAdapter({ rootEl: root, lensBuilders: builders, LensCtrl: MockLensCtrl });
       await adapter.mount();
@@ -148,8 +142,6 @@ describe('ExplorerLensAdapter', () => {
       expect(adapter.getActiveLens()).toBeNull();
     });
   });
-
-  // ─── unmount ─────────────────────────────────────────────────────────────
 
   describe('unmount', () => {
     it('clears the root element', () => {

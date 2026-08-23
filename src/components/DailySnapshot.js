@@ -17,17 +17,15 @@
  */
 
 import { TrackerDates } from '../atoms/TrackerDates.js';
-import { THRESHOLDS } from '../constants/thresholds.js';
 
 /** @typedef {{ date: string, caloriesEaten: number | null, exerciseBurn: number | null, deficit: number | null, slept7h: boolean | null, daylightOutside: boolean | null, restorativeMovement: boolean | null, hydration: number | null, mealCount: number }} DailyRow */
-
-const DEFAULT_SLEEP_THRESHOLD = 7;
 
 export class DailySnapshot {
   /**
    * @param {Object} deps
-   * @param {Object} deps.derive — TrackerDerive instance (dateMapSum, dailyBasics)
-   * @param {Object} deps.dates  — TrackerDates instance (or TrackerDates-like)
+   * @param {Object} deps.derive - TrackerDerive instance (dateMapSum, dailyBasics)
+   * @param {Object} deps.dates  - TrackerDates instance (or TrackerDates-like)
+   * @param {Object} [deps.thresholdStore] - ThresholdStore instance for resolving defaults
    */
   constructor(deps) {
     if (!deps || !deps.derive) {
@@ -37,6 +35,8 @@ export class DailySnapshot {
     this._derive = deps.derive;
     /** @private */
     this._dates = deps.dates || new TrackerDates();
+    /** @private */
+    this._thresholdStore = deps.thresholdStore;
   }
 
   /**
@@ -46,17 +46,18 @@ export class DailySnapshot {
    * self-care/morning-routine for daylight, then merges per date into a single
    * Map. Only dates present in at least one tracker log are included.
    *
-   * @param {Object} dv — Dataview API
+    * @param {Object} dv - Dataview API
    * @param {Object} [opts]
-   * @param {number} [opts.tdee=2650] — Baseline TDEE for deficit calculation
-   * @param {number} [opts.sleepThreshold=7] — Hours threshold for "slept 7h+"
-   * @param {number} [opts.hydrationThreshold=2000] — Ml threshold for adequate hydration
-   * @returns {Map<string, DailyRow>} — date → composite row
+    * @param {number} [opts.tdee=2650] - Baseline TDEE for deficit calculation
+    * @param {number} [opts.sleepThreshold=7] - Hours threshold for "slept 7h+"
+    * @param {number} [opts.hydrationThreshold=2000] - Ml threshold for adequate hydration
+    * @returns {Map<string, DailyRow>} - date -> composite row
    */
   lookup(dv, opts = {}) {
-    const tdee = opts.tdee ?? THRESHOLDS.DEFAULT_TDEE_KCAL;
-    const sleepThreshold = opts.sleepThreshold ?? DEFAULT_SLEEP_THRESHOLD;
-    const hydrationThreshold = opts.hydrationThreshold ?? THRESHOLDS.HYDRATION_TARGET_ML;
+    const tdee = opts.tdee ?? this._thresholdStore?.get('DEFAULT_TDEE_KCAL') ?? 2650;
+    const sleepThreshold = opts.sleepThreshold ?? this._thresholdStore?.get('SLEEP_TARGET_H') ?? 7;
+    const hydrationThreshold = opts.hydrationThreshold ?? this._thresholdStore?.get('HYDRATION_TARGET_ML') ?? 2000;
+    void hydrationThreshold;
 
     // ── Gather date-keyed maps from component trackers ──────────────────
     const foodCals = this._derive.dateMapSum(dv, 'type/food-log', 'calories_estimated');

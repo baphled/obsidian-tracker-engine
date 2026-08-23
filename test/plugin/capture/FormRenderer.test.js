@@ -306,4 +306,54 @@ describe('FormRenderer', () => {
       expect(fieldEl.getAttribute('aria-hidden')).toBe('false');
     });
   });
+
+  describe('inputType opt-in dispatch', () => {
+    it("renders a stepper control when inputType is 'stepper'", () => {
+      const renderer = new FormRenderer();
+      const container = document.createElement('div');
+      const store = createStore();
+      const descriptors = [
+        { name: 'actual_spoons', label: 'Actual spoons', type: 'Number', inputType: 'stepper', range: { min: 0, max: 12, step: 1 } },
+      ];
+
+      renderer.build(container, descriptors, store);
+
+      const fieldEl = container.querySelector('.tracker-field');
+      expect(fieldEl.dataset.fieldName).toBe('actual_spoons');
+      const buttons = fieldEl.querySelectorAll('button');
+      expect(buttons).toHaveLength(2);
+      buttons[1].click();
+      expect(store.get('actual_spoons')).toBe('1');
+    });
+
+    it('keeps the default Number control when inputType is absent', () => {
+      const renderer = new FormRenderer();
+      const container = document.createElement('div');
+      const store = createStore();
+      const descriptors = [
+        { name: 'plain', label: 'Plain', type: 'Number', range: { min: 0, max: 10 } },
+      ];
+
+      renderer.build(container, descriptors, store);
+
+      const fieldEl = container.querySelector('.tracker-field');
+      expect(fieldEl.querySelector('input[type="number"]')).not.toBeNull();
+    });
+
+    it('falls back to type dispatch for unknown inputType values', () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const renderer = new FormRenderer();
+      const container = document.createElement('div');
+      const store = createStore();
+      const descriptors = [
+        { name: 'mystery', label: 'Mystery', type: 'Input', inputType: 'nonexistent' },
+      ];
+
+      renderer.build(container, descriptors, store);
+
+      const fieldEl = container.querySelector('.tracker-field');
+      expect(fieldEl.querySelector('input')).not.toBeNull();
+      warn.mockRestore();
+    });
+  });
 });

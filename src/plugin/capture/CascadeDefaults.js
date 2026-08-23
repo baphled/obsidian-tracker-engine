@@ -42,9 +42,8 @@ export function attachCannabisDefaults(store, cascade) {
       store.set('route:visible', true);
     }
 
-    // Session role: ABV (re-vape) forces re-vape; others default to standalone
     const role = c.productRole(product);
-    store.set('session_role:options', ['standalone', 'fresh', 'top-up', 're-vape']);
+    store.set('session_role:options', c.sessionRoles);
     if (role) {
       store.set('session_role', role);
       store.set('session_role:visible', false);
@@ -138,21 +137,5 @@ function syncPuckDefault(store, cascade) {
  * @returns {string[]}
  */
 function tempOptionsFor(device, cascade) {
-  switch (device) {
-    case 'PAX Mini':
-      return cascade.paxModes;
-    case 'S&B Craft+':
-      return cascade.craftTemps;
-    case 'S&B Crafty':
-      return cascade.craftyTemps;
-    case 'S&B Volcano':
-      return [
-        '175°C', '180°C', '185°C', '190°C', '195°C',
-        '200°C', '205°C', '210°C', '215°C', '220°C',
-      ];
-    case 'sublingual':
-      return [];
-    default:
-      return [];
-  }
+  return cascade.tempOptions(device);
 }

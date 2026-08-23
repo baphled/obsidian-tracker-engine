@@ -33,6 +33,7 @@ const DEFAULT_SETTINGS_PATH = "_config/tracker-settings.md";
 const DEFAULT_SETTINGS = {
   cannabis_oil_cap_ml: 30,
   cannabis_flower_cap_g: 60,
+  cannabis_allowance_cycle_end_day: 23,
   cannabis_oil_price_per_ml: 3.99,
   cannabis_flower_price_per_g: 7.99,
   default_dashboard_window: 7,

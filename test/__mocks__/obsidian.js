@@ -62,6 +62,8 @@ export class Modal {
   constructor(app) {
     this.app = app;
     this._contentEl = null;
+    this._titleEl = null;
+    this._modalEl = null;
   }
 
   /** @returns {HTMLElement} */
@@ -71,6 +73,25 @@ export class Modal {
     }
     return this._contentEl;
   }
+
+  /** @returns {HTMLElement} */
+  get titleEl() {
+    if (!this._titleEl) {
+      this._titleEl = document.createElement('div');
+    }
+    return this._titleEl;
+  }
+
+  /** @returns {HTMLElement} */
+  get modalEl() {
+    if (!this._modalEl) {
+      this._modalEl = document.createElement('div');
+    }
+    return this._modalEl;
+  }
+
+  /** @param {string} _title */
+  setTitle(_title) {}
 
   open() {}
 

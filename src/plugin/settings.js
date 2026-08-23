@@ -12,13 +12,50 @@
  *   Dashboard       — display preferences
  *   Advanced        — file paths, widget configs, auto-refresh
  *
+ * Personal tracker definitions are seeded into user settings on first load
+ * (when no saved data exists) via {@link seedPersonalConfigs}.  After seeding,
+ * the personal configs are persisted user data — they survive upgrades and
+ * are editable via Settings → Tracker Configs.  The engine never imports
+ * personal-tracker-definitions.js at runtime; it is a seed source only.
+ *
  * @module
  */
 
 import { TAGS } from "../constants/tags.js";
 import { THRESHOLDS } from "../constants/thresholds.js";
+import { PERSONAL_TRACKER_DEFINITIONS } from "./capture/personal-tracker-definitions.js";
+import { seedPersonalSettings } from "../personal/settings.js";
 
-/** @type {{ debugLogging: boolean, themeMode: string, engineLogLevel: string, trackerBasePath: string, fileClassPath: string, recentDaysCount: number, cannabisCapGrams: number, entryMode: string, defaultLens: string, showCompletionBadge: boolean, insightsLookbackDays: number, mobileCompactMode: boolean, configPath: string, settingsPath: string, widgetConfigs: Object<string, any>, enableAutoRefresh: boolean, autoRefreshInterval: number, capacity_shortSleepH: number, capacity_heavyCannabis: number, capacity_heavyNicotine: number, capacity_energyDip: number, capacity_historyDays: number, snapshot_tdee: number, snapshot_sleepThreshold: number, snapshot_hydrationMl: number, weeklyReview_predWindowDays: number, weeklyReview_predMinN: number, weeklyReview_minEnergyDays: number, weeklyReview_minSleepNights: number, trackerConfigs: Object<string, { label: string, icon: string, folder: string, required: string[], active: boolean, template: string, group: string, fileClassName: string }>, trackerGroups: Object[] }} */
+/**
+ * Per-tracker configuration entry.
+ *
+ * Core fields (required on every entry):
+ * @property {string} label — human-readable label shown in the picker UI
+ * @property {string} icon — emoji prefix for the tracker
+ * @property {string} folder — vault folder path where notes are created
+ * @property {string[]} required — frontmatter fields that must be present
+ * @property {boolean} active — whether the tracker appears in the picker
+ * @property {string} template — reserved for future template-path override
+ * @property {string} group — category id used for picker grouping
+ * @property {string} fileClassName — vault FileClass display name (with emoji prefix)
+ *
+ * Extended optional fields (consumed by buildTemplates / SmartDefaultsRegistry):
+ * @property {string} [topicTag] — secondary tag such as "topic/cannabis"
+ * @property {string|null} [timeField] — frontmatter time field name, null for no time field
+ * @property {string} [bodySnippet] — named snippet key in BodySnippets registry
+ * @property {'timestamp'|'date'} [filenameMode] — title/alias date granularity
+ * @property {Object<string, *>} [formDefaults] — static default values for the capture form
+ * @property {Function|string} [formSmartDefaults] — function or named key in SmartDefaultsRegistry for dynamic defaults
+ * @property {Object<string, { when: string, equals: * }>} [formVisibility] — field visibility rules
+ * @property {Array<{name: string, label: string, type: string, options?: string[], range?: Object}>} [fallbackFields] — inline field definitions when no FileClass exists
+ * @property {string} [bodyExtras] — extra markdown appended after the standard body snippet
+ *
+ * @typedef {Object} TrackerConfig
+ */
+
+/**
+ * @type {{ debugLogging: boolean, themeMode: string, engineLogLevel: string, trackerBasePath: string, fileClassPath: string, recentDaysCount: number, cannabisCapGrams: number, entryMode: string, defaultLens: string, showCompletionBadge: boolean, insightsLookbackDays: number, mobileCompactMode: boolean, configPath: string, settingsPath: string, widgetConfigs: Object<string, any>, enableAutoRefresh: boolean, autoRefreshInterval: number, capacity_shortSleepH: number, capacity_heavyCannabis: number, capacity_heavyNicotine: number, capacity_energyDip: number, capacity_historyDays: number, snapshot_tdee: number, snapshot_sleepThreshold: number, snapshot_hydrationMl: number, weeklyReview_predWindowDays: number, weeklyReview_predMinN: number, weeklyReview_minEnergyDays: number, weeklyReview_minSleepNights: number, trackerConfigs: Object<string, TrackerConfig>, trackerGroups: Object[] }}
+ */
 export const DEFAULT_SETTINGS = Object.freeze({
   // ─── General ──────────────────────────────────────────────────────────────
   debugLogging: false,
@@ -30,263 +67,24 @@ export const DEFAULT_SETTINGS = Object.freeze({
   trackerBasePath: 'Tracker',
   fileClassPath: 'Class',
   recentDaysCount: 7,
-  cannabisCapGrams: 28,
   entryMode: 'modal',
 
+  // Personal settings keys (cannabisCapGrams, capacity_*, snapshot_*,
+  // weeklyReview_*, cannabis_flower_cap_g, cannabis_oil_cap_ml,
+  // capacity_heavyCannabisDayG, defaultWeightKg) live in
+  // personal/settings.js as PERSONAL_SETTINGS_SEED. On load they are merged
+  // UNDER persisted data.json values — user edits always win; the seed only
+  // fills gaps for fresh installs.
+
   // ─── Tracker Configs ──────────────────────────────────────────────────────
-  // Per-tracker UI configuration (label, icon, folder, required fields, active state, template, group).
-  // Users define their trackers via Settings → Tracker Configs.
-  // New trackers added by users are stored here and survive vault migration.
-  // ─── Tracker Configs ──────────────────────────────────────────────────────
-  // Per-tracker UI configuration (label, icon, folder, required fields, active state, template, group, fileClassName).
-  // Users define their trackers via Settings → Tracker Configs.
-  // New trackers added by users are stored here and survive vault migration.
-  trackerConfigs: {
-    "type/cannabis-dose-log": {
-      label: "Cannabis",
-      icon: "🌿",
-      folder: "1. Projects/Personal Development/Trackers/Health/Cannabis Dose",
-      required: [],
-      active: true,
-      template: "",
-      group: "substances",
-      fileClassName: "🌿 Cannabis Dose Log"
-    },
-    "type/nicotine-log": {
-      label: "Nicotine",
-      icon: "🚬",
-      folder: "1. Projects/Personal Development/Trackers/Health/Nicotine",
-      required: ["amount"],
-      active: true,
-      template: "",
-      group: "substances",
-      fileClassName: "🚬 Nicotine Log"
-    },
-    "type/caffeine-log": {
-      label: "Caffeine",
-      icon: "☕",
-      folder: "1. Projects/Personal Development/Trackers/Health/Caffeine",
-      required: ["mg_estimated"],
-      active: true,
-      template: "",
-      group: "substances",
-      fileClassName: "☕ Caffeine Log"
-    },
-    "type/supplement-log": {
-      label: "Supplement",
-      icon: "💊",
-      folder: "1. Projects/Personal Development/Trackers/Health/Supplements",
-      required: ["supplement", "amount"],
-      active: true,
-      template: "",
-      group: "health-vitals",
-      fileClassName: "💊 Supplement Log"
-    },
-    "type/prescription-order": {
-      label: "Prescription Order",
-      icon: "📦",
-      folder: "1. Projects/Personal Development/Trackers/Health/Prescriptions",
-      required: ["product", "amount", "unit", "order_date"],
-      active: true,
-      template: "",
-      group: "health-vitals",
-      fileClassName: "📦 Prescription Order Log"
-    },
-    "type/observation-log": {
-      label: "Observation",
-      icon: "📓",
-      folder: "1. Projects/Personal Development/Trackers/Health/Observations",
-      required: ["observation"],
-      active: true,
-      template: "",
-      group: "observations",
-      fileClassName: "📓 Observation Log"
-    },
-    "type/food-log": {
-      label: "Food",
-      icon: "🍞",
-      folder: "1. Projects/Personal Development/Trackers/Health/Food",
-      required: ["calories_estimated"],
-      active: true,
-      template: "",
-      group: "health-vitals",
-      fileClassName: "🍞 Food Log"
-    },
-    "type/alcohol-log": {
-      label: "Alcohol",
-      icon: "🍷",
-      folder: "1. Projects/Personal Development/Trackers/Health/Alcohol",
-      required: ["units"],
-      active: true,
-      template: "",
-      group: "substances",
-      fileClassName: "🍷 Alcohol Log"
-    },
-    "type/sleep": {
-      label: "Sleep",
-      icon: "💤",
-      folder: "1. Projects/Personal Development/Trackers/Health/Sleep",
-      required: ["restedness"],
-      active: true,
-      template: "",
-      group: "health-vitals",
-      fileClassName: "💤 Daily Sleep Tracker"
-    },
-    "type/hydration-log": {
-      label: "Hydration",
-      icon: "💧",
-      folder: "1. Projects/Personal Development/Trackers/Health/Hydration",
-      required: [],
-      active: true,
-      template: "",
-      group: "health-vitals",
-      fileClassName: "💧 Hydration Log"
-    },
-    "type/exercise-log": {
-      label: "Exercise",
-      icon: "💪",
-      folder: "1. Projects/Personal Development/Trackers/Health/Exercise",
-      required: ["calories_burned"],
-      active: true,
-      template: "",
-      group: "health-vitals",
-      fileClassName: "💪 Exercise Log"
-    },
-    "type/audhd-log": {
-      label: "AuDHD",
-      icon: "🧩",
-      folder: "1. Projects/Personal Development/Trackers/Health/AuDHD",
-      required: ["domain", "valence"],
-      active: true,
-      template: "",
-      group: "neurodivergent",
-      fileClassName: "🧩 AuDHD Log"
-    },
-    "type/state-check-log": {
-      label: "State Check",
-      icon: "📊",
-      folder: "1. Projects/Personal Development/Trackers/Health/State Checks",
-      required: [],
-      active: true,
-      template: "",
-      group: "health-vitals",
-      fileClassName: "📊 State Check"
-    },
-    "type/morning-routine": {
-      label: "Morning Routine",
-      icon: "🌞",
-      folder: "1. Projects/Personal Development/Trackers/Self Care/Morning Routine",
-      required: [],
-      active: true,
-      template: "",
-      group: "routines",
-      fileClassName: "🌞 Morning Routine"
-    },
-    "type/energy-restoration": {
-      label: "Energy Restoration",
-      icon: "🔋",
-      folder: "1. Projects/Personal Development/Trackers/Energy/Restoration",
-      required: [],
-      active: true,
-      template: "",
-      group: "routines",
-      fileClassName: "🔋 Energy Restoration"
-    },
-    "type/night-routine": {
-      label: "Wind-Down",
-      icon: "🌙",
-      folder: "1. Projects/Personal Development/Trackers/Self Care/Evening",
-      required: [],
-      active: true,
-      template: "",
-      group: "routines",
-      fileClassName: "🌙 Wind-Down Routine"
-    },
-    "type/mental-floss": {
-      label: "Mental Floss",
-      icon: "🧹",
-      folder: "1. Projects/Personal Development/Trackers/Self Care/Mental Floss",
-      required: [],
-      active: true,
-      template: "",
-      group: "routines",
-      fileClassName: "🧹 Mental Floss"
-    },
-    "type/self-care": {
-      label: "Self-Care",
-      icon: "🌱",
-      folder: "1. Projects/Personal Development/Trackers/Health/Calories",
-      required: [],
-      active: true,
-      template: "",
-      group: "routines",
-      fileClassName: "🌱 Self-Care Tracker"
-    },
-    "type/calorie-tracker": {
-      label: "Daily Burn",
-      icon: "🔥",
-      folder: "1. Projects/Personal Development/Trackers/Health/Calories",
-      required: [],
-      active: true,
-      template: "",
-      group: "health-vitals",
-      fileClassName: "🔥 Daily Burn Tracker"
-    },
-    "type/quick-log": {
-      label: "Regulation",
-      icon: "🧠",
-      folder: "1. Projects/Personal Development/Trackers/Quick Regulation",
-      required: ["intensity_before", "intensity_after", "intervention"],
-      active: true,
-      template: "",
-      group: "regulation",
-      fileClassName: "🧠 Quick Regulation Log"
-    },
-    "self-care/panic": {
-      label: "Panic Debrief",
-      icon: "🧠",
-      folder: "1. Projects/Personal Development/Trackers/Experiments",
-      required: ["peak_intensity", "recovery_state"],
-      active: true,
-      template: "",
-      group: "regulation",
-      fileClassName: "🧠 Panic Debrief"
-    },
-    "type/financial-action": {
-      label: "Financial Action",
-      icon: "💼",
-      folder: "1. Projects/Financial Stability Strategy/Trackers",
-      required: ["action_id", "stream", "phase", "status"],
-      active: true,
-      template: "",
-      group: "financial",
-      fileClassName: "💼 Financial Action"
-    },
-    "type/revenue-pipeline": {
-      label: "Revenue Pipeline",
-      icon: "📈",
-      folder: "1. Projects/Financial Stability Strategy/Trackers",
-      required: ["engagement_name", "stream", "stage"],
-      active: true,
-      template: "",
-      group: "financial",
-      fileClassName: "📈 Revenue Pipeline"
-    },
-    "type/financial-review": {
-      label: "Weekly Review",
-      icon: "📋",
-      folder: "1. Projects/Financial Stability Strategy/Trackers",
-      required: ["week_of", "review_complete"],
-      active: true,
-      template: "",
-      group: "financial",
-      fileClassName: "📋 Weekly Review"
-    }
-  },
+  // Intentionally EMPTY: the only config source is plugin settings (data.json)
+  // seeded from personal-tracker-definitions.js via seedPersonalConfigs() on
+  // first load. Generic example trackers were removed; any lingering example
+  // IDs in an existing data.json are pruned during load (see
+  // EXAMPLE_TRACKER_IDS in pruneExampleTrackers).
+  trackerConfigs: {},
 
   // ─── Tracker Groups ───────────────────────────────────────────────────────
-  // Groups for organizing trackers in the picker UI.
-  // Users can add/remove groups via Settings → Tracker Groups.
   trackerGroups: [
     { id: 'substances', label: 'Substances', order: 1 },
     { id: 'health-vitals', label: 'Health & Vitals', order: 2 },
@@ -304,26 +102,13 @@ export const DEFAULT_SETTINGS = Object.freeze({
   insightsLookbackDays: THRESHOLDS.INSIGHTS_LOOKBACK_DAYS,
   mobileCompactMode: false,
 
-  // ─── Thresholds — TrackerCapacity ─────────────────────────────────────────
-  capacity_shortSleepH: 6.5,
-  capacity_heavyCannabis: 18,
-  capacity_heavyNicotine: 12,
-  capacity_energyDip: 2,
-  capacity_historyDays: 28,
-
-  // ─── Thresholds — DailySnapshot ───────────────────────────────────────────
-  snapshot_tdee: THRESHOLDS.DEFAULT_TDEE_KCAL,
-  snapshot_sleepThreshold: 7,
-  snapshot_hydrationMl: THRESHOLDS.HYDRATION_TARGET_ML,
-
-  // ─── Thresholds — WeeklyReview ────────────────────────────────────────────
-  weeklyReview_predWindowDays: 7,
-  weeklyReview_predMinN: 2,
-  weeklyReview_minEnergyDays: 1,
-  weeklyReview_minSleepNights: 1,
+  // ─── Thresholds — personal ───────────────────────────────────────────────
+  // Capacity/snapshot/weekly-review thresholds are personal (see
+  // PERSONAL_SETTINGS_SEED in personal/settings.js). ThresholdStore falls
+  // back to generic THRESHOLDS constants when a personal seed value is
+  // absent.
 
   // ─── Advanced ─────────────────────────────────────────────────────────────
-  // configPath removed — tracker configs now live in plugin settings (trackerConfigs)
   settingsPath: 'Settings/Tracker Settings',
   widgetConfigs: {},
   enableAutoRefresh: true,
@@ -331,8 +116,64 @@ export const DEFAULT_SETTINGS = Object.freeze({
 });
 
 /**
+ * Object fields on a tracker config that should be deep-merged (user keys
+ * win, but untouched nested keys survive from the default).
+ *
+ * @type {ReadonlyArray<string>}
+ */
+const DEEP_MERGE_TRACKER_FIELDS = Object.freeze([
+  'formDefaults',
+  'formVisibility',
+  'snippetOpts',
+]);
+
+/**
+ * Deep-merge a user/saved tracker config over a default tracker config.
+ *
+ * Known object fields (`formDefaults`, `formVisibility`, `snippetOpts`) are
+ * merged one level deep: the default provides the base object and each user
+ * key overrides the corresponding default key, while keys present only in the
+ * default survive.  All other fields use a shallow override — the user value
+ * wins when present, otherwise the default is kept.
+ *
+ * Neither input is mutated; a new object is returned.
+ *
+ * @param {Object<string, any>} defaultConfig — the default tracker config
+ * @param {Object<string, any>} userConfig — the user/saved tracker config (partial)
+ * @returns {Object<string, any>} a new merged tracker config
+ */
+export function deepMergeTrackerConfig(defaultConfig, userConfig) {
+  const result = { ...defaultConfig };
+
+  for (const key of Object.keys(userConfig)) {
+    const defaultVal = defaultConfig[key];
+    const userVal = userConfig[key];
+
+    if (
+      DEEP_MERGE_TRACKER_FIELDS.includes(key) &&
+      defaultVal &&
+      typeof defaultVal === 'object' &&
+      !Array.isArray(defaultVal) &&
+      userVal &&
+      typeof userVal === 'object' &&
+      !Array.isArray(userVal)
+    ) {
+      result[key] = { ...defaultVal, ...userVal };
+    } else if (userVal !== undefined) {
+      result[key] = userVal;
+    }
+  }
+
+  return result;
+}
+
+/**
  * Deep-merge a saved partial object over defaults for object-typed settings.
  * Primitive values use the saved value; object values are merged recursively.
+ *
+ * `trackerConfigs` entries are merged using `deepMergeTrackerConfig` so that
+ * known nested object fields (`formDefaults`, `formVisibility`, `snippetOpts`)
+ * are deep-merged rather than replaced wholesale.
  *
  * @param {Object<string, any>} defaults
  * @param {Object<string, any>} saved
@@ -350,6 +191,35 @@ function mergeSettings(defaults, saved) {
     const savedVal = saved[key];
 
     if (
+      key === 'trackerConfigs' &&
+      defaultVal &&
+      typeof defaultVal === 'object' &&
+      defaultVal !== null &&
+      !Array.isArray(defaultVal) &&
+      savedVal &&
+      typeof savedVal === 'object' &&
+      savedVal !== null &&
+      !Array.isArray(savedVal)
+    ) {
+      const mergedConfigs = { ...defaultVal };
+      for (const trackerKey of Object.keys(savedVal)) {
+        const defaultEntry = defaultVal[trackerKey];
+        const savedEntry = savedVal[trackerKey];
+        if (
+          defaultEntry &&
+          typeof defaultEntry === 'object' &&
+          !Array.isArray(defaultEntry) &&
+          savedEntry &&
+          typeof savedEntry === 'object' &&
+          !Array.isArray(savedEntry)
+        ) {
+          mergedConfigs[trackerKey] = deepMergeTrackerConfig(defaultEntry, savedEntry);
+        } else {
+          mergedConfigs[trackerKey] = savedEntry;
+        }
+      }
+      result[key] = mergedConfigs;
+    } else if (
       typeof defaultVal === 'object' &&
       defaultVal !== null &&
       !Array.isArray(defaultVal) &&
@@ -385,8 +255,9 @@ function normaliseTrackerConfigs(settings) {
   const normalised = { ...trackerConfigs };
   const legacySelfCare = normalised['type/self-care-tracker'];
   if (legacySelfCare && !normalised['type/self-care']) {
+    const seedConfig = PERSONAL_TRACKER_DEFINITIONS['type/self-care'] || {};
     normalised['type/self-care'] = {
-      ...DEFAULT_SETTINGS.trackerConfigs['type/self-care'],
+      ...seedConfig,
       ...legacySelfCare,
       fileClassName: '🌱 Self-Care Tracker',
     };
@@ -394,8 +265,9 @@ function normaliseTrackerConfigs(settings) {
   delete normalised['type/self-care-tracker'];
 
   if (normalised['self-care/panic']) {
+    const seedConfig = PERSONAL_TRACKER_DEFINITIONS['self-care/panic'] || {};
     normalised['self-care/panic'] = {
-      ...DEFAULT_SETTINGS.trackerConfigs['self-care/panic'],
+      ...seedConfig,
       ...normalised['self-care/panic'],
       icon: '🧠',
       fileClassName: '🧠 Panic Debrief',
@@ -406,11 +278,105 @@ function normaliseTrackerConfigs(settings) {
 }
 
 /**
+ * Example tracker IDs previously shipped in DEFAULT_SETTINGS.trackerConfigs.
+ * Pruned from saved data.json on load so existing installs migrate cleanly
+ * to personal-only tracker configs.
+ *
+ * @type {ReadonlyArray<string>}
+ */
+export const EXAMPLE_TRACKER_IDS = Object.freeze([
+  'type/example-substance',
+  'type/example-health-vital',
+  'type/example-routine',
+  'type/example-observation',
+]);
+
+/**
+ * Prune removed example tracker IDs from a trackerConfigs map (migration).
+ *
+ * @param {Object<string, any>} trackerConfigs
+ * @returns {Object<string, any>} a new map without example entries
+ */
+export function pruneExampleTrackers(trackerConfigs) {
+  if (!trackerConfigs || typeof trackerConfigs !== 'object' || Array.isArray(trackerConfigs)) {
+    return trackerConfigs;
+  }
+  const pruned = {};
+  for (const [tag, cfg] of Object.entries(trackerConfigs)) {
+    if (EXAMPLE_TRACKER_IDS.includes(tag)) continue;
+    pruned[tag] = cfg;
+  }
+  return pruned;
+}
+
+/**
+ * Seed personal tracker definitions into the settings blob.
+ *
+ * On first load (when no saved data exists) the personal tracker definitions
+ * are injected into the trackerConfigs so that they become persisted user
+ * data.  After this initial seeding, the personal configs are user-owned —
+ * they survive plugin upgrades and are editable via Settings → Tracker Configs.
+ *
+ * The seeding is idempotent: it only injects a personal config when the tag
+ * key is not already present in the settings.  Existing user edits are never
+ * overwritten.  Removed example tracker IDs are pruned, and any personal
+ * config missing its seed-declared `group` (or pointing at a removed example
+ * group) has the seed group restored so personal trackers land in their
+ * correct picker groups.
+ *
+ * @param {Object<string, any>} settings — the settings object to seed into
+ * @returns {Object<string, any>} a new settings object with personal configs seeded
+ */
+export function seedPersonalConfigs(settings) {
+  const existingConfigs = settings?.trackerConfigs;
+  if (!existingConfigs || typeof existingConfigs !== 'object' || Array.isArray(existingConfigs)) {
+    return settings;
+  }
+
+  const seeded = pruneExampleTrackers(existingConfigs);
+
+  for (const [tag, config] of Object.entries(PERSONAL_TRACKER_DEFINITIONS)) {
+    if (!(tag in seeded)) {
+      seeded[tag] = { ...config };
+    } else {
+      // Seed definition fills gaps in a persisted entry (label, icon, group,
+      // core fields) without overwriting any user-set key — so behaviour is
+      // identical whether configs were seeded earlier or only partially
+      // persisted in data.json.
+      seeded[tag] = deepMergeTrackerConfig(config, seeded[tag]);
+    }
+  }
+
+  return { ...settings, trackerConfigs: seeded };
+}
+
+/**
+ * Combined tracker configs: generic shipping defaults plus seeded personal
+ * definitions.  This is the runtime source of truth for all tracker identity
+ * — consumers (NoteTemplates, TrackerTypePicker, SettingsTab) read from here
+ * rather than importing personal-tracker-definitions.js directly.
+ *
+ * Personal configs flow through this object because seedPersonalConfigs
+ * injects them into DEFAULT_SETTINGS at module load time.  At runtime,
+ * loadSettings() seeds them into user-saved settings; mergeSettings then
+ * preserves user edits over these seeds.
+ */
+export const ALL_TRACKER_CONFIGS = {
+  ...DEFAULT_SETTINGS.trackerConfigs,
+  ...PERSONAL_TRACKER_DEFINITIONS,
+};
+
+/**
  * Load settings from plugin persistence, merging over DEFAULT_SETTINGS.
  *
- * Returns DEFAULT_SETTINGS when loadData returns null, undefined, or
- * a non-plain-object value.  For plain objects, missing keys use defaults
- * and object-typed settings (like `widgetConfigs`) are deep-merged.
+ * On first load (no saved data), personal tracker definitions are seeded
+ * into the returned settings so they become persisted user data on the next
+ * saveSettings call.  For subsequent loads, saved data is merged over
+ * defaults — user edits to personal configs survive upgrades.
+ *
+ * Returns DEFAULT_SETTINGS (with personal configs seeded) when loadData
+ * returns null, undefined, or a non-plain-object value.  For plain objects,
+ * missing keys use defaults and object-typed settings are deep-merged.
  *
  * @param {{ loadData: () => Promise<any> }} plugin — any object with async loadData()
  * @returns {Promise<Object<string, any>>} merged settings
@@ -419,14 +385,21 @@ export async function loadSettings(plugin) {
   const raw = await plugin.loadData();
 
   if (raw === null || raw === undefined) {
-    return { ...DEFAULT_SETTINGS };
+    return seedPersonalConfigs(seedPersonalSettings(DEFAULT_SETTINGS));
   }
 
   if (typeof raw !== 'object' || Array.isArray(raw)) {
-    return { ...DEFAULT_SETTINGS };
+    return seedPersonalConfigs(seedPersonalSettings(DEFAULT_SETTINGS));
   }
 
-  return mergeSettings(DEFAULT_SETTINGS, normaliseTrackerConfigs(raw));
+  // Personal scalar settings seed: persisted data.json values win, the seed
+  // fills gaps (same user-owns-data contract as seedPersonalConfigs).
+  return seedPersonalConfigs(
+    seedPersonalSettings(
+      mergeSettings(DEFAULT_SETTINGS, normaliseTrackerConfigs(raw)),
+      raw
+    )
+  );
 }
 
 /**

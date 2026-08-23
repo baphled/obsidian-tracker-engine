@@ -23,83 +23,71 @@ import { ConfigDefaults } from '../atoms/ConfigDefaults.js';
  */
 
 /** @type {Object<string, string>|null} */
-let _emojiByBaseName = null;
-
-/** @type {Object<string, string>|null} */
 let _customEmojiMap = null;
 
 /**
- * Build (or return cached) emoji prefix map from trackerConfigs or ConfigDefaults.
+ * Build a fresh emoji prefix map from trackerConfigs merged over ConfigDefaults.
+ *
+ * Each entry's `fileClassName` field is the declarative source of truth; the
+ * tag-derived title-cased name is only a fallback when `fileClassName` is
+ * absent.
+ *
+ * Built per call (per reader instance) — deliberately NOT cached at module
+ * level. A module-level cache poisoned the map first-caller-wins: if a reader
+ * was constructed before personal tracker configs were available
+ * (ConfigDefaults-only build, e.g. module init or a dataviewjs context), later
+ * readers never saw personal emoji mappings (e.g. "Daily Sleep Tracker" → 💤)
+ * even when constructed with the correct trackerConfigs.
+ *
+ * A custom emoji map set via {@link setCustomEmojiMap} (testing) still
+ * overrides everything.
+ *
+ * @param {Object<string, {icon?: string, fileClassName?: string}>} [trackerConfigs]
  * @returns {Object<string, string>}
  */
 function emojiByBaseName(trackerConfigs = {}) {
   if (_customEmojiMap) return _customEmojiMap;
-  if (_emojiByBaseName) return _emojiByBaseName;
-  
-  _emojiByBaseName = {};
-  // Must mirror FILECLASS_NAME_OVERRIDES in TrackerTypePicker.js
-  const nameOverrides = {
-    'type/prescription-order': 'Prescription Order Log',
-    'type/state-check-log': 'State Check',
-    'type/sleep': 'Daily Sleep Tracker',
-    'type/night-routine': 'Wind-Down Routine',
-    'type/self-care': 'Self-Care Tracker',
-    'type/calorie-tracker': 'Daily Burn Tracker',
-    'type/quick-log': 'Quick Regulation Log',
-    'self-care/panic': 'Panic Debrief',
-  };
-  
-  // Build from ConfigDefaults first
-  const configs = { ...ConfigDefaults };
-  for (const [tag, config] of Object.entries(configs)) {
-    if (!config.icon) continue;
-    const base = nameOverrides[tag] || tag.replace(/^(type\/)|(self-care\/)/, '').split('-').map((segment) => {
-      if (segment.toLowerCase() === 'audhd') return 'AuDHD';
-      return segment.charAt(0).toUpperCase() + segment.slice(1);
-    }).join(' ');
-    _emojiByBaseName[base] = config.icon;
+
+  const map = {};
+  for (const [tag, config] of Object.entries({ ...ConfigDefaults, ...trackerConfigs })) {
+    if (!config || !config.icon) continue;
+    map[baseNameFromConfig(tag, config)] = config.icon;
   }
-  
-  // Also add from trackerConfigs (user-defined) - override any defaults
-  for (const [tag, config] of Object.entries(trackerConfigs)) {
-    if (!config.icon) continue;
-    const base = nameOverrides[tag] || tag.replace(/^(type\/)|(self-care\/)/, '').split('-').map((segment) => {
-      if (segment.toLowerCase() === 'audhd') return 'AuDHD';
-      return segment.charAt(0).toUpperCase() + segment.slice(1);
-    }).join(' ');
-    _emojiByBaseName[base] = config.icon;
-  }
-  
-  return _emojiByBaseName;
+  return map;
 }
 
 /**
  * Set a custom emoji map (for testing or when trackerConfigs not available).
+ * Applies to readers constructed after this call.
  * @param {Object<string, string>} emojiMap
  */
 export function setCustomEmojiMap(emojiMap) {
   _customEmojiMap = emojiMap;
-  _emojiByBaseName = null;
 }
 
 /**
- * Clear the emoji map cache.
+ * Clear any custom emoji map set via setCustomEmojiMap.
  */
 export function clearEmojiCache() {
-  _emojiByBaseName = null;
+  _customEmojiMap = null;
 }
 
-/** @type {Object<string, string>} */
-const nameOverrides = {
-  'type/prescription-order': 'Prescription Order Log',
-  'type/state-check-log': 'State Check',
-  'type/sleep': 'Daily Sleep Tracker',
-  'type/night-routine': 'Wind-Down Routine',
-  'type/self-care': 'Self-Care Tracker',
-  'type/calorie-tracker': 'Daily Burn Tracker',
-  'type/quick-log': 'Quick Regulation Log',
-  'self-care/panic': 'Panic Debrief',
-};
+/**
+ * Derive a base name (no emoji prefix) from a tracker config entry, preferring
+ * the declarative `fileClassName` field when present.
+ *
+ * @param {string} tag — tracker tag (e.g. "type/sleep")
+ * @param {{ fileClassName?: string }} config — tracker config entry
+ * @returns {string} — base name with any leading emoji/icon stripped
+ */
+function baseNameFromConfig(tag, config) {
+  const raw = config.fileClassName
+    || tag.replace(/^(type\/)|(self-care\/)/, '').split('-').map((segment) => {
+      if (segment.toLowerCase() === 'audhd') return 'AuDHD';
+      return segment.charAt(0).toUpperCase() + segment.slice(1);
+    }).join(' ');
+  return String(raw).replace(/^[^\p{L}\p{N}]+/u, '').trim();
+}
 
 export class FileClassReader {
   /**

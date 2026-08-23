@@ -12,7 +12,7 @@ describe('RecentDosePicker', () => {
 
   describe('constants', () => {
     it('exposes DOSE_FOLDER with trailing slash', () => {
-      expect(picker.DOSE_FOLDER).toBe('1. Projects/Personal Development/Trackers/Health/Cannabis/');
+      expect(picker.DOSE_FOLDER).toBe('1. Projects/_total Development/Trackers/Health/Cannabis Dose/');
     });
 
     it('exposes DOSE_TAG matching the State Check template', () => {
@@ -184,7 +184,7 @@ describe('RecentDosePicker', () => {
         { path: '1. Projects/Personal Development/Trackers/Health/Cannabis/2025-05-28 1000 Another.md', basename: '2025-05-28 1000 Another' },
       ];
       const mockVault = { getFiles: vi.fn(() => files) };
-      picker = new RecentDosePicker({ vault: mockVault });
+      picker = new RecentDosePicker({ vault: mockVault, doseFolder: '1. Projects/Personal Development/Trackers/Health/Cannabis/' });
 
       const result = picker.recentDoses();
 
@@ -198,7 +198,7 @@ describe('RecentDosePicker', () => {
         { path: '1. Projects/Personal Development/Trackers/Health/Cannabis/2025-06-09 1430.md', basename: '2025-06-09 1430' },
       ];
       const mockVault = { getFiles: vi.fn(() => files) };
-      picker = new RecentDosePicker({ vault: mockVault });
+      picker = new RecentDosePicker({ vault: mockVault, doseFolder: '1. Projects/Personal Development/Trackers/Health/Cannabis/' });
 
       const result = picker.recentDoses();
 

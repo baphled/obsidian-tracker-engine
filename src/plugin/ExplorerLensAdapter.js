@@ -23,13 +23,15 @@ const LENS_LABELS = Object.freeze({
   history: 'History',
   day: 'Day',
   week: 'Week',
+  month: 'Month',
+  year: 'Year',
 });
 
 /**
  * Default lens keys in display order.
  * @type {readonly string[]}
  */
-const LENS_KEYS = Object.freeze(['reflect', 'history', 'day', 'week']);
+const LENS_KEYS = Object.freeze(['reflect', 'history', 'day', 'week', 'month', 'year']);
 
 export class ExplorerLensAdapter {
   /**

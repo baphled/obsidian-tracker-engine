@@ -24,6 +24,9 @@ function productEntry(overrides) {
     dailyBurn: 0.5,
     daysCover: 12,
     reorder: true,
+    stockOverrideG: null,
+    stockOverrideMl: null,
+    stockSource: 'derived',
     ...overrides,
   };
 }
@@ -165,6 +168,56 @@ describe('InventoryWidget', () => {
       const text = container.textContent;
       expect(text).toContain('SOMAÍ T10:C10');
       expect(text).toContain('ml');
+    });
+
+    it('surfaces product metadata (strain, THC, CBD, CBG, producer) on the inventory card', async () => {
+      const metaMap = new Map([
+        ['Lemon Diesel', productEntry({
+          productStrain: 'sativa',
+          productThc: 22,
+          productCbd: 0,
+          productCbg: 0,
+          productProducer: 'Grow Pharma',
+        })],
+        ['CBG Isolate', productEntry({
+          productStrain: 'CBG-dominant',
+          productThc: 0,
+          productCbd: 0,
+          productCbg: 99,
+        })],
+        ['Blackberry CBG', productEntry({
+          // no metadata — should not render a meta row
+        })],
+      ]);
+      derive.cannabisRemainingByProduct = () => metaMap;
+      await widget.render(dv, container, { i18n });
+      const text = container.textContent;
+
+      // Lemon Diesel: all fields present
+      expect(text).toContain('sativa');
+      expect(text).toContain('THC 22%');
+      expect(text).toContain('CBG 0%');
+      expect(text).toContain('Grow Pharma');
+
+      // CBG Isolate: strain + CBG only
+      expect(text).toContain('CBG-dominant');
+      expect(text).toContain('CBG 99%');
+      // Grow Pharma appears from Lemon Diesel above — checking THC 0% instead
+      expect(text).toContain("THC 0%");
+
+      // Blackberry CBG: no metadata, no extra labels
+      expect(text).toContain('Blackberry CBG');
+    });
+    it('surfaces manual stock overrides on the inventory card', async () => {
+      derive.cannabisRemainingByProduct = () => new Map([
+        ['Blackberry CBG', productEntry({ remaining: 3.25, remainingG: 3.25, stockSource: 'manual' })],
+      ]);
+
+      await widget.render(dv, container, { i18n });
+
+      const text = container.textContent;
+      expect(text).toContain('manual');
+      expect(text).toContain('3.25g');
     });
   });
 

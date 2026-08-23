@@ -18,6 +18,8 @@
  */
 
 import { DEFAULT_SETTINGS } from './settings.js';
+import { ALL_TRACKER_CONFIGS } from './settings.js';
+import { TrackerConfigModal } from './TrackerConfigModal.js';
 
 /**
  * Setting metadata: display label, description, control type, section,
@@ -55,6 +57,17 @@ export const SETTING_META = Object.freeze({
     desc: 'UI language for dashboard messages and notifications. Add new locale JSON files to src/i18n/locales/',
     type: 'dropdown',
     options: { en: 'English' },
+  },
+
+  // ─── Caffeine Content ─────────────────────────────────────────────────────
+  caffeineMg: {
+    section: 'Caffeine Content',
+    name: 'Default caffeine per serving (mg)',
+    desc: 'Default mg of caffeine per serving when the source isn\'t specifically recognised',
+    type: 'text',
+    step: 1,
+    min: 0,
+    max: 500,
   },
 
   // ─── Trackers ─────────────────────────────────────────────────────────────
@@ -142,6 +155,80 @@ export const SETTING_META = Object.freeze({
     type: 'text',
   },
 
+  // ─── Hydration ────────────────────────────────────────────────────────────
+  hydrationVolumeSip: {
+    section: 'Hydration',
+    name: 'Sip Volume (ml)',
+    desc: 'Millilitres for a \'sip\' of water',
+    type: 'text',
+  },
+  hydrationVolumeGlass: {
+    section: 'Hydration',
+    name: 'Glass Volume (ml)',
+    desc: 'Millilitres for a \'glass\' of water',
+    type: 'text',
+  },
+  hydrationVolumeMug: {
+    section: 'Hydration',
+    name: 'Mug Volume (ml)',
+    desc: 'Millilitres for a \'mug\' of water',
+    type: 'text',
+  },
+  hydrationVolumeBottle: {
+    section: 'Hydration',
+    name: 'Bottle Volume (ml)',
+    desc: 'Millilitres for a \'bottle\' of water',
+    type: 'text',
+  },
+  hydrationVolumePint: {
+    section: 'Hydration',
+    name: 'Pint Volume (ml)',
+    desc: 'Millilitres for a \'pint\' of water',
+    type: 'text',
+  },
+  hydrationKcalWater: {
+    section: 'Hydration',
+    name: 'Water (kcal/100ml)',
+    desc: 'Calories per 100ml of water',
+    type: 'text',
+  },
+  hydrationKcalDilute: {
+    section: 'Hydration',
+    name: 'Dilute Juice (kcal/100ml)',
+    desc: 'Calories per 100ml of diluted juice',
+    type: 'text',
+  },
+  hydrationKcalJuice: {
+    section: 'Hydration',
+    name: 'Juice (kcal/100ml)',
+    desc: 'Calories per 100ml of pure juice',
+    type: 'text',
+  },
+  hydrationKcalTea: {
+    section: 'Hydration',
+    name: 'Tea (kcal/100ml)',
+    desc: 'Calories per 100ml of tea',
+    type: 'text',
+  },
+  hydrationKcalCoffee: {
+    section: 'Hydration',
+    name: 'Coffee (kcal/100ml)',
+    desc: 'Calories per 100ml of coffee',
+    type: 'text',
+  },
+  hydrationKcalMilk: {
+    section: 'Hydration',
+    name: 'Milk (kcal/100ml)',
+    desc: 'Calories per 100ml of milk (semi-skimmed)',
+    type: 'text',
+  },
+  hydrationKcalSoftDrink: {
+    section: 'Hydration',
+    name: 'Soft Drink (kcal/100ml)',
+    desc: 'Calories per 100ml of soft drink',
+    type: 'text',
+  },
+
   // ─── Thresholds — WeeklyReview ──────────────────────────────────────────
   weeklyReview_predWindowDays: {
     section: 'Weekly Thresholds',
@@ -165,6 +252,32 @@ export const SETTING_META = Object.freeze({
     section: 'Weekly Thresholds',
     name: 'Min Sleep Nights',
     desc: 'Minimum nights with sleep data to report a sleep trend figure',
+    type: 'text',
+  },
+
+  // ─── Exercise & Metabolism ────────────────────────────────────────────────
+  exerciseMetLow: {
+    section: 'Exercise & Metabolism',
+    name: 'MET — Low Intensity',
+    desc: 'MET multiplier for low-intensity exercise',
+    type: 'text',
+  },
+  exerciseMetModerate: {
+    section: 'Exercise & Metabolism',
+    name: 'MET — Moderate Intensity',
+    desc: 'MET multiplier for moderate-intensity exercise (baseline)',
+    type: 'text',
+  },
+  exerciseMetHigh: {
+    section: 'Exercise & Metabolism',
+    name: 'MET — High Intensity',
+    desc: 'MET multiplier for high-intensity exercise',
+    type: 'text',
+  },
+  defaultWeightKg: {
+    section: 'Exercise & Metabolism',
+    name: 'Default Bodyweight (kg)',
+    desc: 'Assumed bodyweight in kg for calorie-burn estimates',
     type: 'text',
   },
 
@@ -226,7 +339,7 @@ export const SETTING_META = Object.freeze({
  * Ordered list of section headings.
  * @type {readonly string[]}
  */
-const SECTIONS = Object.freeze(['General', 'Trackers', 'Capacity Thresholds', 'Snapshot Thresholds', 'Weekly Thresholds', 'Tracker Configs', 'Tracker Groups', 'Dashboard', 'Advanced']);
+const SECTIONS = Object.freeze(['General', 'Caffeine Content', 'Trackers', 'Capacity Thresholds', 'Snapshot Thresholds', 'Hydration', 'Weekly Thresholds', 'Exercise & Metabolism', 'Tracker Configs', 'Tracker Groups', 'Dashboard', 'Advanced']);
 
 /**
  * Default required-field options for trackers not yet in FileClass.
@@ -234,7 +347,7 @@ const SECTIONS = Object.freeze(['General', 'Trackers', 'Capacity Thresholds', 'S
  * @type {Object<string, string[]>}
  */
 const DEFAULT_REQUIRED_OPTIONS = {
-  'type/cannabis-dose-log': [],
+  'type/cannabis-dose-log': ALL_TRACKER_CONFIGS['type/cannabis-dose-log']?.required || [],
   'type/nicotine-log': ['amount'],
   'type/caffeine-log': ['mg_estimated'],
   'type/supplement-log': ['supplement', 'amount'],
@@ -336,12 +449,14 @@ export class SettingsTab {
    * @param {any} [opts.Setting] - Obsidian Setting builder class (injected)
    * @param {any} [opts.PluginSettingTab] - base class for proper Obsidian tab
    * @param {any} [opts.fileClassReader] - FileClassReader instance for field options
+   * @param {Function} [opts.propsecSync] - optional Propsec schema sync callback
    */
   constructor(app, plugin, opts = {}) {
     this.app = app;
     this.plugin = plugin;
     this._Setting = opts.Setting;
     this._fileClassReader = opts.fileClassReader || null;
+    this._propsecSync = typeof opts.propsecSync === 'function' ? opts.propsecSync : null;
 
     // When PluginSettingTab is provided, return a proper Obsidian tab instance
     if (opts.PluginSettingTab) {
@@ -372,7 +487,7 @@ export class SettingsTab {
    * Core render logic, usable both from standalone mode and from a
    * PluginSettingTab subclass instance.
    *
-   * @param {HTMLElement} containerEl
+   * @param {HTMLElement|null} containerEl
    * @param {Function|undefined} SettingCtor — Setting builder class
    * @param {any} plugin
    * @private
@@ -487,39 +602,16 @@ export class SettingsTab {
    * @private
    */
   _getRequiredOptions() {
-    if (!this._fileClassReader) return {};
+    if (!this._fileClassReader) return /** @type {Object<string, string[]>} */ ({});
 
+    /** @type {Object<string, string[]>} */
     const options = {};
     try {
-      // Map tags to FileClass names (from main.js listTrackers logic)
-      const tagToFileClass = {
-        'type/cannabis-dose-log': 'Cannabis Dose Log',
-        'type/nicotine-log': 'Nicotine Log',
-        'type/caffeine-log': 'Caffeine Log',
-        'type/supplement-log': 'Supplement Log',
-        'type/prescription-order': 'Prescription Order Log',
-        'type/observation-log': 'Observation Log',
-        'type/food-log': 'Food Log',
-        'type/alcohol-log': 'Alcohol Log',
-        'type/sleep': 'Daily Sleep Tracker',
-        'type/hydration-log': 'Hydration Log',
-        'type/exercise-log': 'Exercise Log',
-        'type/audhd-log': 'AuDHD Log',
-        'type/state-check-log': 'State Check',
-        'type/morning-routine': 'Morning Routine',
-        'type/energy-restoration': 'Energy Restoration',
-        'type/night-routine': 'Wind-Down Routine',
-        'type/mental-floss': 'Mental Floss',
-        'type/self-care': 'Self-Care Tracker',
-        'type/calorie-tracker': 'Daily Burn Tracker',
-        'type/quick-log': 'Quick Regulation Log',
-        'self-care/panic': 'Panic Debrief',
-        'type/financial-action': 'Financial Action',
-        'type/revenue-pipeline': 'Revenue Pipeline',
-        'type/financial-review': 'Weekly Review',
-      };
+      const allConfigs = ALL_TRACKER_CONFIGS;
 
-      for (const [tag, fileClass] of Object.entries(tagToFileClass)) {
+      for (const [tag, config] of Object.entries(allConfigs)) {
+        if (!config?.fileClassName) continue;
+        const fileClass = String(config.fileClassName).replace(/^[^\p{L}\p{N}]+/u, '').trim();
         try {
           const fields = this._fileClassReader.fields(fileClass);
           const fieldNames = Object.keys(fields);
@@ -579,6 +671,27 @@ export class SettingsTab {
     });
     controls.appendChild(activeToggle);
 
+    // Edit button — opens TrackerConfigModal in edit mode for any tracker.
+    const editBtn = document.createElement('button');
+    editBtn.textContent = 'Edit';
+    editBtn.style.cssText = 'padding: 4px 10px; font-size: 0.8em; background: var(--interactive-accent); color: var(--text-on-accent); border: none; border-radius: 4px; cursor: pointer;';
+    editBtn.addEventListener('click', () => {
+      // Open the structured TrackerConfigModal in edit mode. The modal
+      // loads the existing config from settings, disables the tag field,
+      // and writes back via the plugin's save API on save. onSaved
+      // re-renders the Tracker Configs section to reflect the changes.
+      new TrackerConfigModal(this.app, this.plugin, {
+        mode: 'edit',
+        tag,
+        onSaved: () => this._renderTrackerConfigs(
+          /** @type {HTMLElement} */ (containerEl),
+          this._Setting,
+          settings,
+        ),
+      }).open();
+    });
+    controls.appendChild(editBtn);
+
     // Delete button (only for user-added trackers)
     if (!isBuiltin) {
       const delBtn = document.createElement('button');
@@ -589,7 +702,7 @@ export class SettingsTab {
           delete settings.trackerConfigs[tag];
           this._saveSettings(this.plugin, settings);
           // Re-render the whole section
-          this._display(containerEl.parentElement, this._Setting, this.plugin);
+          this._display(/** @type {HTMLElement | null} */ (containerEl.parentElement), this._Setting, this.plugin);
         }
       });
       controls.appendChild(delBtn);
@@ -863,28 +976,17 @@ export class SettingsTab {
     btn.textContent = '+ Add New Tracker';
     btn.style.cssText = 'width: 100%; padding: 10px; margin-top: 8px; background: var(--interactive-accent); color: var(--text-on-accent); border: none; border-radius: 6px; font-size: 0.95em; cursor: pointer;';
     btn.addEventListener('click', () => {
-      const tag = prompt('Enter tracker tag (e.g., type/my-custom-tracker):');
-      if (!tag || !tag.trim()) return;
-      const normalizedTag = tag.trim();
-
-      if (settings.trackerConfigs[normalizedTag]) {
-        alert('A tracker with this tag already exists.');
-        return;
-      }
-
-      // Create default config
-      settings.trackerConfigs[normalizedTag] = {
-        label: normalizedTag.split('/').pop() || 'New Tracker',
-        icon: '📋',
-        folder: '',
-        required: [],
-        active: true,
-        template: ''
-      };
-
-      this._saveSettings(this.plugin, settings);
-      // Re-render
-      this._display(containerEl.parentElement, this._Setting, this.plugin);
+      // Open the structured TrackerConfigModal in create mode.
+      // The modal handles tag validation, uniqueness, defaults, and save;
+      // onSaved re-renders the Tracker Configs section to reflect the new entry.
+      new TrackerConfigModal(this.app, this.plugin, {
+        mode: 'create',
+        onSaved: () => this._renderTrackerConfigs(
+          /** @type {HTMLElement} */ (containerEl),
+          this._Setting,
+          settings,
+        ),
+      }).open();
     });
     containerEl.appendChild(btn);
   }
@@ -903,6 +1005,10 @@ export class SettingsTab {
       await plugin.saveSettings(updatedSettings);
     } else if (typeof plugin.saveData === 'function') {
       await plugin.saveData(updatedSettings);
+    }
+
+    if (this._propsecSync) {
+      await this._propsecSync(this.app, updatedSettings, this._fileClassReader);
     }
   }
 
@@ -974,7 +1080,7 @@ export class SettingsTab {
       if (g) {
         g.order = parseInt(orderInput.value, 10);
         this._saveSettings(this.plugin, settings);
-        this._display(containerEl.parentElement, this._Setting, this.plugin);
+        this._display(/** @type {HTMLElement | null} */ (containerEl.parentElement), this._Setting, this.plugin);
       }
     });
     controls.appendChild(orderInput);
@@ -991,7 +1097,7 @@ export class SettingsTab {
           if (idx >= 0) {
             settings.trackerGroups.splice(idx, 1);
             this._saveSettings(this.plugin, settings);
-            this._display(containerEl.parentElement, this._Setting, this.plugin);
+            this._display(/** @type {HTMLElement | null} */ (containerEl.parentElement), this._Setting, this.plugin);
           }
         };
       });
@@ -1055,7 +1161,7 @@ export class SettingsTab {
         g.order = parseInt(val, 10);
         this._saveSettings(this.plugin, settings);
         const input = fieldsGrid.querySelector('input[type="number"]');
-        if (input) input.value = g.order;
+        if (input instanceof HTMLInputElement) input.value = String(g.order);
       }
     }, true);
 
@@ -1092,7 +1198,7 @@ export class SettingsTab {
         order: 99
       });
       this._saveSettings(this.plugin, settings);
-      this._display(containerEl.parentElement, this._Setting, this.plugin);
+      this._display(/** @type {HTMLElement | null} */ (containerEl.parentElement), this._Setting, this.plugin);
     });
     containerEl.appendChild(btn);
   }

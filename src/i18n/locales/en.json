@@ -102,7 +102,7 @@
     },
     "config_editor": {
       "not_wired": "Config editor: no config store available. Config notes are not yet wired.",
-      "no_configs": "No tracker configs found. Create a note tagged #type/tracker-config to get started.",
+      "no_configs": "No tracker configs found. Add or enable one under Settings → Tracker Configs to get started.",
       "no_fields": "No configurable fields.",
       "yes": "Yes",
       "no": "No",

@@ -51,6 +51,24 @@ describe('TrackerDates', () => {
     expect(days[6]).toBe('2026-06-07');
   });
 
+  it('allowancePeriod defaults to the 24th→23rd cycle', () => {
+    const period = td.allowancePeriod('2026-06-22');
+    expect(period).toEqual({
+      start: '2026-05-24',
+      end: '2026-06-23',
+      label: '24 May → 23 Jun',
+    });
+  });
+
+  it('allowancePeriod honours a custom cycle end day', () => {
+    const period = td.allowancePeriod('2026-06-22', 15);
+    expect(period).toEqual({
+      start: '2026-06-16',
+      end: '2026-07-15',
+      label: '16 Jun → 15 Jul',
+    });
+  });
+
   it('weekStartISO returns Monday', () => {
     const monday = td.weekStartISO('2026-06-04'); // Thursday
     expect(monday).toMatch(/^\d{4}-\d{2}-\d{2}$/);

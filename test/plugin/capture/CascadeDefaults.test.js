@@ -4,6 +4,54 @@ import { createStore } from '../../../src/plugin/capture/reactive.js';
 import { attachCannabisDefaults } from '../../../src/plugin/capture/CascadeDefaults.js';
 import { CannabisCascade } from '../../../src/templater/wizards/cannabis/cascade-logic.js';
 
+function mockCannabisReader() {
+  return {
+    options: (fc, field) => {
+      if (field === 'product') return ['SOMAÍ T10:C10', 'Blackberry CBG', 'Tangerine Boost', 'Apple Gelato', 'ABV (re-vape)', 'other'];
+      if (field === 'device') return ['PAX Mini', 'S&B Craft+', 'S&B Crafty', 'S&B Volcano', 'sublingual'];
+      if (field === 'route') return ['flower', 'oil'];
+      if (field === 'dose_intent') return ['restorative', 'maintenance', 'acute', 'exploratory'];
+      if (field === 'session_role') return ['standalone', 'fresh', 'top-up', 're-vape'];
+      if (field === 'pax_mode') return ['Purple ~182°C', 'Green ~193°C', 'Yellow ~204°C', 'Red ~215°C'];
+      if (field === 'craft_temp') return ['175°C', '195°C', '205°C', '220°C'];
+      if (field === 'crafty_temp') return ['180°C — basic', '195°C — booster', '210°C — super-boost'];
+      return [];
+    },
+    tracker: () => ({
+      cannabis: {
+        productRoute: {
+          'SOMAÍ T10:C10': 'oil',
+          'Blackberry CBG': 'flower',
+          'Tangerine Boost': 'flower',
+          'Apple Gelato': 'flower',
+          'ABV (re-vape)': 'flower',
+        },
+        productDevice: {
+          'SOMAÍ T10:C10': 'sublingual',
+          'Blackberry CBG': 'PAX Mini',
+          'Tangerine Boost': 'PAX Mini',
+          'ABV (re-vape)': 'S&B Craft+',
+        },
+        productSessionRole: {
+          'ABV (re-vape)': 're-vape',
+        },
+        deviceTemp: {
+          'PAX Mini': 'Green ~193°C',
+          'S&B Craft+': '175°C',
+          'S&B Crafty': '180°C — basic',
+        },
+        deviceTempOptions: {
+          'S&B Volcano': ['175°C', '180°C', '185°C', '190°C', '195°C', '200°C', '205°C', '210°C', '215°C', '220°C'],
+        },
+        autoPuckProducts: ['Blackberry CBG'],
+        puckDefaultG: {
+          'PAX Mini': 0.15,
+        },
+      },
+    }),
+  };
+}
+
 describe('attachCannabisDefaults', () => {
   /** @type {ReturnType<typeof createStore>} */
   let store;
@@ -12,7 +60,7 @@ describe('attachCannabisDefaults', () => {
 
   beforeEach(() => {
     store = createStore();
-    cascade = new CannabisCascade();
+    cascade = new CannabisCascade({ fileClassReader: mockCannabisReader() });
   });
 
   // ── Product → Device options + Route auto-fill ──────────────────────────
@@ -269,8 +317,8 @@ describe('attachCannabisDefaults', () => {
 
   // ── Default cascade (no instance passed) ─────────────────────────────────
 
-  it('creates a default CannabisCascade when none is passed', () => {
-    attachCannabisDefaults(store);
+  it('creates a metadata-backed CannabisCascade when none is passed', () => {
+    attachCannabisDefaults(store, new CannabisCascade({ fileClassReader: mockCannabisReader() }));
 
     store.set('product', 'SOMAÍ T10:C10');
 

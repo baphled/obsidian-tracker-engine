@@ -12,6 +12,7 @@
  */
 
 import { ConfigDefaults } from '../../atoms/ConfigDefaults.js';
+import { ALL_TRACKER_CONFIGS } from '../settings.js';
 
 /**
  * Casing overrides for segments that are acronyms or have irregular casing.
@@ -23,35 +24,13 @@ const CASING_OVERRIDES = {
 };
 
 /**
- * Explicit FileClass name overrides for trackers where the tag-derived name
- * doesn't match the actual vault FileClass filename (minus emoji prefix).
- * @type {Object<string, string>}
- */
-const FILECLASS_NAME_OVERRIDES = {
-  'type/prescription-order': 'Prescription Order Log',
-  'type/state-check-log': 'State Check',
-  'type/sleep': 'Daily Sleep Tracker',
-  'type/night-routine': 'Wind-Down Routine',
-  'type/self-care': 'Self-Care Tracker',
-  'type/self-care-tracker': 'Self-Care Tracker',
-  'type/calorie-tracker': 'Daily Burn Tracker',
-  'type/quick-log': 'Quick Regulation Log',
-  'self-care/panic': 'Panic Debrief',
-  'type/financial-action': 'Financial Action Log',
-  'type/revenue-pipeline': 'Revenue Pipeline Log',
-  'type/financial-review': 'Financial Review Log',
-  'type/alcohol-log': 'Alcohol Log',
-  'type/nicotine-log': 'Nicotine Log',
-};
-
-/**
  * Default category definitions for intuitive grouping of tracker types.
  * Used when trackerGroups is not provided.
  * @type {Object<string, {label: string, order: number}>}
  */
 const DEFAULT_CATEGORIES = {
   'substances': { label: 'Substances', order: 1 },
-  'vitals': { label: 'Health & Vitals', order: 2 },
+  'health-vitals': { label: 'Health & Vitals', order: 2 },
   'neurodivergent': { label: 'Neurodivergent', order: 3 },
   'observations': { label: 'Observations', order: 4 },
   'routines': { label: 'Routines & Self-Care', order: 5 },
@@ -61,42 +40,12 @@ const DEFAULT_CATEGORIES = {
 };
 
 /**
- * Derive category from tracker folder path.
- * Maps folder path keywords to categories.
- *
- * @param {string} folder - Tracker folder path
- * @returns {string} Category key
- */
-function deriveCategoryFromFolder(folder) {
-  if (!folder) return 'other';
-  const f = folder.toLowerCase();
-  if (f.includes('cannabis') || f.includes('nicotine') || f.includes('caffeine') || f.includes('supplement') || f.includes('alcohol') || f.includes('prescription')) {
-    return 'substances';
-  }
-  if (f.includes('sleep') || f.includes('hydration') || f.includes('exercise') || f.includes('food') || f.includes('state check') || f.includes('state_check') || f.includes('vitals') || f.includes('health')) {
-    return 'vitals';
-  }
-  if (f.includes('audhd') || f.includes('neuro')) {
-    return 'neurodivergent';
-  }
-  if (f.includes('observation')) {
-    return 'observations';
-  }
-  if (f.includes('routine') || f.includes('self care') || f.includes('self-care') || f.includes('mental floss') || f.includes('calorie') || f.includes('energy')) {
-    return 'routines';
-  }
-  if (f.includes('quick') || f.includes('regulation') || f.includes('panic')) {
-    return 'regulation';
-  }
-  if (f.includes('financial') || f.includes('revenue') || f.includes('finance')) {
-    return 'financial';
-  }
-  return 'other';
-}
-
-/**
  * Build TAG_TO_CATEGORY mapping from trackerConfigs.
- * Uses the explicit `group` field from tracker configs, falls back to folder-based derivation.
+ *
+ * Reads the declarative `group` field directly from each tracker config entry.
+ * When `group` is absent (legacy or user-created trackers without a group),
+ * the category defaults to `other` so the tracker is still visible in the
+ * picker.
  *
  * @param {Object<string, {folder:string, group?:string}>} trackerConfigs
  * @returns {Object<string, string>}
@@ -106,11 +55,9 @@ function buildTagToCategory(trackerConfigs) {
   const allConfigs = { ...ConfigDefaults, ...trackerConfigs };
   for (const [tag, config] of Object.entries(allConfigs)) {
     if (config && config.group) {
-      // Use explicit group field from tracker config
       mapping[tag] = config.group;
-    } else if (config && config.folder) {
-      // Fallback: derive from folder path
-      mapping[tag] = deriveCategoryFromFolder(config.folder);
+    } else {
+      mapping[tag] = 'other';
     }
   }
   return mapping;
@@ -129,10 +76,32 @@ function titleCaseSegment(segment) {
 }
 
 /**
+ * Resolve a tracker tag to its FileClass name via trackerConfigs.
+ *
+ * Looks up the `fileClassName` field on the config entry first (the single
+ * declarative source of truth), then falls back to the tag-derived title-cased
+ * name.  Returns null when no config is found.
+ *
+ * @param {string} tag — full tracker tag (e.g. "type/cannabis-dose-log")
+ * @param {Object<string, {fileClassName?: string}>} [trackerConfigs] — optional tracker configs
+ * @returns {string|null}
+ */
+function fileClassNameFromConfigs(tag, trackerConfigs) {
+  const cfg = trackerConfigs?.[tag];
+  if (cfg?.fileClassName) {
+    return String(cfg.fileClassName).replace(/^[^\p{L}\p{N}]+/u, '').trim();
+  }
+  return null;
+}
+
+/**
  * Derive the FileClass name from a tracker tag.
  *
  * Strips the "type/" prefix, splits by "-", title-cases each segment
- * (applying acronym overrides), and joins with spaces.
+ * (applying acronym overrides), and joins with spaces.  When trackerConfigs
+ * are available (either passed explicitly or via the combined defaults), the
+ * declarative `fileClassName` field on the config entry takes precedence over
+ * the tag-derived fallback.
  *
  * Examples:
  *   "type/cannabis-dose-log" → "Cannabis Dose Log"
@@ -140,12 +109,15 @@ function titleCaseSegment(segment) {
  *   "type/audhd-log"         → "AuDHD Log"
  *
  * @param {string} tag — the full tracker tag (e.g. "type/cannabis-dose-log")
+ * @param {Object<string, {fileClassName?: string}>} [trackerConfigs] — optional tracker configs from plugin settings
  * @returns {string} — the derived FileClass name
  */
-export function fileClassNameForTag(tag) {
-  const withoutPrefix = tag.startsWith('type/') ? tag.slice(5) : tag;
-  // Check explicit overrides first (handles vault naming mismatches)
-  if (FILECLASS_NAME_OVERRIDES[tag]) return FILECLASS_NAME_OVERRIDES[tag];
+export function fileClassNameForTag(tag, trackerConfigs) {
+  const cleanTag = tag.startsWith('#') ? tag.slice(1) : tag;
+  const fromConfig = fileClassNameFromConfigs(cleanTag, trackerConfigs)
+    || fileClassNameFromConfigs(cleanTag, ALL_TRACKER_CONFIGS);
+  if (fromConfig) return fromConfig;
+  const withoutPrefix = cleanTag.startsWith('type/') ? cleanTag.slice(5) : cleanTag;
   return withoutPrefix
     .split('-')
     .map(titleCaseSegment)

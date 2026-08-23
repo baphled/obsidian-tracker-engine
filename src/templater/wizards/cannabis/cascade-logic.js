@@ -8,7 +8,8 @@
  *
  * Dependencies are injected via the constructor (FileClassReader for option
  * sourcing, TrackerDerive for smart defaults). Both are optional — when
- * omitted, hardcoded inline maps identical to TrackerDerive's are used.
+ * omitted, metadata-backed lookups return empty/blank values instead of
+ * reintroducing local cannabis ownership.
  *
  * The `suggester` callback pattern decouples from `tp.system.suggester`:
  *   - In templates: `(items, display, prompt) => tp.system.suggester(items, display, false, prompt)`
@@ -25,71 +26,29 @@ import { createOptionsReader } from '../../helpers/fc-options.js';
 
 const FC_NAME = 'Cannabis Dose Log';
 
-const PRODUCTS = [
-  'SOMAÍ T10:C10',
-  'Blackberry CBG',
-  'Tangerine Boost',
-  'Apple Gelato',
-  'ABV (re-vape)',
-  'other',
-];
-
-const DEVICES = [
-  'PAX Mini',
-  'S&B Craft+',
-  'S&B Crafty',
-  'S&B Volcano',
-  'sublingual',
-];
-
-const ROUTES = ['flower', 'oil'];
-
-const PAX_MODES = [
-  'Purple ~182°C',
-  'Green ~193°C',
-  'Yellow ~204°C',
-  'Red ~215°C',
-];
-
-const CRAFT_TEMPS = ['175°C', '195°C', '205°C', '220°C'];
-
-const CRAFTY_TEMPS = ['180°C — basic', '195°C — booster', '210°C — super-boost'];
-
-const DOSE_INTENTS = ['restorative', 'maintenance', 'acute', 'exploratory'];
-
-const DOSE_INTENT_LABELS = [
-  '🟢 Restorative — correcting a deficit',
-  '🔵 Maintenance — scheduled baseline',
-  '🔴 Acute — handling an episode',
-  '🟡 Exploratory — titrating / dialling in',
-];
-
-const PUCK_DEFAULT_G = {
-  'PAX Mini': 0.15,
+const DOSE_INTENT_LABELS = {
+  restorative: '🟢 Restorative — correcting a deficit',
+  maintenance: '🔵 Maintenance — scheduled baseline',
+  acute: '🔴 Acute — handling an episode',
+  exploratory: '🟡 Exploratory — titrating / dialling in',
 };
 
-const AUTO_PUCK_PRODUCTS = new Set(['Blackberry CBG']);
+function cannabisMetaFromTracker(tracker) {
+  if (!tracker || typeof tracker !== 'object') return {};
+  const cannabis = tracker.cannabis;
+  return cannabis && typeof cannabis === 'object' ? cannabis : {};
+}
 
-const INLINE_PRODUCT_ROUTE = {
-  'SOMAÍ T10:C10': 'oil',
-  'Blackberry CBG': 'flower',
-  'Tangerine Boost': 'flower',
-  'Apple Gelato': 'flower',
-  'ABV (re-vape)': 'flower',
-};
+function mapLookup(map, key) {
+  if (!map || typeof map !== 'object') return null;
+  const lookupKey = key == null ? '' : String(key).trim();
+  return Object.prototype.hasOwnProperty.call(map, lookupKey) ? map[lookupKey] : null;
+}
 
-const INLINE_PRODUCT_DEVICE = {
-  'SOMAÍ T10:C10': 'sublingual',
-  'Blackberry CBG': 'PAX Mini',
-  'Tangerine Boost': 'PAX Mini',
-  'ABV (re-vape)': 'S&B Craft+',
-};
-
-const INLINE_DEVICE_TEMP = {
-  'PAX Mini': 'Green ~193°C',
-  'S&B Craft+': '175°C',
-  'S&B Crafty': '180°C — basic',
-};
+function listLookup(map, key) {
+  const value = mapLookup(map, key);
+  return Array.isArray(value) ? value : [];
+}
 
 export class CannabisCascade {
   /**
@@ -102,49 +61,90 @@ export class CannabisCascade {
     this._fileClassReader = fileClassReader || null;
     /** @type {object|null} */
     this._trackerDerive = trackerDerive || null;
+    /** @type {Object|null} */
+    this._cannabisMeta = null;
     /** @type {(fc: string, field: string, fallback: *[]) => *} */
     this._readOptions = fileClassReader
       ? createOptionsReader(fileClassReader)
       : (_fc, _field, fallback) => fallback;
   }
 
+  _cannabisMetadata() {
+    if (this._cannabisMeta) return this._cannabisMeta;
+    if (!this._fileClassReader || typeof this._fileClassReader.tracker !== 'function') {
+      this._cannabisMeta = {};
+      return this._cannabisMeta;
+    }
+    this._cannabisMeta = cannabisMetaFromTracker(this._fileClassReader.tracker(FC_NAME));
+    return this._cannabisMeta;
+  }
+
   // ── Option list accessors ──────────────────────────────────────────────
 
   /** @returns {string[]} */
   get products() {
-    return this._readOptions(FC_NAME, 'product', PRODUCTS);
+    return this._readOptions(FC_NAME, 'product', []);
   }
 
   /** @returns {string[]} */
   get devices() {
-    return this._readOptions(FC_NAME, 'device', DEVICES);
+    return this._readOptions(FC_NAME, 'device', []);
   }
 
   /** @returns {string[]} */
   get routes() {
-    return this._readOptions(FC_NAME, 'route', ROUTES);
+    return this._readOptions(FC_NAME, 'route', []);
   }
 
   /** @returns {string[]} */
   get paxModes() {
-    return this._readOptions(FC_NAME, 'pax_mode', PAX_MODES);
+    return this._readOptions(FC_NAME, 'pax_mode', []);
   }
 
   /** @returns {string[]} */
   get craftTemps() {
-    return this._readOptions(FC_NAME, 'craft_temp', CRAFT_TEMPS);
+    return this._readOptions(FC_NAME, 'craft_temp', []);
   }
 
   /** @returns {string[]} */
   get craftyTemps() {
-    return this._readOptions(FC_NAME, 'crafty_temp', CRAFTY_TEMPS);
+    return this._readOptions(FC_NAME, 'crafty_temp', []);
+  }
+
+  /** @returns {string[]} */
+  get doseIntents() {
+    return this._readOptions(FC_NAME, 'dose_intent', []);
+  }
+
+  /** @returns {string[]} */
+  get sessionRoles() {
+    return this._readOptions(FC_NAME, 'session_role', []);
+  }
+
+  /**
+   * @param {string} device
+   * @returns {string[]}
+   */
+  tempOptions(device) {
+    const configured = listLookup(this._cannabisMetadata().deviceTempOptions, device);
+    if (configured.length) return configured;
+    switch (device) {
+      case 'PAX Mini':
+        return this.paxModes;
+      case 'S&B Craft+':
+        return this.craftTemps;
+      case 'S&B Crafty':
+        return this.craftyTemps;
+      default:
+        return [];
+    }
   }
 
   // ── Smart-default methods ────────────────────────────────────────────
 
   /**
    * Product → habitual route ("flower"|"oil"|null).
-   * Delegates to trackerDerive when available, falls back to inline map.
+   * Delegates to trackerDerive when available, otherwise reads metadata.
    * @param {string} product
    * @returns {("flower"|"oil"|null)}
    */
@@ -152,10 +152,7 @@ export class CannabisCascade {
     if (this._trackerDerive && this._trackerDerive.cannabisProductRoute) {
       return this._trackerDerive.cannabisProductRoute(product);
     }
-    const key = product == null ? '' : String(product).trim();
-    return Object.prototype.hasOwnProperty.call(INLINE_PRODUCT_ROUTE, key)
-      ? INLINE_PRODUCT_ROUTE[key]
-      : null;
+    return mapLookup(this._cannabisMetadata().productRoute, product);
   }
 
   /**
@@ -167,10 +164,7 @@ export class CannabisCascade {
     if (this._trackerDerive && this._trackerDerive.cannabisProductDefaultDevice) {
       return this._trackerDerive.cannabisProductDefaultDevice(product);
     }
-    const key = product == null ? '' : String(product).trim();
-    return Object.prototype.hasOwnProperty.call(INLINE_PRODUCT_DEVICE, key)
-      ? INLINE_PRODUCT_DEVICE[key]
-      : null;
+    return mapLookup(this._cannabisMetadata().productDevice, product);
   }
 
   /**
@@ -182,8 +176,7 @@ export class CannabisCascade {
     if (this._trackerDerive && this._trackerDerive.cannabisProductSessionRole) {
       return this._trackerDerive.cannabisProductSessionRole(product);
     }
-    const key = product == null ? '' : String(product).trim();
-    return key === 'ABV (re-vape)' ? 're-vape' : null;
+    return mapLookup(this._cannabisMetadata().productSessionRole, product);
   }
 
   /**
@@ -195,29 +188,24 @@ export class CannabisCascade {
     if (this._trackerDerive && this._trackerDerive.cannabisDeviceTempDefault) {
       return this._trackerDerive.cannabisDeviceTempDefault(device);
     }
-    const key = device == null ? '' : String(device).trim();
-    return Object.prototype.hasOwnProperty.call(INLINE_DEVICE_TEMP, key)
-      ? INLINE_DEVICE_TEMP[key]
-      : null;
+    return mapLookup(this._cannabisMetadata().deviceTemp, device);
   }
 
   /**
    * Route + product + device → puck default grams (flower only).
-   * Returns the device's full-puck weight when the product is in AUTO_PUCK_PRODUCTS.
+   * Returns the device's full-puck weight when metadata marks the product as auto-puck.
    * @param {string} route
    * @param {string} product
    * @param {string} device
    * @returns {number|string} Puck grams or empty string
    */
   puckDefaultG(route, product, device) {
-    if (
-      route === 'flower' &&
-      AUTO_PUCK_PRODUCTS.has(product) &&
-      PUCK_DEFAULT_G[device] !== undefined
-    ) {
-      return PUCK_DEFAULT_G[device];
-    }
-    return '';
+    if (route !== 'flower') return '';
+    const meta = this._cannabisMetadata();
+    const autoPuckProducts = Array.isArray(meta.autoPuckProducts) ? meta.autoPuckProducts : [];
+    if (!autoPuckProducts.includes(product)) return '';
+    const value = mapLookup(meta.puckDefaultG, device);
+    return typeof value === 'number' || typeof value === 'string' ? value : '';
   }
 
   // ── Wizard prompt methods ──────────────────────────────────────────────
@@ -241,9 +229,11 @@ export class CannabisCascade {
    * @returns {Promise<string>}
    */
   async pickDoseIntent(suggester) {
+    const opts = this.doseIntents;
+    const display = opts.map((opt) => DOSE_INTENT_LABELS[opt] || opt);
     const value = await suggester(
-      DOSE_INTENTS,
-      DOSE_INTENT_LABELS,
+      opts,
+      display,
       'Dose intent? (skip if unsure)',
     );
     return orBlank(value);
@@ -298,19 +288,17 @@ export class CannabisCascade {
    * @returns {Promise<string>}
    */
   async pickTemp(device, suggester, prompter) {
-    if (device === 'PAX Mini') {
-      const list = withDefaultFirst(this.paxModes, this.deviceTemp(device));
-      const value = await suggester(list, list, 'PAX mode?');
-      return orBlank(value);
-    }
-    if (device === 'S&B Craft+') {
-      const list = withDefaultFirst(this.craftTemps, this.deviceTemp(device));
-      const value = await suggester(list, list, 'Craft+ preset?');
-      return orBlank(value);
-    }
-    if (device === 'S&B Crafty') {
-      const list = withDefaultFirst(this.craftyTemps, this.deviceTemp(device));
-      const value = await suggester(list, list, 'Crafty level?');
+    const list = this.tempOptions(device);
+    if (list.length) {
+      const fronted = withDefaultFirst(list, this.deviceTemp(device));
+      const prompt = device === 'PAX Mini'
+        ? 'PAX mode?'
+        : device === 'S&B Craft+'
+          ? 'Craft+ preset?'
+          : device === 'S&B Crafty'
+            ? 'Crafty level?'
+            : 'Temp?';
+      const value = await suggester(fronted, fronted, prompt);
       return orBlank(value);
     }
     if (device === 'S&B Volcano') {

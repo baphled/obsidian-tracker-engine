@@ -3,6 +3,8 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import TrackerEnginePlugin from '../../src/plugin/main.js';
 import { PickerRegistry } from '../../src/plugin/PickerRegistry.js';
 import * as Engine from '../../src/index.js';
+import { seedPersonalConfigs } from '../../src/plugin/settings.js';
+import { seedPersonalSettings } from '../../src/personal/settings.js';
 
 /**
  * Creates a mock settings tab constructor for testing.
@@ -541,13 +543,46 @@ describe('TrackerEnginePlugin', () => {
       expect(typeof w.render).toBe('function');
       expect(typeof w._viz.hasCharts).toBe('function');
     });
+
+    it('wires monthly-board with a MonthlyReview instance', async () => {
+      plugin.app.plugins = {
+        plugins: {
+          dataview: { api: { pages: vi.fn(() => []) } },
+        },
+      };
+      await plugin.onload();
+      const w = plugin.getDashboardWidget('monthly-board');
+      expect(w).not.toBeNull();
+      expect(typeof w.render).toBe('function');
+      expect(plugin._dashboardDeps.monthlyReview).toBeInstanceOf(Engine.MonthlyReview);
+      expect(plugin._dashboardDeps.yearlyReview).toBeInstanceOf(Engine.YearlyReview);
+      expect(plugin._dashboardDeps.thresholdStore.get('CANNABIS_ALLOWANCE_CYCLE_END_DAY')).toBe(23);
+      expect(w._review).toBe(plugin._dashboardDeps.monthlyReview);
+      expect(typeof w._viz.hasCharts).toBe('function');
+    });
+
+    it('wires yearly-board with a YearlyReview instance', async () => {
+      plugin.app.plugins = {
+        plugins: {
+          dataview: { api: { pages: vi.fn(() => []) } },
+        },
+      };
+      await plugin.onload();
+      const w = plugin.getDashboardWidget('yearly-board');
+      expect(w).not.toBeNull();
+      expect(typeof w.render).toBe('function');
+      expect(plugin._dashboardDeps.monthlyReview).toBeInstanceOf(Engine.MonthlyReview);
+      expect(plugin._dashboardDeps.yearlyReview).toBeInstanceOf(Engine.YearlyReview);
+      expect(w._review).toBe(plugin._dashboardDeps.yearlyReview);
+      expect(typeof w._viz.hasCharts).toBe('function');
+    });
   });
 
   // ─── DEFAULT_SETTINGS ───────────────────────────────────────────────
 
   describe('DEFAULT_SETTINGS', () => {
-    it('contains all expected keys with correct defaults', () => {
-      const defaults = TrackerEnginePlugin.DEFAULT_SETTINGS;
+    it('contains all expected keys with correct defaults (seeded)', () => {
+      const defaults = seedPersonalConfigs(seedPersonalSettings(TrackerEnginePlugin.DEFAULT_SETTINGS));
       expect(defaults).toEqual(
         expect.objectContaining({
           debugLogging: false,
@@ -584,10 +619,11 @@ describe('TrackerEnginePlugin', () => {
       );
     });
 
-    it('trackerConfigs has 24 built-in trackers', () => {
+    it('trackerConfigs has no generic example trackers (removed — settings-only)', () => {
       const defaults = TrackerEnginePlugin.DEFAULT_SETTINGS;
       expect(defaults.trackerConfigs).toBeDefined();
-      expect(Object.keys(defaults.trackerConfigs).length).toBe(24);
+      const count = Object.keys(defaults.trackerConfigs).length;
+      expect(count).toBe(0);
     });
 
     it('trackerGroups has 8 built-in groups', () => {

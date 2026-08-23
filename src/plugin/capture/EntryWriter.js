@@ -36,7 +36,7 @@ const ISO_TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/;
  * never leak through as user-captured fields.
  */
 const RESERVED_KEYS = new Set([
-  'title', 'fileClass', 'tags', 'aliases', 'created', 'modified',
+  'title', 'fileClass', 'tags', 'aliases', 'created', 'modified', 'date',
   'dose_time', 'consumed_time', 'exercise_time', 'observed_time', 'check_time', 'tag',
 ]);
 
@@ -387,7 +387,18 @@ export class EntryWriter {
     const userTime = template.timeField && userFields[template.timeField]
       ? String(userFields[template.timeField])
       : null;
-    const effectiveNow = userTime ? combineDateAndTime(now, userTime) : now;
+    let effectiveNow = userTime ? combineDateAndTime(now, userTime) : now;
+
+    const dateStr = userFields.date && typeof userFields.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(userFields.date)
+      ? userFields.date
+      : null;
+    if (dateStr) {
+      const parsed = new Date(dateStr + 'T00:00:00');
+      if (!isNaN(parsed.getTime())) {
+        effectiveNow = new Date(parsed);
+        effectiveNow.setHours(now.getHours(), now.getMinutes(), now.getSeconds(), now.getMilliseconds());
+      }
+    }
     const titleSuffix = this._titleSuffix(template, effectiveNow);
     const isoNow = formatISO(effectiveNow);
     const timeValue = userTime || formatTime(now);

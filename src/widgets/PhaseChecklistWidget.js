@@ -1,23 +1,18 @@
 // @ts-check
 /**
- * PhaseChecklistWidget — time-of-day phase-driven incremental update widget.
+ * PhaseChecklistWidget — always-on routines checklist widget.
  *
- * Detects the current phase (morning/evening/off) based on hour thresholds
- * and surfaces the relevant routine trackers with inline toggle-to-update
- * checklists:
+ * Renders ALL routine sections (Sleep, Morning Routine, Wind-Down) at all
+ * times, regardless of time of day. Boolean fields render as clickable
+ * checkboxes — clicking writes the new value to frontmatter via
+ * FileSystemAdapter without opening a modal. Non-Boolean fields (Number,
+ * Select, Input) open a modal picker on click, matching CapturedTableComponent
+ * behaviour.
  *
- *   - Morning (6-12):   Last night's Sleep fields + Morning Routine checklist
- *   - Evening (18-22):  Wind-Down Routine checklist
- *   - Off-hours:        Message indicating no routine items are due
- *
- * Boolean fields render as clickable checkboxes — clicking writes the new
- * value to frontmatter via FileSystemAdapter without opening a modal.
- * Non-Boolean fields (Number, Select, Input) open a modal picker on click,
- * matching CapturedTableComponent behaviour.
- *
- * When an entry doesn't exist for the relevant day, a "Create entry" button
- * is shown, using Templater via ObsidianAdapter (when available) to scaffold
- * a new note.
+ * When an entry doesn't exist for the relevant day, the widget shows an
+ * explicit Create button instead of mutating the vault during render.
+ * A backfill input beneath each section allows creating entries for arbitrary
+ * past dates.
  *
  * Constructor injection for all dependencies — no cJS() calls.
  *
@@ -38,7 +33,7 @@
  */
 
 import { TAGS } from '../constants/tags.js';
-import { THRESHOLDS } from '../constants/thresholds.js';
+import { TIMEOUTS } from '../constants/timeouts.js';
 import { buildDerivedFieldUpdate } from '../plugin/capture/timeUtils.js';
 
 /** @typedef {import("../i18n/index.js").LocalisationAdapter} LocalisationAdapter */
@@ -63,14 +58,14 @@ import { buildDerivedFieldUpdate } from '../plugin/capture/timeUtils.js';
 
 export class PhaseChecklistWidget {
   /**
- * @param {Object} [opts]
- * @param {Object} [opts.queries] - TrackerQueries-like (safePagesByTag)
- * @param {Object} [opts.dates] - TrackerDates-like (todayISO, pageDateISO, daysAgoISO)
- * @param {Object} [opts.modals] - TrackerModals-like (pickYesNo, askNumber, pickFrom)
- * @param {Object} [opts.obsAdapter] - ObsidianAdapter instance (optional; for notifications + Templater)
- * @param {Object} [opts.fsAdapter] - FileSystemAdapter instance (optional; for frontmatter writes)
-  * @param {LocalisationAdapter} [opts.i18n] - LocalisationAdapter instance
-  * @param {Object} [opts.fileClassReader] - FileClassReader instance for tracker manifest lookups
+   * @param {Object} [opts]
+   * @param {Object} [opts.queries] - TrackerQueries-like (safePagesByTag)
+   * @param {Object} [opts.dates] - TrackerDates-like (todayISO, pageDateISO, daysAgoISO)
+   * @param {Object} [opts.modals] - TrackerModals-like (pickYesNo, askNumber, pickFrom)
+   * @param {Object} [opts.obsAdapter] - ObsidianAdapter instance (optional; for notifications + Templater)
+   * @param {Object} [opts.fsAdapter] - FileSystemAdapter instance (optional; for frontmatter writes)
+   * @param {LocalisationAdapter} [opts.i18n] - LocalisationAdapter instance
+   * @param {Object} [opts.fileClassReader] - FileClassReader instance for tracker manifest lookups
    */
   constructor(opts = {}) {
     const { queries, dates, modals, obsAdapter, fsAdapter, i18n, fileClassReader } = opts;
@@ -88,103 +83,84 @@ export class PhaseChecklistWidget {
     /** @private */ this._fs = fsAdapter || null;
     /** @private */ this._i18n = i18n;
     /** @private */ this._fileClassReader = fileClassReader || null;
+
   }
 
-  // ─── Phase mapping ──────────────────────────────────────────────────────
+  // --- Section definitions -------------------------------------------------
 
   /**
-   * Section descriptors keyed by phase name.
-   * Returns fresh arrays each call so callers can safely mutate.
+   * Return ALL routine sections as a flat array. Every section is rendered
+   * regardless of time of day. Returns a fresh array each call so callers
+   * can safely mutate.
    *
-   * @returns {Object<string, SectionDescriptor[]>}
+   * @returns {SectionDescriptor[]}
    */
-  _phaseSections() {
-    return {
-      morning: [
-        {
-          tag: TAGS.SLEEP,
-          label: '💤 Last Night\u2019s Sleep',
-          templateName: '\u{1f4a4} Daily Sleep Tracker',
-          nightBefore: true,
-          fields: [
-            { name: 'hours_slept', label: 'Hours slept', type: 'Number' },
-            { name: 'restedness', label: 'Restedness (0-5)', type: 'Number' },
-            { name: 'quality', label: 'Quality', type: 'Select', options: ['restful', 'mixed', 'fragmented', 'poor'] },
-            { name: 'sleep_mood', label: 'Mood', type: 'Select', options: ['positive', 'neutral', 'negative'] },
-            { name: 'bedtime', label: 'Bedtime', type: 'Input' },
-            { name: 'wake_time', label: 'Wake time', type: 'Input' },
-            { name: 'trouble_falling_asleep', label: 'Trouble falling asleep', type: 'Boolean' },
-            { name: 'trouble_staying_asleep', label: 'Trouble staying asleep', type: 'Boolean' },
-            { name: 'vivid_dreams', label: 'Vivid dreams', type: 'Boolean' },
-            { name: 'stress_before_bed', label: 'Stress before bed', type: 'Boolean' },
-            { name: 'physical_discomfort', label: 'Physical discomfort', type: 'Boolean' },
-            { name: 'noise_light_disturbance', label: 'Noise/light disturbance', type: 'Boolean' },
-            { name: 'screens_before_bed', label: 'Screens before bed', type: 'Boolean' },
-          ],
-        },
-        {
-          tag: TAGS.MORNING_ROUTINE,
-          label: '☀️ Morning Routine',
-          templateName: '\u{1f31e} Morning Routine',
-          nightBefore: false,
-          fields: [
-            { name: 'wake_no_phone', label: 'No phone first thing', type: 'Boolean' },
-            { name: 'slow_breaths', label: 'Slow breaths', type: 'Boolean' },
-            { name: 'water', label: 'Water', type: 'Boolean' },
-            { name: 'brush_teeth', label: 'Brush teeth', type: 'Boolean' },
-            { name: 'light_move', label: 'Light movement', type: 'Boolean' },
-            { name: 'stillness', label: 'Stillness', type: 'Boolean' },
-            { name: 'daylight', label: 'Daylight exposure', type: 'Boolean' },
-            { name: 'shower', label: 'Shower', type: 'Boolean' },
-            { name: 'review_priorities', label: 'Review priorities', type: 'Boolean' },
-            { name: 'scan_calendar', label: 'Scan calendar', type: 'Boolean' },
-            { name: 'set_intention', label: 'Set intention', type: 'Boolean' },
-            { name: 'music', label: 'Music', type: 'Boolean' },
-            { name: 'connect', label: 'Connect with someone', type: 'Boolean' },
-          ],
-        },
-      ],
-      evening: [
-        {
-          tag: TAGS.NIGHT_ROUTINE,
-          label: '🌙 Wind-Down',
-          templateName: '\u{1f319} Wind-Down Routine',
-          nightBefore: false,
-          fields: [
-            { name: 'light_tidy', label: 'Light tidy', type: 'Boolean' },
-            { name: 'prep_tomorrow', label: 'Prep tomorrow', type: 'Boolean' },
-            { name: 'regulating_drink', label: 'Regulating drink', type: 'Boolean' },
-            { name: 'warm_light', label: 'Warm light', type: 'Boolean' },
-            { name: 'stop_scroll', label: 'Stop scroll', type: 'Boolean' },
-            { name: 'calming_input', label: 'Calming input', type: 'Boolean' },
-            { name: 'gentle_move', label: 'Gentle movement', type: 'Boolean' },
-            { name: 'breathing', label: 'Breathing', type: 'Boolean' },
-            { name: 'offload_jot', label: 'Offload jot', type: 'Boolean' },
-            { name: 'brush_teeth_wind', label: 'Brush teeth', type: 'Boolean' },
-            { name: 'phone_away', label: 'Phone away', type: 'Boolean' },
-            { name: 'lights_dimmed', label: 'Lights dimmed', type: 'Boolean' },
-            { name: 'comfort_check', label: 'Comfort check', type: 'Boolean' },
-            { name: 'goodnight_cue', label: 'Goodnight cue', type: 'Boolean' },
-          ],
-        },
-      ],
-    };
-  }
-
-  /**
-   * Resolve the current phase from the hour of day.
-   *
-   * @param {number} hour — 0-23
-   * @returns {'morning'|'evening'|'off'}
-   */
-  _phaseForHour(hour) {
-    if (hour >= THRESHOLDS.PHASE_MORNING_HOUR && hour < THRESHOLDS.PHASE_DAY_HOUR) {
-      return 'morning';
-    }
-    if (hour >= THRESHOLDS.PHASE_EVENING_HOUR && hour < THRESHOLDS.PHASE_NIGHT_HOUR) {
-      return 'evening';
-    }
-    return 'off';
+  _allSections() {
+    return [
+      {
+        tag: TAGS.SLEEP,
+        label: '\u{1f4a4} Last Night\u2019s Sleep',
+        templateName: '\u{1f4a4} Daily Sleep Tracker',
+        nightBefore: true,
+        fields: [
+          { name: 'restedness', label: 'Restedness (0-5)', type: 'Number' },
+          { name: 'quality', label: 'Quality', type: 'Select', options: ['restful', 'mixed', 'fragmented', 'poor'] },
+          { name: 'sleep_mood', label: 'Mood', type: 'Select', options: ['positive', 'neutral', 'negative'] },
+          { name: 'bedtime', label: 'Bedtime', type: 'Input' },
+          { name: 'wake_time', label: 'Wake time', type: 'Input' },
+          { name: 'trouble_falling_asleep', label: 'Trouble falling asleep', type: 'Boolean' },
+          { name: 'trouble_staying_asleep', label: 'Trouble staying asleep', type: 'Boolean' },
+          { name: 'vivid_dreams', label: 'Vivid dreams', type: 'Boolean' },
+          { name: 'stress_before_bed', label: 'Stress before bed', type: 'Boolean' },
+          { name: 'physical_discomfort', label: 'Physical discomfort', type: 'Boolean' },
+          { name: 'noise_light_disturbance', label: 'Noise/light disturbance', type: 'Boolean' },
+          { name: 'screens_before_bed', label: 'Screens before bed', type: 'Boolean' },
+        ],
+      },
+      {
+        tag: TAGS.MORNING_ROUTINE,
+        label: '\u2600\ufe0f Morning Routine',
+        templateName: '\u{1f31e} Morning Routine',
+        nightBefore: false,
+        fields: [
+          { name: 'wake_no_phone', label: 'No phone first thing', type: 'Boolean' },
+          { name: 'slow_breaths', label: 'Slow breaths', type: 'Boolean' },
+          { name: 'water', label: 'Water', type: 'Boolean' },
+          { name: 'brush_teeth', label: 'Brush teeth', type: 'Boolean' },
+          { name: 'light_move', label: 'Light movement', type: 'Boolean' },
+          { name: 'stillness', label: 'Stillness', type: 'Boolean' },
+          { name: 'daylight', label: 'Daylight exposure', type: 'Boolean' },
+          { name: 'shower', label: 'Shower', type: 'Boolean' },
+          { name: 'review_priorities', label: 'Review priorities', type: 'Boolean' },
+          { name: 'scan_calendar', label: 'Scan calendar', type: 'Boolean' },
+          { name: 'set_intention', label: 'Set intention', type: 'Boolean' },
+          { name: 'music', label: 'Music', type: 'Boolean' },
+          { name: 'connect', label: 'Connect with someone', type: 'Boolean' },
+        ],
+      },
+      {
+        tag: TAGS.NIGHT_ROUTINE,
+        label: '\u{1f319} Wind-Down',
+        templateName: '\u{1f319} Wind-Down Routine',
+        nightBefore: false,
+        fields: [
+          { name: 'light_tidy', label: 'Light tidy', type: 'Boolean' },
+          { name: 'prep_tomorrow', label: 'Prep tomorrow', type: 'Boolean' },
+          { name: 'regulating_drink', label: 'Regulating drink', type: 'Boolean' },
+          { name: 'warm_light', label: 'Warm light', type: 'Boolean' },
+          { name: 'stop_scroll', label: 'Stop scroll', type: 'Boolean' },
+          { name: 'calming_input', label: 'Calming input', type: 'Boolean' },
+          { name: 'gentle_move', label: 'Gentle movement', type: 'Boolean' },
+          { name: 'breathing', label: 'Breathing', type: 'Boolean' },
+          { name: 'offload_jot', label: 'Offload jot', type: 'Boolean' },
+          { name: 'brush_teeth_wind', label: 'Brush teeth', type: 'Boolean' },
+          { name: 'phone_away', label: 'Phone away', type: 'Boolean' },
+          { name: 'lights_dimmed', label: 'Lights dimmed', type: 'Boolean' },
+          { name: 'comfort_check', label: 'Comfort check', type: 'Boolean' },
+          { name: 'goodnight_cue', label: 'Goodnight cue', type: 'Boolean' },
+        ],
+      },
+    ];
   }
 
   /**
@@ -202,7 +178,7 @@ export class PhaseChecklistWidget {
     return `${y}-${m}-${day}`;
   }
 
-  // ─── Entry lookup ───────────────────────────────────────────────────────
+  // --- Entry lookup --------------------------------------------------------
 
   /**
    * Find a single entry page for a given tag on a given ISO date.
@@ -221,24 +197,20 @@ export class PhaseChecklistWidget {
     return null;
   }
 
-  // ─── Main render ────────────────────────────────────────────────────────
+  // --- Main render ---------------------------------------------------------
 
   /**
-   * Render the phase-adaptive checklist into a container.
+   * Render the routines checklist into a container. All sections are always
+   * rendered regardless of time of day.
    *
-   * @param {Object} _dv — Dataview API (unused but kept for signature parity)
-   * @param {HTMLElement} container — DOM element to render into
-   * @param {Object} [opts]
-   * @param {'morning'|'evening'|'off'} [opts.phaseOverride] - override the auto-detected phase.
-   *   Useful for testing or manual overrides.
+   * @param {Object} _dv - Dataview API (unused but kept for signature parity)
+   * @param {HTMLElement} container - DOM element to render into
+    * @param {Object} [opts] - Options object.
    */
   render(_dv, container, opts = {}) {
     const t = this._i18n.t.bind(this._i18n);
     const td = this._dates;
 
-    const now = new Date();
-    const hour = now.getHours();
-    const phase = (opts && opts.phaseOverride) || this._phaseForHour(hour);
     const todayISO = td.todayISO();
     const yesterdayISO = typeof td.daysAgoISO === 'function'
       ? td.daysAgoISO(1)
@@ -247,18 +219,24 @@ export class PhaseChecklistWidget {
     const root = document.createElement('div');
     root.style.cssText = 'margin: 8px 0;';
 
-    this._renderBanner(root, phase, t);
+    this._renderBanner(root, t);
 
-    if (phase === 'off') {
-      const offMsg = root.appendChild(document.createElement('div'));
-      offMsg.textContent = t('widget.phase_checklist.off_hours');
-      offMsg.style.cssText = 'margin: 6px 0; opacity: 0.65; font-style: italic;';
-      container.appendChild(root);
-      return;
+    const sections = this._allSections();
+    if (opts && opts.phaseOverride) {
+      const PHASE_SECTION_FILTER = {
+        morning: (label) => label.includes('Sleep') || label.includes('Morning'),
+        evening: (label) => label.includes('Wind-Down'),
+      };
+      const filterFn = PHASE_SECTION_FILTER[opts.phaseOverride];
+      if (filterFn) {
+        while (sections.length) sections.pop();
+        for (const section of this._allSections()) {
+          if (filterFn(section.label)) sections.push(section);
+        }
+      } else {
+        sections.length = 0;
+      }
     }
-
-    /** @type {SectionDescriptor[]} */
-    const sections = this._phaseSections()[phase] || [];
 
     for (const section of sections) {
       this._renderSection(root, section, todayISO, yesterdayISO, t);
@@ -267,16 +245,15 @@ export class PhaseChecklistWidget {
     container.appendChild(root);
   }
 
-  // ─── Banner ─────────────────────────────────────────────────────────────
+  // --- Banner --------------------------------------------------------------
 
   /**
-   * Render the phase banner at the top of the widget.
+   * Render a generic non-phased banner at the top of the widget.
    *
    * @param {HTMLElement} root
-   * @param {string} phase
    * @param {Function} t — i18n translate function
    */
-  _renderBanner(root, phase, t) {
+  _renderBanner(root, t) {
     const banner = document.createElement('div');
     banner.style.cssText = `
       display: flex;
@@ -292,31 +269,21 @@ export class PhaseChecklistWidget {
 
     const emoji = document.createElement('span');
     emoji.style.fontSize = '1.3em';
-    const label = document.createElement('strong');
+    emoji.textContent = '\u{1f4cb}';
 
-    switch (phase) {
-      case 'morning':
-        emoji.textContent = '\u2600\ufe0f';
-        label.textContent = t('widget.phase_checklist.morning_title');
-        break;
-      case 'evening':
-        emoji.textContent = '\u{1f31b}';
-        label.textContent = t('widget.phase_checklist.evening_title');
-        break;
-      default:
-        emoji.textContent = '\u{1f31a}';
-        label.textContent = t('widget.phase_checklist.off_title');
-    }
+    const label = document.createElement('strong');
+    label.textContent = "Today's Routines";
 
     banner.appendChild(emoji);
     banner.appendChild(label);
     root.appendChild(banner);
   }
 
-  // ─── Section renderer ───────────────────────────────────────────────────
+  // --- Section renderer ----------------------------------------------------
 
   /**
-   * Render a single tracker section: heading, entry status, and checklist.
+   * Render a single tracker section: heading, entry status, checklist (or
+   * auto-create), and a backfill row.
    *
    * @param {HTMLElement} root
    * @param {SectionDescriptor} section
@@ -368,10 +335,196 @@ export class PhaseChecklistWidget {
       this._renderCreateButton(card, section, t);
     }
 
+    // Backfill row is always available, even when an entry exists.
+    this._renderBackfillRow(card, section, t);
+
     root.appendChild(card);
   }
 
-  // ─── Checklist renderer ──────────────────────────────────────────────────
+  // --- Backfill ------------------------------------------------------------
+
+  /**
+   * Render a backfill row with a date input and submit button. Allows the
+   * user to create an entry for an arbitrary past date.
+   *
+   * @param {HTMLElement} card
+   * @param {SectionDescriptor} section
+   * @param {Function} t
+   */
+  _renderBackfillRow(card, section, t) {
+    const row = document.createElement('div');
+    row.style.cssText = 'display: flex; align-items: center; gap: 6px; margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--background-modifier-border);';
+
+    const label = document.createElement('span');
+    label.textContent = '\u21b6 Backfill:';
+    label.style.cssText = 'font-size: 0.8em; opacity: 0.6;';
+
+    const dateInput = document.createElement('input');
+    dateInput.type = 'date';
+    dateInput.style.cssText = 'font-size: 0.8em; padding: 2px 6px; border-radius: 4px; border: 1px solid var(--background-modifier-border); background: var(--background-primary);';
+
+    const btn = document.createElement('button');
+    btn.textContent = 'Create';
+    btn.style.cssText = `
+      padding: 2px 10px;
+      font-size: 0.8em;
+      background: var(--background-secondary);
+      color: var(--text-normal);
+      border: 1px solid var(--background-modifier-border);
+      border-radius: 4px;
+      cursor: pointer;
+    `;
+    btn.addEventListener('mouseenter', () => { btn.style.opacity = '0.85'; });
+    btn.addEventListener('mouseleave', () => { btn.style.opacity = '1'; });
+
+    btn.addEventListener('click', async () => {
+      const dateStr = dateInput.value;
+      if (!dateStr) {
+        if (this._obs && typeof this._obs.notify === 'function') {
+          this._obs.notify('Please pick a date first.');
+        }
+        return;
+      }
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
+        if (this._obs && typeof this._obs.notify === 'function') {
+          this._obs.notify('Invalid date format.');
+        }
+        return;
+      }
+      const todayISO = this._dates.todayISO();
+      if (dateStr > todayISO) {
+        if (this._obs && typeof this._obs.notify === 'function') {
+          this._obs.notify('Cannot backfill a future date.');
+        }
+        return;
+      }
+      btn.disabled = true;
+      btn.textContent = 'Creating...';
+      try {
+        const ok = await this._backfillEntry(section, dateStr, t);
+        if (ok) {
+          btn.textContent = '\u2713 Done';
+        } else {
+          btn.textContent = 'Create';
+        }
+      } catch (err) {
+        console.error('[PhaseChecklistWidget] backfill click failed:', err);
+        btn.textContent = 'Create';
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    row.appendChild(label);
+    row.appendChild(dateInput);
+    row.appendChild(btn);
+    card.appendChild(row);
+  }
+
+  /**
+   * Create a dated entry for a past date via Templater, then re-date the
+   * note's frontmatter (date, created, title, aliases) and filename to the
+   * target date. Follows the TrackerFiles.createDatedEntry pattern.
+   *
+   * @param {SectionDescriptor} section
+   * @param {string} targetDateISO — YYYY-MM-DD
+   * @param {Function} t — i18n translate function
+   * @returns {Promise<boolean>}
+   */
+  async _backfillEntry(section, targetDateISO, t) {
+    const obs = this._obs;
+    if (!obs) return false;
+
+    const templater = obs.templater;
+    const vault = obs.vault;
+    if (!templater || typeof templater.create_new_note_from_template !== 'function') {
+      if (typeof obs.notify === 'function') {
+        obs.notify(t('widget.phase_checklist.templater_unavailable'));
+      }
+      return false;
+    }
+    if (!vault) return false;
+
+    const templatePath = `templates/${section.templateName}.md`;
+    const templateFile = vault.getAbstractFileByPath(templatePath);
+    if (!templateFile) {
+      if (typeof obs.notify === 'function') {
+        obs.notify(t('widget.phase_checklist.template_not_found', { path: templatePath }));
+      }
+      return false;
+    }
+
+    try {
+      // 1. Create via Templater
+      await templater.create_new_note_from_template(templateFile, undefined, undefined, true);
+
+      // 2. Wait for file to land
+      await new Promise((r) => setTimeout(r, TIMEOUTS.FILE_OPERATION_DELAY_MS));
+
+      // 3. Get the active file
+      const activeFile = obs.workspace && typeof obs.workspace.getActiveFile === 'function'
+        ? obs.workspace.getActiveFile()
+        : null;
+      if (!activeFile) {
+        if (typeof obs.notify === 'function') {
+          obs.notify('Could not get the created entry to re-date it.');
+        }
+        return false;
+      }
+
+      // 4. Re-date frontmatter
+      const todayISO = this._dates.todayISO();
+      if (this._fs) {
+        await this._fs.processFrontMatter(activeFile, (fm) => {
+          fm.date = `${targetDateISO}T00:00`;
+          fm.created = `${targetDateISO}T00:00`;
+          if (typeof fm.title === 'string' && fm.title.includes(todayISO)) {
+            fm.title = fm.title.split(todayISO).join(targetDateISO);
+          }
+          if (Array.isArray(fm.aliases)) {
+            fm.aliases = fm.aliases.map((a) =>
+              typeof a === 'string' && a.includes(todayISO)
+                ? a.split(todayISO).join(targetDateISO)
+                : a
+            );
+          } else if (typeof fm.aliases === 'string' && fm.aliases.includes(todayISO)) {
+            fm.aliases = fm.aliases.split(todayISO).join(targetDateISO);
+          }
+        });
+      }
+
+      // 5. Rename file if it embeds today's date
+      if (activeFile.basename && activeFile.basename.includes(todayISO)) {
+        const fileManager = obs.fileManager;
+        if (fileManager && typeof fileManager.renameFile === 'function') {
+          const newBase = activeFile.basename.split(todayISO).join(targetDateISO);
+          const folder = activeFile.parent ? `${activeFile.parent.path}/` : '';
+          const newPath = `${folder}${newBase}.md`;
+          if (newPath !== activeFile.path) {
+            try {
+              await fileManager.renameFile(activeFile, newPath);
+            } catch (err) {
+              console.error('[PhaseChecklistWidget] backfill rename failed:', err);
+            }
+          }
+        }
+      }
+
+      if (typeof obs.notify === 'function') {
+        obs.notify(`Backfilled ${section.templateName} for ${targetDateISO}`);
+      }
+      return true;
+    } catch (err) {
+      console.error('[PhaseChecklistWidget] backfill failed:', err);
+      if (typeof obs.notify === 'function') {
+        const errMsg = err && err.message ? err.message : String(err);
+        obs.notify(t('widget.phase_checklist.create_failed', { tracker: section.templateName, error: errMsg }));
+      }
+      return false;
+    }
+  }
+
+  // --- Checklist renderer --------------------------------------------------
 
   /**
    * Render the inline checklist for an existing entry.
@@ -550,10 +703,11 @@ export class PhaseChecklistWidget {
     }
   }
 
-  // ─── Create button ──────────────────────────────────────────────────────
+  // --- Create button -------------------------------------------------------
 
   /**
    * Render a "Create [tracker]" button when no entry exists for this section.
+   * Used as the fallback when auto-create is unavailable or has failed.
    *
    * @param {HTMLElement} card
    * @param {SectionDescriptor} section
@@ -629,7 +783,7 @@ export class PhaseChecklistWidget {
     card.appendChild(btn);
   }
 
-  // ─── Formatting helpers ──────────────────────────────────────────────────
+  // --- Formatting helpers --------------------------------------------------
 
   /**
    * Format a field value for display.

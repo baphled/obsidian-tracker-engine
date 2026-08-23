@@ -106,23 +106,26 @@ describe('SettingsTab', () => {
   // ─── Display — structure ───────────────────────────────────────────────────
 
   describe('display — structure', () => {
-    it('renders 9 section headings as <h3> elements', () => {
+    it('renders 12 section headings as <h3> elements', () => {
       const { tab } = createTab();
       tab.display();
 
       const containerEl = tab.containerEl;
       if (!containerEl) throw new Error('containerEl missing');
       const headings = containerEl.querySelectorAll('h3');
-      expect(headings).toHaveLength(9);
+      expect(headings).toHaveLength(12);
       expect(headings[0].textContent).toBe('General');
-      expect(headings[1].textContent).toBe('Trackers');
-      expect(headings[2].textContent).toBe('Capacity Thresholds');
-      expect(headings[3].textContent).toBe('Snapshot Thresholds');
-      expect(headings[4].textContent).toBe('Weekly Thresholds');
-      expect(headings[5].textContent).toBe('Tracker Configs');
-      expect(headings[6].textContent).toBe('Tracker Groups');
-      expect(headings[7].textContent).toBe('Dashboard');
-      expect(headings[8].textContent).toBe('Advanced');
+      expect(headings[1].textContent).toBe('Caffeine Content');
+      expect(headings[2].textContent).toBe('Trackers');
+      expect(headings[3].textContent).toBe('Capacity Thresholds');
+      expect(headings[4].textContent).toBe('Snapshot Thresholds');
+      expect(headings[5].textContent).toBe('Hydration');
+      expect(headings[6].textContent).toBe('Weekly Thresholds');
+      expect(headings[7].textContent).toBe('Exercise & Metabolism');
+      expect(headings[8].textContent).toBe('Tracker Configs');
+      expect(headings[9].textContent).toBe('Tracker Groups');
+      expect(headings[10].textContent).toBe('Dashboard');
+      expect(headings[11].textContent).toBe('Advanced');
     });
 
     it('creates a Setting for each DEFAULT_SETTINGS key (excluding widgetConfigs and trackerConfigs)', () => {
@@ -546,8 +549,8 @@ describe('SettingsTab', () => {
       const { tab, plugin } = createTab({ trackerBasePath: 'Tracker' });
       tab.display();
 
-      // First text is trackerBasePath
-      const textCb = addTextSpy.mock.calls[0][0];
+      // trackerBasePath is the second text control after caffeineMg
+      const textCb = addTextSpy.mock.calls[1][0];
       const mockText = createMockText();
       textCb(mockText);
 

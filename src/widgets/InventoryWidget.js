@@ -177,7 +177,54 @@ export class InventoryWidget {
         badge.textContent = t('inventory.reorder_badge');
         nameRow.appendChild(badge);
       }
+      if (info.stockSource === 'manual') {
+        const badge = document.createElement('span');
+        badge.style.cssText = "font-size: 0.75em; padding: 1px 5px; border-radius: 3px; background: var(--background-modifier-border); color: var(--text-muted);";
+        badge.textContent = 'manual';
+        nameRow.appendChild(badge);
+      }
+      if (info.stockSource === 'override') {
+        const badge = document.createElement('span');
+        badge.style.cssText = "font-size: 0.75em; padding: 1px 5px; border-radius: 3px; background: var(--background-modifier-border); color: var(--color-green);";
+        badge.textContent = 'stock count';
+        nameRow.appendChild(badge);
+      }
       card.appendChild(nameRow);
+
+      // ── Product metadata row (strain, cannabinoids, producer) ──
+      const hasMeta = info.productStrain || info.productThc != null || info.productCbd != null
+        || info.productCbg != null || info.productProducer;
+      if (hasMeta) {
+        const metaRow = document.createElement("div");
+        metaRow.style.cssText = "display: flex; flex-wrap: wrap; gap: 6px; font-size: 0.8em; margin-bottom: 4px; opacity: 0.85;";
+
+        if (info.productStrain) {
+          const s = document.createElement("span");
+          s.style.cssText = "padding: 1px 5px; border-radius: 3px; background: var(--background-modifier-border);";
+          s.textContent = info.productStrain;
+          metaRow.appendChild(s);
+        }
+
+        const pct = [];
+        if (info.productThc != null) pct.push(`THC ${info.productThc}%`);
+        if (info.productCbd != null) pct.push(`CBD ${info.productCbd}%`);
+        if (info.productCbg != null) pct.push(`CBG ${info.productCbg}%`);
+        if (pct.length) {
+          const c = document.createElement("span");
+          c.style.cssText = "padding: 1px 5px; border-radius: 3px; background: var(--background-modifier-border);";
+          c.textContent = pct.join(" · ");
+          metaRow.appendChild(c);
+        }
+
+        if (info.productProducer) {
+          const p = document.createElement("span");
+          p.style.cssText = "padding: 1px 5px; border-radius: 3px; background: var(--background-modifier-border);";
+          p.textContent = info.productProducer;
+          metaRow.appendChild(p);
+        }
+
+        card.appendChild(metaRow);
+      }
 
       const metrics = document.createElement("div");
       metrics.style.cssText = "display: flex; flex-wrap: wrap; gap: 8px; font-size: 0.9em;";
@@ -201,6 +248,13 @@ export class InventoryWidget {
         ? " color: #e74c3c; font-weight: 600;"
         : "";
       metrics.appendChild(chip(t('inventory.remaining'), fmtNum(remainingVal, prec) + unit, remainingStyle));
+
+      if (info.stockSource === 'manual') {
+        metrics.appendChild(chip('source', 'manual'));
+      }
+      if (info.stockSource === 'override') {
+        metrics.appendChild(chip('source', 'override'));
+      }
 
       const burnStr = info.dailyBurn > 0
         ? fmtNum(info.dailyBurn, 2) + unit + "/d"

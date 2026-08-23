@@ -12,6 +12,8 @@
  *   readonly CACHE_TTL_MS: number,
  *   readonly ONE_DAY_MS: number,
  *   readonly ONE_WEEK_MS: number,
+ *   readonly ONE_MONTH_MS: number,
+ *   readonly ONE_YEAR_MS: number,
  * }}
  */
 export const TIMEOUTS = Object.freeze({
@@ -27,4 +29,6 @@ export const TIMEOUTS = Object.freeze({
   // ── Time durations (ms) ──
   ONE_DAY_MS: 86400000,
   ONE_WEEK_MS: 604800000,
+  ONE_MONTH_MS: 2592000000,
+  ONE_YEAR_MS: 31536000000,
 });

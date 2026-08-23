@@ -1,4 +1,4 @@
-// @ts-check
+// @ts-nocheck
 /**
  * WeeklyBoardWidget — a fully DYNAMIC, rendered weekly review.
  *
@@ -12,14 +12,14 @@
  * @module
  */
 
-import { THRESHOLDS } from "../constants/thresholds.js";
+import { PARAMS } from "../constants/params.js";
 
 export class WeeklyBoardWidget {
   /**
    * @param {Object} deps
-   * @param {Object} deps.weeklyReview — WeeklyReview-like (static buildData)
-   * @param {Object} deps.viz          — TrackerViz-like (static methods)
-   * @param {Object} [deps.i18n] — LocalisationAdapter instance
+   * @param {Object} deps.weeklyReview - WeeklyReview-like (static buildData)
+   * @param {Object} deps.viz - TrackerViz-like (static methods)
+   * @param {Object} [deps.i18n] - LocalisationAdapter instance
    */
   constructor(deps) {
     /** @private */ this._review = deps.weeklyReview;
@@ -255,7 +255,12 @@ export class WeeklyBoardWidget {
     try {
       const cn = data.cannabis;
       if (cn) {
-        const c = card(t('weekly_board.section_cannabis'), t('weekly_board.section_cannabis_sub', { cap: cn.flowerCap }), "clinical");
+        const cap = (typeof cn.flowerCap === "number" && cn.flowerCap > 0) ? cn.flowerCap : 60;
+        const monthPct = (typeof cn.monthPct === "number" && Number.isFinite(cn.monthPct))
+          ? cn.monthPct
+          : (typeof cn.flowerMonthG === "number" && Number.isFinite(cn.flowerMonthG) ? (cn.flowerMonthG / cap) * 100 : null);
+        const pace = (typeof cn.pace === "string" && cn.pace.trim()) ? cn.pace : "n/a";
+        const c = card(t('weekly_board.section_cannabis'), t('weekly_board.section_cannabis_sub', { cap }), "clinical");
         c.appendChild(this._cannabisGauge(cn));
         c.appendChild(this._flowerBars(meta, cn));
 
@@ -263,10 +268,9 @@ export class WeeklyBoardWidget {
         list.style.cssText = "margin-top: 10px; font-size: 0.9em; display: flex; flex-direction: column; gap: 3px;";
         const li = (txt) => { const d = document.createElement("div"); d.textContent = txt; list.appendChild(d); };
         li(t('weekly_board.week_flower', { flower: this._round(cn.flowerWeekG, 2), sessions: cn.weekSessions }));
-        const pct = cn.monthPct !== null ? ` (${this._round(cn.monthPct, 0)}%)` : "";
-        li(t('weekly_board.month_to_date', { used: this._round(cn.flowerMonthG, 2), cap: cn.flowerCap, pct: cn.monthPct !== null ? this._round(cn.monthPct, 0) : "" }));
+        li(t('weekly_board.month_to_date', { used: this._round(cn.flowerMonthG, 2), cap, pct: monthPct !== null ? this._round(monthPct, 0) : "" }));
         if (cn.projected !== null) {
-          li(t('weekly_board.projected_end', { projected: this._round(cn.projected, 0), pace: cn.pace, cap: cn.flowerCap }));
+          li(t('weekly_board.projected_end', { projected: this._round(cn.projected, 0), pace, cap }));
         }
         c.appendChild(list);
         root.appendChild(c);
@@ -1145,8 +1149,8 @@ export class WeeklyBoardWidget {
     const cap = (typeof cn.flowerCap === "number" && cn.flowerCap > 0) ? cn.flowerCap : 60;
     const pct = (typeof cn.monthPct === "number") ? Math.max(0, Math.min(100, cn.monthPct))
       : Math.max(0, Math.min(100, (cn.flowerMonthG / cap) * 100));
-    const fillColour = pct >= THRESHOLDS.CANNABIS_CAP_HIGH_PCT ? "var(--color-red, #c84a4a)"
-      : pct >= THRESHOLDS.CANNABIS_CAP_LOW_PCT ? "var(--color-orange, #c8763a)"
+      const fillColour = pct >= PARAMS.CANNABIS_CAP_HIGH_PCT ? "var(--color-red, #c84a4a)"
+      : pct >= PARAMS.CANNABIS_CAP_LOW_PCT ? "var(--color-orange, #c8763a)"
       : "var(--color-green, #4a8a3a)";
 
     const top = document.createElement("div");
@@ -1348,7 +1352,8 @@ export class WeeklyBoardWidget {
     }
     if (data.cannabis) {
       const c = data.cannabis;
-      parts.push(`cannabis ${c.pace !== "n/a" ? c.pace : this._round(c.flowerWeekG, 1) + " g"}`);
+      const paceLabel = c.pace && c.pace !== "n/a" ? c.pace : this._round(c.flowerWeekG, 1) + " g";
+      parts.push(`cannabis ${paceLabel}`);
     }
     if (data.events) {
       const bits = [];

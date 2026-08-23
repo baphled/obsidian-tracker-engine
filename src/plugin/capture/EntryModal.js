@@ -21,7 +21,7 @@
 import { Modal, Notice } from 'obsidian';
 import { createStore } from './reactive.js';
 import { EntryWriter } from './EntryWriter.js';
-import { attachCannabisDefaults } from './CascadeDefaults.js';
+import { attachTrackerCaptureReactivity } from './TrackerCaptureAdapters.js';
 import { attachOverrides } from './OverrideBridge.js';
 import { tagForFileClassName } from './TrackerTypePicker.js';
 import { ConfigDefaults } from '../../atoms/ConfigDefaults.js';
@@ -48,11 +48,12 @@ export class EntryModal extends Modal {
    * @param {Object} [opts.i18n] - optional localisation adapter
    * @param {Object} [opts.store] - pre-seeded reactive store (defaults to empty)
    * @param {string} [opts.folder] - destination folder override
-   * @param {Object<string, {label:string, icon:string, folder:string, required:string[], active:boolean, template:string}>} [opts.trackerConfigs] - tracker configs from plugin settings
-   * @param {Array<{id:string, label:string, order:number}>} [opts.trackerGroups] - tracker groups from plugin settings
-   * @param {Array<{ label: string, dayISO: string, doseTime: string, product: string }>} [opts.recentDoses] - pre-loaded recent cannabis doses for the load picker
-   * @param {Object} [opts.recentEntries] - RecentEntriesQuery instance for smart defaults
-   */
+    * @param {Object<string, {label:string, icon:string, folder:string, required:string[], active:boolean, template:string}>} [opts.trackerConfigs] - tracker configs from plugin settings
+    * @param {Array<{id:string, label:string, order:number}>} [opts.trackerGroups] - tracker groups from plugin settings
+    * @param {Object} [opts.captureAdapter] - optional tracker capture adapter override for tests and specialised integrations
+    * @param {Array<{ label: string, dayISO: string, doseTime: string, product: string }>} [opts.recentDoses] - pre-loaded recent cannabis doses for the load picker
+    * @param {Object} [opts.recentEntries] - RecentEntriesQuery instance for smart defaults
+    */
   constructor(app, opts = {}) {
     super(app);
 
@@ -88,6 +89,9 @@ export class EntryModal extends Modal {
 
     /** @private @type {Object|null} */
     this._recentEntries = opts.recentEntries || null;
+
+    /** @private @type {Object|null} */
+    this._captureAdapter = opts.captureAdapter || null;
 
     /** @private @type {(() => void) | null} */
     this._detachCascade = null;
@@ -169,9 +173,13 @@ export class EntryModal extends Modal {
       this._detachOverrides = null;
     }
 
-    if (fileClassName === 'Cannabis Dose Log') {
-      this._detachCascade = attachCannabisDefaults(this._store);
-    }
+    this._detachCascade = attachTrackerCaptureReactivity(this._store, {
+      fileClassName,
+      fileClassReader: this._fileClassReader,
+      captureAdapter: this._captureAdapter,
+      recentDoses: this._recentDoses,
+      recentEntries: this._recentEntries,
+    });
 
     const trackerManifest = this._fileClassReader?.tracker?.(fileClassName) || {};
     const overrides = trackerManifest.overrides || {};
@@ -247,7 +255,7 @@ export class EntryModal extends Modal {
       return this._trackerConfigs[this._tag].folder;
     }
 
-    const derivedTag = tagForFileClassName(this._fileClassName || '');
+    const derivedTag = tagForFileClassName(this._fileClassName || '', this._trackerConfigs);
     if (derivedTag && this._trackerConfigs[derivedTag]?.folder) {
       return this._trackerConfigs[derivedTag].folder;
     }

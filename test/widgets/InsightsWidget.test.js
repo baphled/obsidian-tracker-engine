@@ -4,6 +4,15 @@ import { InsightsWidget } from '../../src/widgets/InsightsWidget.js';
 import { TrackerDates } from '../../src/atoms/TrackerDates.js';
 import { MockDataviewAdapter } from '../mocks/MockDataviewAdapter.js';
 
+function mockCannabisReader() {
+  return {
+    options: (_fc, field) => {
+      if (field === 'product') return ['SOMAÍ T10:C10', 'Blackberry CBG', 'Tangerine Boost', 'Apple Gelato'];
+      return [];
+    },
+  };
+}
+
 /**
  * Build a mock Dataview page.
  * Uses a dynamic date within the current month so month-prefix filters
@@ -34,7 +43,7 @@ describe('InsightsWidget', () => {
   beforeEach(() => {
     dv = new MockDataviewAdapter();
     dates = new TrackerDates();
-    widget = new InsightsWidget({ dvAdapter: dv, dates });
+    widget = new InsightsWidget({ dvAdapter: dv, dates, fileClassReader: mockCannabisReader() });
     container = document.createElement('div');
   });
 
@@ -50,6 +59,10 @@ describe('InsightsWidget', () => {
     const root = container.querySelector('div');
     expect(root).not.toBeNull();
     expect(root.textContent).toContain('Insights');
+  });
+
+  it('reads cannabis products from FileClassReader metadata', () => {
+    expect(widget._cannabisProducts).toEqual(['SOMAÍ T10:C10', 'Blackberry CBG', 'Tangerine Boost', 'Apple Gelato']);
   });
 
   it('shows all-gated nudge when no insights have data', async () => {
@@ -74,7 +87,7 @@ describe('InsightsWidget', () => {
         },
       }),
     };
-    const w = new InsightsWidget({ dvAdapter: dv, dates, correlations: mockCorr });
+    const w = new InsightsWidget({ dvAdapter: dv, dates, correlations: mockCorr, fileClassReader: mockCannabisReader() });
     dv._setPageResult('#type/cannabis-dose-log', []);
     dv._setPageResult('#type/quick-log', []);
     dv._setPageResult('#type/morning-routine', []);
@@ -96,7 +109,7 @@ describe('InsightsWidget', () => {
         },
       }),
     };
-    const w = new InsightsWidget({ dvAdapter: dv, dates, correlations: mockCorr });
+    const w = new InsightsWidget({ dvAdapter: dv, dates, correlations: mockCorr, fileClassReader: mockCannabisReader() });
     dv._setPageResult('#type/cannabis-dose-log', []);
     dv._setPageResult('#type/quick-log', []);
     dv._setPageResult('#type/morning-routine', []);
@@ -122,7 +135,7 @@ describe('InsightsWidget', () => {
 
     await widget.render(container);
 
-    expect(container.textContent).toContain('month-end');
+    expect(container.textContent).toContain('allowance end');
   });
 
   it('shows regulation trigger insight', async () => {
@@ -152,7 +165,7 @@ describe('InsightsWidget', () => {
     ]);
     dv._setPageResult('#type/nicotine-log', []);
 
-    const w = new InsightsWidget({ dvAdapter: dv, dates, derive: { countByDate: () => new Map([[dates.todayISO(), 1]]), presentWithinHours: () => false } });
+    const w = new InsightsWidget({ dvAdapter: dv, dates, derive: { countByDate: () => new Map([[dates.todayISO(), 1]]), presentWithinHours: () => false }, fileClassReader: mockCannabisReader() });
 
     await w.render(container);
 
@@ -178,14 +191,14 @@ describe('InsightsWidget', () => {
       return origPages(query);
     };
 
-    const w = new InsightsWidget({ dvAdapter: breakingDv, dates, derive: { countByDate: () => new Map(), presentWithinHours: () => false } });
+    const w = new InsightsWidget({ dvAdapter: breakingDv, dates, derive: { countByDate: () => new Map(), presentWithinHours: () => false }, fileClassReader: mockCannabisReader() });
     await w.render(container);
 
     // Should still have rendered with other insights
     expect(container.querySelector('div')).not.toBeNull();
     expect(container.textContent).toContain('Insights');
     // The cap projection insight should still work since cannabis doses are set up
-    expect(container.textContent).toContain('month-end');
+    expect(container.textContent).toContain('allowance end');
   });
 
   it('handles missing derive gracefully', async () => {
@@ -210,7 +223,7 @@ describe('InsightsWidget', () => {
         return null;
       },
     };
-    const w = new InsightsWidget({ dvAdapter: dv, dates, settings: mockSettings });
+    const w = new InsightsWidget({ dvAdapter: dv, dates, settings: mockSettings, fileClassReader: mockCannabisReader() });
     dv._setPageResult('#type/cannabis-dose-log', [
       page('type/cannabis-dose-log', { route: 'flower', amount_g: 5 }),
       page('type/cannabis-dose-log', { route: 'flower', amount_g: 5 }),

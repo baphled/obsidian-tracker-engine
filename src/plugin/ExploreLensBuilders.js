@@ -13,9 +13,11 @@
  */
 
 import { DayOverviewWidget } from '../widgets/DayOverviewWidget.js';
+import { CannabisDoseLogReader } from '../components/CannabisDoseLogReader.js';
+import { MonthlyBoardWidget } from '../widgets/MonthlyBoardWidget.js';
 import { WeeklyBoardWidget } from '../widgets/WeeklyBoardWidget.js';
-
-// ── Helpers ───────────────────────────────────────────────────────────────
+import { YearlyBoardWidget } from '../widgets/YearlyBoardWidget.js';
+import { TAGS } from '../constants/tags.js';
 
 /**
  * Convert a Date to YYYY-MM-DD in local time (mirrors TrackerDates._localISO).
@@ -71,7 +73,10 @@ export async function buildReflect(el, deps) {
   try {
     const { insightsWidget } = deps;
     if (insightsWidget && typeof insightsWidget.render === 'function') {
-      await insightsWidget.render(el);
+      await insightsWidget.render(el, {
+        settingsStore: deps.settingsStore || null,
+        thresholdStore: deps.thresholdStore || null,
+      });
     } else {
       const msg = document.createElement('div');
       msg.textContent = 'Insights engine not available.';
@@ -239,6 +244,10 @@ export async function buildHistory(el, deps) {
  */
 export async function buildDay(el, deps) {
   const { dates, tq, derive, dv, modals, files, notify } = deps;
+  const doseLogReader = new CannabisDoseLogReader({
+    dates,
+    queryPages: (dvArg) => tq.safePagesByTag(dvArg, TAGS.CANNABIS),
+  });
   el.innerHTML = '';
 
   try {
@@ -299,6 +308,7 @@ export async function buildDay(el, deps) {
       modals,
       files,
       derive,
+      doseLogReader,
       notify,
     });
 
@@ -505,5 +515,295 @@ export async function buildWeek(el, deps) {
     }
   } catch (err) {
     appendError(el, 'Week lens', err);
+  }
+}
+
+/**
+ * Month lens: last-6-months clickable browse table (via MonthlyReview.monthsOverview)
+ * plus a MonthlyBoardWidget detail panel that renders when a month row is clicked.
+ * Auto-renders the current month on open.
+ *
+ * @param {HTMLElement} el
+ * @param {Object} deps
+ * @param {Object} deps.monthlyReview — MonthlyReview instance
+ * @param {Object} deps.dv — raw Dataview API
+ * @param {Object} deps.viz — TrackerViz (static methods for MonthlyBoardWidget)
+ */
+export async function buildMonth(el, deps) {
+  const { monthlyReview, dv, viz } = deps;
+  el.innerHTML = '';
+
+  try {
+    const header = document.createElement('h3');
+    header.textContent = 'Month';
+    header.style.cssText = 'margin: 0 0 12px 0;';
+    el.appendChild(header);
+  } catch (err) {
+    appendError(el, 'Header', err);
+  }
+
+  try {
+    if (!monthlyReview || !dv) {
+      const msg = document.createElement('div');
+      msg.textContent = 'Monthly review engine not available.';
+      msg.style.cssText = 'color: var(--text-muted); font-style: italic;';
+      el.appendChild(msg);
+      return;
+    }
+
+    const tableArea = document.createElement('div');
+    el.appendChild(tableArea);
+
+    const detailArea = document.createElement('div');
+    el.appendChild(detailArea);
+
+    const onDayClick = (iso) => {
+      window.__powerExploreDay = iso;
+      window.__powerExploreLens = 'day';
+    };
+
+    async function renderOverview() {
+      tableArea.innerHTML = '';
+      const months = await monthlyReview.monthsOverview(dv, 6);
+
+      if (!months || !months.length) {
+        const msg = document.createElement('div');
+        msg.textContent = 'No monthly data available yet.';
+        msg.style.cssText = 'color: var(--text-muted); font-style: italic; margin: 8px 0;';
+        tableArea.appendChild(msg);
+        return months;
+      }
+
+      const table = document.createElement('table');
+      table.style.cssText = 'border-collapse: collapse; width: 100%; font-size: 0.85em;';
+
+      const thead = document.createElement('thead');
+      const hRow = document.createElement('tr');
+      ['Month', 'Energy', 'Sleep', 'Flower (g)', 'Regulation', 'State'].forEach((label) => {
+        const th = document.createElement('th');
+        th.textContent = label;
+        th.style.cssText = 'text-align: left; padding: 4px 8px; border-bottom: 2px solid var(--background-modifier-border); white-space: nowrap;';
+        hRow.appendChild(th);
+      });
+      thead.appendChild(hRow);
+      table.appendChild(thead);
+
+      const tbody = document.createElement('tbody');
+
+      for (const m of months) {
+        const tr = document.createElement('tr');
+        tr.style.cssText = 'cursor: pointer;';
+
+        if (m.isCurrent) {
+          tr.style.background = 'var(--background-modifier-hover, rgba(0,0,0,0.05))';
+        }
+
+        const cells = [
+          m.label || m.monthStartISO,
+          m.energyAvg !== null ? `${m.energyAvg.toFixed(1)} ${m.energyArrow || '\u2192'}` : '\u2014',
+          m.sleepAvg !== null ? `${m.sleepAvg.toFixed(1)}h` : '\u2014',
+          m.flowerG.toFixed(1),
+          String(m.regEvents),
+          m.dominantState || '\u2014',
+        ];
+
+        for (const cell of cells) {
+          const td = document.createElement('td');
+          td.textContent = String(cell);
+          td.style.cssText = 'padding: 4px 8px; border-bottom: 1px solid var(--background-modifier-border); white-space: nowrap;';
+          tr.appendChild(td);
+        }
+
+        tr.addEventListener('click', async () => {
+          for (const child of Array.from(tbody.children)) {
+            if (child instanceof HTMLElement) child.style.background = '';
+          }
+          tr.style.background = 'var(--background-modifier-hover, rgba(0,0,0,0.05))';
+          await renderMonthDetail(m.monthStartISO);
+        });
+
+        tbody.appendChild(tr);
+      }
+
+      table.appendChild(tbody);
+      tableArea.appendChild(table);
+      return months;
+    }
+
+    async function renderMonthDetail(monthStartISO) {
+      detailArea.innerHTML = '';
+
+      const spacer = document.createElement('div');
+      spacer.style.cssText = 'margin-top: 16px; border-top: 1px solid var(--background-modifier-border);';
+      detailArea.appendChild(spacer);
+
+      const boardWidget = new MonthlyBoardWidget({
+        monthlyReview,
+        viz: viz || {},
+      });
+
+      try {
+        await boardWidget.render(dv, detailArea, {
+          monthStartISO,
+          onDayClick,
+        });
+      } catch (err) {
+        appendError(detailArea, 'Monthly board render', err);
+      }
+    }
+
+    const months = await renderOverview();
+    const currentMonth = months ? months.find((m) => m.isCurrent) : null;
+    if (currentMonth) {
+      await renderMonthDetail(currentMonth.monthStartISO);
+    }
+  } catch (err) {
+    appendError(el, 'Month lens', err);
+  }
+}
+
+/**
+ * Year lens: last-3-years clickable browse table (via YearlyReview.yearsOverview)
+ * plus a YearlyBoardWidget detail panel that renders when a year row is clicked.
+ * Auto-renders the current year on open.
+ *
+ * @param {HTMLElement} el
+ * @param {Object} deps
+ * @param {Object} deps.yearlyReview — YearlyReview instance
+ * @param {Object} deps.dv — raw Dataview API
+ * @param {Object} deps.viz — TrackerViz (static methods for YearlyBoardWidget)
+ */
+export async function buildYear(el, deps) {
+  const { yearlyReview, dv, viz } = deps;
+  el.innerHTML = '';
+
+  try {
+    const header = document.createElement('h3');
+    header.textContent = 'Year';
+    header.style.cssText = 'margin: 0 0 12px 0;';
+    el.appendChild(header);
+  } catch (err) {
+    appendError(el, 'Header', err);
+  }
+
+  try {
+    if (!yearlyReview || !dv) {
+      const msg = document.createElement('div');
+      msg.textContent = 'Yearly review engine not available.';
+      msg.style.cssText = 'color: var(--text-muted); font-style: italic;';
+      el.appendChild(msg);
+      return;
+    }
+
+    const tableArea = document.createElement('div');
+    el.appendChild(tableArea);
+
+    const detailArea = document.createElement('div');
+    el.appendChild(detailArea);
+
+    const onDayClick = (iso) => {
+      window.__powerExploreDay = iso;
+      window.__powerExploreLens = 'day';
+    };
+
+    async function renderOverview() {
+      tableArea.innerHTML = '';
+      const years = await yearlyReview.yearsOverview(dv, 3);
+
+      if (!years || !years.length) {
+        const msg = document.createElement('div');
+        msg.textContent = 'No yearly data available yet.';
+        msg.style.cssText = 'color: var(--text-muted); font-style: italic; margin: 8px 0;';
+        tableArea.appendChild(msg);
+        return years;
+      }
+
+      const table = document.createElement('table');
+      table.style.cssText = 'border-collapse: collapse; width: 100%; font-size: 0.85em;';
+
+      const thead = document.createElement('thead');
+      const hRow = document.createElement('tr');
+      ['Year', 'Energy Avg', 'Sleep Avg', 'Flower (g)', 'State'].forEach((label) => {
+        const th = document.createElement('th');
+        th.textContent = label;
+        th.style.cssText = 'text-align: left; padding: 4px 8px; border-bottom: 2px solid var(--background-modifier-border); white-space: nowrap;';
+        hRow.appendChild(th);
+      });
+      thead.appendChild(hRow);
+      table.appendChild(thead);
+
+      const tbody = document.createElement('tbody');
+
+      for (const y of years) {
+        const tr = document.createElement('tr');
+        tr.style.cssText = 'cursor: pointer;';
+
+        if (y.isCurrent) {
+          tr.style.background = 'var(--background-modifier-hover, rgba(0,0,0,0.05))';
+        }
+
+        const cells = [
+          y.yearLabel || y.yearStartISO,
+          y.energyAvg !== null ? `${y.energyAvg.toFixed(1)} ${y.energyArrow || '\u2192'}` : '\u2014',
+          y.sleepAvg !== null ? `${y.sleepAvg.toFixed(1)}h` : '\u2014',
+          y.flowerG.toFixed(1),
+          y.dominantState || '\u2014',
+        ];
+
+        for (const cell of cells) {
+          const td = document.createElement('td');
+          td.textContent = String(cell);
+          td.style.cssText = 'padding: 4px 8px; border-bottom: 1px solid var(--background-modifier-border); white-space: nowrap;';
+          tr.appendChild(td);
+        }
+
+        tr.addEventListener('click', async () => {
+          for (const child of Array.from(tbody.children)) {
+            if (child instanceof HTMLElement) child.style.background = '';
+          }
+          tr.style.background = 'var(--background-modifier-hover, rgba(0,0,0,0.05))';
+          await renderYearDetail(y.yearStartISO);
+        });
+
+        tbody.appendChild(tr);
+      }
+
+      table.appendChild(tbody);
+      tableArea.appendChild(table);
+      return years;
+    }
+
+    // Hoist the widget instance: the YearlyBoardWidget keeps a per-year DOM
+    // cache (keyed by yearStartISO + content hash), so re-rendering an
+    // unchanged year across clicks must reuse the SAME instance to hit it.
+    const boardWidget = new YearlyBoardWidget({
+      yearlyReview,
+      viz: viz || {},
+    });
+
+    async function renderYearDetail(yearStartISO) {
+      detailArea.innerHTML = '';
+
+      const spacer = document.createElement('div');
+      spacer.style.cssText = 'margin-top: 16px; border-top: 1px solid var(--background-modifier-border);';
+      detailArea.appendChild(spacer);
+
+      try {
+        await boardWidget.render(dv, detailArea, {
+          yearStartISO,
+          onDayClick,
+        });
+      } catch (err) {
+        appendError(detailArea, 'Yearly board render', err);
+      }
+    }
+
+    const years = await renderOverview();
+    const currentYear = years ? years.find((y) => y.isCurrent) : null;
+    if (currentYear) {
+      await renderYearDetail(currentYear.yearStartISO);
+    }
+  } catch (err) {
+    appendError(el, 'Year lens', err);
   }
 }

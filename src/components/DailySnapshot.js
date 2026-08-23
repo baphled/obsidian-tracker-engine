@@ -54,9 +54,9 @@ export class DailySnapshot {
     * @returns {Map<string, DailyRow>} - date -> composite row
    */
   lookup(dv, opts = {}) {
-    const tdee = opts.tdee ?? this._thresholdStore?.get('DEFAULT_TDEE_KCAL');
-    const sleepThreshold = opts.sleepThreshold ?? this._thresholdStore?.get('SLEEP_TARGET_H');
-    const hydrationThreshold = opts.hydrationThreshold ?? this._thresholdStore?.get('HYDRATION_TARGET_ML');
+    const tdee = opts.tdee ?? this._thresholdStore?.get('DEFAULT_TDEE_KCAL') ?? 2650;
+    const sleepThreshold = opts.sleepThreshold ?? this._thresholdStore?.get('SLEEP_TARGET_H') ?? 7;
+    const hydrationThreshold = opts.hydrationThreshold ?? this._thresholdStore?.get('HYDRATION_TARGET_ML') ?? 2000;
     void hydrationThreshold;
 
     // ── Gather date-keyed maps from component trackers ──────────────────

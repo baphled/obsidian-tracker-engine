@@ -81,6 +81,49 @@ class CreateTrackerModal extends Modal {
 }
 
 /**
+ * Serialise a value as a YAML scalar, quoting anything that would otherwise
+ * break Obsidian's frontmatter parser (colons, #, {{, leading/trailing
+ * spaces, emoji…). Plain [A-Za-z0-9_-]+ passes through unquoted; everything
+ * else is emitted as a double-quoted YAML string (JSON string syntax is a
+ * YAML double-quoted scalar subset, so this is always safe).
+ *
+ * @param {string} value
+ * @returns {string}
+ */
+export function yamlScalar(value) {
+  const s = String(value);
+  if (/^[A-Za-z0-9_-]+$/.test(s)) return s;
+  return JSON.stringify(s);
+}
+
+/**
+ * Build FileClass .md content with frontmatter in the canonical shape
+ * FileClassReader consumes: `fields` as a block sequence of
+ * `{ name, type, options }` mappings (options as a block mapping with
+ * valuesList), or an unindented `fields: []` flow sequence when empty.
+ *
+ * @param {string} fullName — FileClass name (may include emoji prefix)
+ * @param {string[]} fields — field names
+ * @returns {string} — full file content including --- delimiters
+ */
+export function buildFileClassFrontmatter(fullName, fields) {
+  const lines = ['---', `name: ${yamlScalar(fullName)}`];
+  if (!fields || fields.length === 0) {
+    lines.push('fields: []');
+  } else {
+    lines.push('fields:');
+    for (const f of fields) {
+      lines.push(`  - name: ${yamlScalar(f)}`);
+      lines.push('    type: Input');
+      lines.push('    options:');
+      lines.push('      valuesList: {}');
+    }
+  }
+  lines.push('---', '');
+  return lines.join('\n');
+}
+
+/**
  * Register the create-tracker-type command on the given plugin instance.
  *
  * @param {{ addCommand: (cmd: { id: string, name: string, callback: () => Promise<void> }) => void, app?: any }} plugin — TrackerEnginePlugin instance
@@ -126,9 +169,8 @@ async function _runCreateTrackerWizard(plugin) {
         const emojiPrefix = emoji ? `${emoji} ` : '';
         const fullName = `${emojiPrefix}${name} Log`;
 
-        // Generate FileClass frontmatter
-        const fieldDefs = fields.map(f => `  - name: ${f}\n    type: Input\n    options: {}`).join('\n');
-        const content = `---\nname: ${fullName}\nfields:\n${fieldDefs || '  []'}\n---\n`;
+        // Generate FileClass frontmatter (canonical FileClassReader shape)
+        const content = buildFileClassFrontmatter(fullName, fields);
 
         const path = `Class/${fullName}.md`;
 

@@ -3,6 +3,8 @@ import { describe, it, expect } from 'vitest';
 import {
   PERSONAL_SETTINGS_SEED,
   PERSONAL_CANNABIS_PRODUCTS,
+  PRESCRIPTIONS_FOLDER,
+  derivePrescriptionProducts,
   seedPersonalSettings,
 } from '../../src/personal/settings.js';
 import { DEFAULT_SETTINGS } from '../../src/plugin/settings.js';
@@ -59,12 +61,72 @@ describe('personal/settings seed', () => {
     expect(THRESHOLDS).not.toHaveProperty('CANNABIS_PRODUCTS');
   });
 
-  it('PERSONAL_CANNABIS_PRODUCTS holds the extracted product names', () => {
+  it('PERSONAL_CANNABIS_PRODUCTS holds the static fallback product names', () => {
     expect(PERSONAL_CANNABIS_PRODUCTS).toEqual([
       'SOMAÍ T10:C10',
       'Blackberry CBG',
       'Tangerine Boost',
       'Apple Gelato',
+      'Gelato',
+      'Strawberry Cake',
+      'MAC 3',
     ]);
+  });
+});
+
+describe('derivePrescriptionProducts', () => {
+  const PRESCRIPTIONS = PRESCRIPTIONS_FOLDER.replace(/\/+$/, '');
+
+  const makeFs = (files) => ({
+    getFiles: () => files,
+    getFileCache: (file) => {
+      const entry = files.find((f) => f.path === file.path);
+      return entry ? { frontmatter: entry.fm } : null;
+    },
+  });
+
+  const note = (name, fm) => ({ path: `${PRESCRIPTIONS}/${name}.md`, fm });
+
+  it('derives products from received/active prescriptions, deduped in first-seen order', () => {
+    const fs = makeFs([
+      note('📦 Prescription Order Log - 2026-05-26 0900', { product: 'Gelato', status: 'received' }),
+      note('📦 Prescription Order Log - 2026-06-19 1652', { product: 'Apple Gelato', status: 'received' }),
+      note('📦 Prescription Order Log - 2026-09-20 0902', { product: 'Strawberry Cake', status: 'received' }),
+      note('📦 Prescription Order Log - 2026-09-20 0900', { product: 'Apple Gelato', status: 'ordered' }),
+    ]);
+    expect(derivePrescriptionProducts(fs)).toEqual([
+      'Gelato',
+      'Apple Gelato',
+      'Strawberry Cake',
+    ]);
+  });
+
+  it('excludes cancelled and depleted prescriptions', () => {
+    const fs = makeFs([
+      note('a', { product: 'Gelato', status: 'cancelled' }),
+      note('b', { product: 'Apple Gelato', status: 'depleted' }),
+      note('c', { product: 'Strawberry Cake', status: 'received' }),
+    ]);
+    expect(derivePrescriptionProducts(fs)).toEqual(['Strawberry Cake']);
+  });
+
+  it('ignores files outside the prescriptions folder', () => {
+    const fs = makeFs([
+      note('a', { product: 'Gelato', status: 'received' }),
+      { path: `Elsewhere/b.md`, fm: { product: 'Rogue Product', status: 'received' } },
+    ]);
+    expect(derivePrescriptionProducts(fs)).toEqual(['Gelato']);
+  });
+
+  it('falls back to the static list when folder is empty or notes lack products', () => {
+    expect(derivePrescriptionProducts(makeFs([]))).toEqual([...PERSONAL_CANNABIS_PRODUCTS]);
+    const fs = makeFs([note('a', { product: 'Gelato', status: 'cancelled' })]);
+    expect(derivePrescriptionProducts(fs)).toEqual([...PERSONAL_CANNABIS_PRODUCTS]);
+  });
+
+  it('falls back to the static list with no adapter or a throwing adapter', () => {
+    expect(derivePrescriptionProducts(null)).toEqual([...PERSONAL_CANNABIS_PRODUCTS]);
+    const broken = { getFiles: () => { throw new Error('no vault'); }, getFileCache: () => null };
+    expect(derivePrescriptionProducts(broken)).toEqual([...PERSONAL_CANNABIS_PRODUCTS]);
   });
 });

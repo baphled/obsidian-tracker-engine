@@ -54,9 +54,18 @@ export const PERSONAL_SETTINGS_SEED = Object.freeze({
 });
 
 /**
- * Personal THC product names (cannabis flower/oil varieties in the vault).
- * Extracted from THRESHOLDS.CANNABIS_PRODUCTS — product names are personal
- * data, not engine constants.
+ * Vault folder (relative to vault root) holding prescription order notes.
+ * Frontmatter schema: product, amount, unit (g|ml), order_date,
+ * received_date, status (ordered|received|depleted|cancelled…), supplier.
+ *
+ * @type {string}
+ */
+export const PRESCRIPTIONS_FOLDER =
+  '1. Projects/Personal Development/Trackers/Health/Prescriptions/';
+
+/**
+ * Fallback list used when the prescriptions folder is missing/empty or the
+ * vault is unavailable (e.g. tests, module init outside Obsidian).
  *
  * @type {ReadonlyArray<string>}
  */
@@ -65,7 +74,70 @@ export const PERSONAL_CANNABIS_PRODUCTS = Object.freeze([
   'Blackberry CBG',
   'Tangerine Boost',
   'Apple Gelato',
+  'Gelato',
+  'Strawberry Cake',
+  'MAC 3',
 ]);
+
+/**
+ * Derive cannabis dosing product options from prescription order notes.
+ *
+ * Scans `folder` (vault-relative) via the FileSystemAdapter, reads each
+ * note's cached frontmatter, keeps products from prescriptions that have
+ * been received/ordered (status not cancelled/depleted), and dedupes by
+ * product name preserving first-seen order.
+ *
+ * Falls back to the static PERSONAL_CANNABIS_PRODUCTS list when the
+ * adapter is unavailable, the folder is missing/empty, or no valid
+ * prescriptions are found.
+ *
+ * @param {Object} [fsAdapter] — FileSystemAdapter-like (getFiles, getFileCache)
+ * @param {string} [folder] — vault-relative folder to scan (default PRESCRIPTIONS_FOLDER)
+ * @returns {string[]} ordered, deduped product names
+ */
+export function derivePrescriptionProducts(fsAdapter, folder = PRESCRIPTIONS_FOLDER) {
+  if (!fsAdapter || typeof fsAdapter.getFiles !== 'function' || typeof fsAdapter.getFileCache !== 'function') {
+    return [...PERSONAL_CANNABIS_PRODUCTS];
+  }
+
+  let files = [];
+  try {
+    files = fsAdapter.getFiles() || [];
+  } catch (_) {
+    return [...PERSONAL_CANNABIS_PRODUCTS];
+  }
+
+  const dir = String(folder || '').replace(/\/+$/, '') + '/';
+  const out = [];
+  const seen = new Set();
+  for (const file of files) {
+    if (!file || typeof file.path !== 'string') continue;
+    if (!file.path.startsWith(dir) || !file.path.endsWith('.md')) continue;
+
+    let fm = null;
+    try {
+      const cache = fsAdapter.getFileCache(file);
+      fm = (cache && cache.frontmatter) || null;
+    } catch (_) {
+      continue;
+    }
+    if (!fm || typeof fm !== 'object') continue;
+
+    const product = fm.product === null || fm.product === undefined
+      ? '' : String(fm.product).trim();
+    if (!product) continue;
+
+    const status = String(fm.status == null ? '' : fm.status).toLowerCase().trim();
+    if (status === 'cancelled' || status === 'canceled' || status === 'depleted') continue;
+
+    if (!seen.has(product)) {
+      seen.add(product);
+      out.push(product);
+    }
+  }
+
+  return out.length ? out : [...PERSONAL_CANNABIS_PRODUCTS];
+}
 
 /**
  * Seed personal settings, merging the seed UNDER user/persisted values —

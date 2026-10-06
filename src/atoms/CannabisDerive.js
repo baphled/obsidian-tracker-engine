@@ -1,4 +1,5 @@
 import { PARAMS } from "../constants/params.js";
+import { derivePrescriptionProducts } from "../personal/settings.js";
 
 function cannabisMetaFromTracker(tracker) {
   if (!tracker || typeof tracker !== 'object') return {};
@@ -116,7 +117,12 @@ export class CannabisDerive {
 
   _productOptions() {
     if (!this._fileClassReader || typeof this._fileClassReader.options !== 'function') return [];
-    return this._fileClassReader.options('Cannabis Dose Log', 'product');
+    const opts = this._fileClassReader.options('Cannabis Dose Log', 'product');
+    if (opts.length) return opts;
+    // Vault-derived fallback: scan prescription order notes for dosing options
+    const fs = this._fileClassReader._fs;
+    if (fs) return derivePrescriptionProducts(fs);
+    return [];
   }
   _productMetadata(dv, productName) {
     if (!dv || typeof dv.pages !== 'function' || !productName) return {};
